@@ -122,7 +122,6 @@ private struct DemoTokenStore: DeviceTokenStore {
     func save(_ token: String) throws {}
     func delete() {}
 }
-#endif
 
 /// `-RedlinePlan proposal` with the demo opens the Plan screen with the proposal fixture
 /// waiting to be taken.
@@ -139,3 +138,4 @@ nonisolated enum DemoPlan {
         return (try? JSONSerialization.data(withJSONObject: plan)) ?? data
     }
 }
+#endif
