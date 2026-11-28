@@ -37,9 +37,12 @@ enum PlanWords {
 
     /// `Semi des Berges, dimanche 6 décembre`.
     static func race(_ race: Notebook.PlanRace) -> String {
-        guard let date = Day(race.date) else { return race.name }
-        let day = date.date.formatted(Date.FormatStyle(timeZone: .gmt).locale(french).weekday(.wide).day().month(.wide))
-        return "\(race.name), \(day)"
+        raceDay(race).map { "\(race.name), \($0)" } ?? race.name
+    }
+
+    /// `dimanche 6 décembre`.
+    static func raceDay(_ race: Notebook.PlanRace) -> String? {
+        Day(race.date)?.date.formatted(Date.FormatStyle(timeZone: .gmt).locale(french).weekday(.wide).day().month(.wide))
     }
 
     static func phase(_ phase: Notebook.PlanWeek.Phase) -> String {
@@ -70,37 +73,54 @@ enum PlanWords {
         return day.day == 1 ? formatted.replacingOccurrences(of: "1 ", with: "1er ", options: .anchored) : formatted
     }
 
-    static func weekName(_ label: String) -> String {
-        "Semaine \(Int(label.suffix(2)) ?? 0)"
+    /// A week's Monday, short: `12 oct.`.
+    static func monday(_ text: String) -> String {
+        guard let day = Day(text) else { return text }
+        return day.date.formatted(Date.FormatStyle(timeZone: .gmt).locale(french).day().month(.abbreviated))
     }
 
-    static func headline(of week: Notebook.PlanWeek) -> String {
-        let name = weekName(week.week)
-        if week.state == .current { return "\(name), en cours" }
-        if week.deload { return "\(name), décharge" }
-        return "\(name), \(phase(week.phase))"
+    /// From a first Monday to the Sunday of a last week: `5 au 11 octobre`,
+    /// `28 septembre au 4 octobre`.
+    static func dates(from first: String, through last: String) -> String {
+        guard let start = Day(first), let end = Day(last)?.adding(6) else { return "" }
+        let head = start.month == end.month ? (start.day == 1 ? "1er" : "\(start.day)") : day(start.text)
+        return "\(head) au \(day(end.text))"
     }
 
-    /// `[1] Seuil 3 × 10:00, à 4:12–4:24/km`; the number is what a session links to.
-    static func key(_ key: Notebook.PlanKey, numbered: Bool = true, paces: Bool = true) -> String {
-        let head = numbered ? "[\(key.position)] " : ""
-        if key.role == .test { return head + "Test 1 200 m puis 3 600 m à fond" }
-        if key.role == .first { return head + "1re fois : \(key.transition ?? "nouveauté"), sur la sortie longue" }
-        let star = key.role == .flagship ? "★ " : ""
+    /// A key session's name and dose: `Seuil 3 × 10′`, `Côtes 6 × 45″`; a test or a first
+    /// time says what it is.
+    static func name(of key: Notebook.PlanKey) -> String {
+        if key.role == .test { return "Test 1 200 m puis 3 600 m à fond" }
+        if key.role == .first { return "1re fois : \(key.transition ?? "nouveauté")" }
         let name = Notebook.kinds[key.workout]?.name ?? key.workout
-        var text = head + star + name
-        if let reps = key.reps, let seconds = key.repSeconds {
-            text += " \(reps) × \(Numbers.duration(Double(seconds)))"
-        }
-        guard paces else { return text }
+        guard let reps = key.reps, let seconds = key.repSeconds else { return name }
+        return "\(name) \(reps)\u{00a0}×\u{00a0}\(length(seconds))"
+    }
+
+    /// How hard a key session goes and, unless left out, how it recovers:
+    /// `De 4:12 à 4:24 /km, récupération 1′`.
+    static func detail(of key: Notebook.PlanKey, recovery shown: Bool = true) -> String? {
+        if key.role == .test { return nil }
+        if key.role == .first { return "Sur la sortie longue" }
+        var parts: [String] = []
         if let pace = key.paceS, pace.count == 2 {
-            text += ", à \(Numbers.pace(pace[1]))–\(Numbers.pace(pace[0]))/km"
+            parts.append("De \(Numbers.pace(pace[1])) à \(Numbers.pace(pace[0]))\u{00a0}/km")
         } else if let rpe = key.rpe, rpe.count == 2 {
-            text += ", effort \(Numbers.text(rpe[0], digits: 0))–\(Numbers.text(rpe[1], digits: 0))"
-        } else if key.paceS == nil && key.rpe == nil {
-            text += ", allure à calibrer"
+            parts.append("Effort \(Numbers.text(rpe[0], digits: 0)) à \(Numbers.text(rpe[1], digits: 0)) sur 10")
+        } else {
+            parts.append("Allure à calibrer")
         }
-        return text
+        if shown, let recovery = key.recoverySeconds, (key.reps ?? 0) > 1 {
+            parts.append("récupération \(length(recovery))")
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    /// A repetition's or a recovery's length: `10′`, `45″`, `1′30″`.
+    static func length(_ seconds: Int) -> String {
+        let minutes = seconds / 60, rest = seconds % 60
+        if minutes == 0 { return "\(rest)″" }
+        return rest == 0 ? "\(minutes)′" : "\(minutes)′\(String(format: "%02d", rest))″"
     }
 
     static func risk(_ risk: Notebook.PlanRisk) -> String {
@@ -138,12 +158,5 @@ enum PlanWords {
             }
         }
         return found
-    }
-
-    /// `semaines 8 à 12`, or `semaine 13`.
-    static func span(of weeks: [Notebook.PlanWeek]) -> String {
-        let numbers = weeks.compactMap { Int($0.week.suffix(2)) }
-        guard let first = numbers.first, let last = numbers.last else { return "" }
-        return first == last ? "semaine \(first)" : "semaines \(first) à \(last)"
     }
 }

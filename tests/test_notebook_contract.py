@@ -343,10 +343,15 @@ def test_the_plan_shows_the_cycle_in_force_and_the_athlete_takes_the_proposal(st
     with store.database.transaction() as connection:
         store.apply_transition_in(connection, general, CycleCause.MIGRATION,
                                   level=GeneralLevel.MAINTAIN)
+    store.add_observation({
+        "occurred_on": dt.date(2026, 10, 6), "kind": "easy", "idempotency_key": "manual:w41",
+        "measurements": {"distance_km": {"state": "known", "value": 8.37}}})
     plan = served(client, "plan")
     assert contract.problems(views.PlanView, plan) == []
     assert plan["cycle"]["kind"] == "general" and plan["proposal"] is None
-    assert [week["state"] for week in plan["cycle"]["weeks"]][:2] == ["current", "upcoming"]
+    weeks = plan["cycle"]["weeks"]
+    assert [week["state"] for week in weeks][:2] == ["current", "upcoming"]
+    assert [week["done_km"] for week in weeks][:2] == [8.4, None]
     assert client.get("/notebook-api/plan/proposal").status_code == 404
     template = templates.preparation_for(21.1, "road")
     trame = generator.candidates(template, generator.Goal(dt.date(2026, 11, 26), 21.1),
