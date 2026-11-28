@@ -183,3 +183,11 @@ jobs:
           xcodebuild -project ios/Redline.xcodeproj -scheme Redline \
                      -destination 'generic/platform=iOS Simulator' \
                      CODE_SIGNING_ALLOWED=NO -quiet build
+
+      # What a device install compiles: the demo and the debug launch arguments are left
+      # out, so a Release build catches code that only compiles inside them.
+      - name: App build, Release
+        run: |
+          xcodebuild -project ios/Redline.xcodeproj -scheme Redline -configuration Release \
+                     -destination 'generic/platform=iOS Simulator' \
+                     CODE_SIGNING_ALLOWED=NO -quiet build
