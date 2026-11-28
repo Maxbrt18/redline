@@ -34,7 +34,7 @@ struct DetailWork: View {
     private func repsNote(_ reps: [Notebook.Rep]) -> String? {
         var parts: [String] = []
         let recoveries = (detail.phases ?? []).filter { $0.kind == .recovery }
-        if !recoveries.isEmpty { parts.append("Récupérations : \(recoveries.map { Numbers.duration($0.timeS) }.joined(separator: " · ")).") }
+        if !recoveries.isEmpty { parts.append("Récupérations : \(recoveries.map { Numbers.duration($0.timeS) }.joined(separator: ", ")).") }
         let drops = reps.compactMap(\.hrDrop).filter { $0 > 0 }
         if let low = drops.min(), let high = drops.max() {
             parts.append("Une minute après chaque répétition, la FC redescend de \(low)" + (high != low ? " à \(high)" : "") + " bpm.")
@@ -98,7 +98,7 @@ private struct ReadRows: View {
         VStack(alignment: .leading, spacing: Space.xs) {
             ForEach(rows, id: \.1) { symbol, title, detail in
                 Label {
-                    Text("\(Text(title).bold())\(detail.map { " · \($0)" } ?? "")").textRole(.secondary)
+                    Text("\(Text(title).bold())\(detail.map { ", \($0)" } ?? "")").textRole(.secondary)
                 } icon: {
                     Image(systemName: symbol).foregroundStyle(Palette.muted)
                 }
@@ -237,7 +237,7 @@ private struct AltitudeChart: View {
         let points = zip(times, altitudes).compactMap { time, altitude in altitude.map { (Double(time) / 60, $0) } }
         let low = points.map(\.1).min() ?? 0, high = points.map(\.1).max() ?? 1
         VStack(alignment: .leading, spacing: Space.xxs) {
-            Text("\(Text("Altitude").bold())\(dplus.map { " · +\(Int($0.rounded())) m" } ?? "")").textRole(.caption)
+            Text("\(Text("Altitude").bold())\(dplus.map { ", +\(Int($0.rounded())) m" } ?? "")").textRole(.caption)
             Chart(Array(points.enumerated()), id: \.offset) { _, point in
                 AreaMark(x: .value("minute", point.0), yStart: .value("bas", low), yEnd: .value("altitude", point.1))
                     .foregroundStyle(Palette.ghost)

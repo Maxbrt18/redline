@@ -174,9 +174,9 @@ private struct DetailHero: View {
     }
 
     private var family: String {
-        if detail.quality { return "Course · séance de qualité" }
-        if detail.kind == "long" || detail.workout == "long" { return "Course · sortie longue" }
-        if detail.kind == "easy" { return "Course · endurance fondamentale" }
+        if detail.quality { return "Course, séance de qualité" }
+        if detail.kind == "long" || detail.workout == "long" { return "Course, sortie longue" }
+        if detail.kind == "easy" { return "Course, endurance fondamentale" }
         return Notebook.kindName(detail.kind)
     }
 

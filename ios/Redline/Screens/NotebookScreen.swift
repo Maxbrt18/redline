@@ -75,7 +75,7 @@ struct NotebookScreen<Value: Decodable & Sendable, Hero: View, Content: View>: V
                         .transition(.opacity)
                 }
                 if model.stale, let savedAt = model.savedAt {
-                    Label("Hors ligne · à jour \(savedAt, format: .relative(presentation: .named))",
+                    Label("Hors ligne, à jour \(savedAt, format: .relative(presentation: .named))",
                           systemImage: "icloud.slash")
                         .font(.footnote)
                         .foregroundStyle(Palette.muted)

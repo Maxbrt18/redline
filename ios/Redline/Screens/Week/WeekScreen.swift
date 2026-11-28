@@ -54,7 +54,7 @@ private struct WeekHero: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
-            Kicker(text: "Semaine \(Int(week.week.suffix(2)) ?? 0) · \(weekSpan(monday: week.monday))")
+            Kicker(text: "Semaine \(Int(week.week.suffix(2)) ?? 0), \(weekSpan(monday: week.monday))")
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .lastTextBaseline, spacing: 10) { figures }
                 VStack(alignment: .leading, spacing: 0) { figures }
@@ -85,7 +85,7 @@ private struct WeekHero: View {
             head = AttributedString("\(totals.runsPlanned) sortie\(totals.runsPlanned > 1 ? "s" : "")")
             head.font = .subheadline.bold()
             if totals.strengthPlanned > 0 {
-                head += AttributedString(" · \(totals.strengthPlanned) renfo\(totals.strengthPlanned > 1 ? "s" : "")")
+                head += AttributedString(", \(totals.strengthPlanned) renfo\(totals.strengthPlanned > 1 ? "s" : "")")
             }
             return head
         }
@@ -102,7 +102,7 @@ private struct WeekHero: View {
             guard let value = peak.peak else { continue }
             rest.append("douleur au pic " + (totals.painPeaks.count > 1 ? "\(peak.label.lowercased()) " : "") + Numbers.text(value))
         }
-        if !rest.isEmpty { head += AttributedString(" · " + rest.joined(separator: " · ")) }
+        if !rest.isEmpty { head += AttributedString(", " + rest.joined(separator: ", ")) }
         return head
     }
 }
@@ -142,7 +142,7 @@ private struct WeekContent: View {
                     SectionTitle(text: "Semaine prochaine")
                     NavigationLink(value: WeekLink(label: next.week)) {
                         WeekLine(title: "Semaine \(Int(next.week.suffix(2)) ?? 0)",
-                                 detail: "\(weekSpan(monday: next.monday)) · \(next.runsPlanned) sorties",
+                                 detail: "\(weekSpan(monday: next.monday)), \(next.runsPlanned) sorties",
                                  figure: next.kmTarget.map { "~\(Numbers.text($0)) km" } ?? "")
                     }
                     .buttonStyle(.plain)
@@ -325,7 +325,7 @@ private struct WeekDayRow: View {
                 .foregroundStyle(row.style == .rest ? Palette.muted : Palette.ink)
             if !row.tags.isEmpty {
                 // A limit crossed: the gap to it, in the red line, after a symbol that says so.
-                Label(row.tags.joined(separator: " · "), systemImage: "arrow.up.right")
+                Label(row.tags.joined(separator: ", "), systemImage: "arrow.up.right")
                     .font(TextRole.caption.font.weight(.semibold))
                     .foregroundStyle(Palette.accent)
             }
@@ -365,7 +365,7 @@ private struct WeekDayRow: View {
                 return ("Repos", "", .rest, [.rest], [], nil, [], [], nil, [])
             }
             let value = first.km.map { "\(Numbers.text($0)) km" } ?? first.durationMin.map { "\($0) min" } ?? ""
-            return ("\(Notebook.kindName(first.kind)) · hors programme", value, .done, [Family(kind: first.kind)], [], nil,
+            return ("\(Notebook.kindName(first.kind)), hors programme", value, .done, [Family(kind: first.kind)], [], nil,
                     [], [], SessionLink(id: first.observationId, title: Notebook.kindName(first.kind)),
                     Array(extra.dropFirst()))
         }
@@ -401,7 +401,7 @@ private struct WeekDayRow: View {
         }
         if let change = main.change { observed ? beside.append(change) : detail.append(change) }
         for strength in strengths where strength.isDone && strength.id != main.id {
-            let line = "Renfo · " + (strength.strengthFact?.durationMin.map { "\($0) min" } ?? "fait")
+            let line = "Renfo, " + (strength.strengthFact?.durationMin.map { "\($0) min" } ?? "fait")
             observed ? beside.append(line) : detail.append(line)
         }
         if style == .plan, !past, let note = main.note { detail.append(note) }
@@ -409,13 +409,13 @@ private struct WeekDayRow: View {
     }
 
     private static func pendingLine(_ activity: Notebook.PendingActivity) -> String {
-        "À rattacher · \(activity.name)"
-            + (activity.km.map { " · \(Numbers.text($0)) km" } ?? activity.durationMin.map { " · \($0) min" } ?? "")
+        "À rattacher, \(activity.name)"
+            + (activity.km.map { ", \(Numbers.text($0)) km" } ?? activity.durationMin.map { ", \($0) min" } ?? "")
     }
 
     private static func unplannedLine(_ fact: Notebook.UnplannedFact) -> String {
-        "Hors programme · \(Notebook.kindName(fact.kind))"
-            + (fact.km.map { " · \(Numbers.text($0)) km" } ?? fact.durationMin.map { " · \($0) min" } ?? "")
+        "Hors programme, \(Notebook.kindName(fact.kind))"
+            + (fact.km.map { ", \(Numbers.text($0)) km" } ?? fact.durationMin.map { ", \($0) min" } ?? "")
     }
 
     /// What overshot, as the gap to the limit: labels, not a sentence.

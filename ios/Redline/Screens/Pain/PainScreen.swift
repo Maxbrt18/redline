@@ -331,7 +331,7 @@ private struct PainWeeks: View {
                     Text("Pic").foregroundStyle(Palette.muted)
                     peak(week)
                 }
-                Text("\(week.n) séance\(week.n > 1 ? "s" : "") · réveil \(week.wake.map { Numbers.text($0) } ?? "—")")
+                Text("\(week.n) séance\(week.n > 1 ? "s" : ""), réveil \(week.wake.map { Numbers.text($0) } ?? "—")")
                     .foregroundStyle(Palette.muted)
             }
             .textRole(.secondary)

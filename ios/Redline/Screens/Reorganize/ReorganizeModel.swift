@@ -113,18 +113,18 @@ enum DayWords {
         return (sunday + 5) % 7 + 1
     }
 
-    /// The details of a day as stated: « ≤ 45 min », « ~1 h, tranquille · si ça rentre ».
+    /// The details of a day as stated: « ≤ 45 min », « ~1 h, tranquille, si ça rentre ».
     static func line(_ day: StatedDay, habit: Bool = false) -> String {
         var words: String = switch day.kind {
         case .short: day.minutes.map { "≤ " + hours($0) } ?? ""
         case .withOthers:
-            "~" + hours(day.minutes ?? 60) + ", " + pace(day.pace).lowercased() + (day.required == true ? " · obligatoire" : " · si ça rentre")
+            "~" + hours(day.minutes ?? 60) + ", " + pace(day.pace).lowercased() + (day.required == true ? ", obligatoire" : ", si ça rentre")
         case .otherSport:
             [day.sport, day.demanding == true ? "exigeant" : "léger", day.runToo == true ? "course possible" : nil]
-                .compactMap { $0 }.joined(separator: " · ")
+                .compactMap { $0 }.joined(separator: ", ")
         default: ""
         }
-        if habit, day.kind != .asPlanned { words = [words, "habitude"].filter { !$0.isEmpty }.joined(separator: " · ") }
+        if habit, day.kind != .asPlanned { words = [words, "habitude"].filter { !$0.isEmpty }.joined(separator: ", ") }
         return words
     }
 }

@@ -31,7 +31,7 @@ struct VariantCard: View {
                     line(move.title.shortTitle, DayWords.day(move.before) + " → " + DayWords.day(move.after), gone: false)
                 }
                 ForEach(Array(variant.dropped.enumerated()), id: \.offset) { _, drop in
-                    line(drop.title.shortTitle, "saute" + (drop.km.map { " · −\(Numbers.text($0)) km" } ?? ""), gone: true)
+                    line(drop.title.shortTitle, "saute" + (drop.km.map { ", −\(Numbers.text($0)) km" } ?? ""), gone: true)
                 }
             }
             if let around = variant.aroundMin {
@@ -62,7 +62,7 @@ struct VariantCard: View {
         var parts: [String] = []
         if !variant.moves.isEmpty { parts.append(variant.moves.count == 1 ? "1 date change" : "\(variant.moves.count) dates changent") }
         if !variant.dropped.isEmpty { parts.append(variant.dropped.count == 1 ? "1 saute" : "\(variant.dropped.count) sautent") }
-        return parts.isEmpty ? "comme prévu" : parts.joined(separator: " · ")
+        return parts.isEmpty ? "comme prévu" : parts.joined(separator: ", ")
     }
 
     /// A moved session in ink, one left where it was in the plan's dots, a day without one
@@ -201,7 +201,7 @@ struct AskCoachSection: View {
     var body: some View {
         @Bindable var model = model
         let said = model.differing.map { DayWords.day($0.date) + " : " + DayWords.label($0.kind).lowercased() }
-            .joined(separator: " · ")
+            .joined(separator: ", ")
         let days = Text(said.isEmpty ? "aucun jour déclaré" : said).bold()
         VStack(alignment: .leading, spacing: Space.s) {
             SectionTitle(text: "Demander au coach")

@@ -304,7 +304,7 @@ private struct StrengthGesture: View {
                 VStack(alignment: .leading, spacing: Space.l) {
                     section("Prescription", lines: [exercise.dose.text]
                             + [exercise.load.map { "Charge prévue : " + StrengthWords.load($0) }].compactMap { $0 }
-                            + (exercise.equipment.isEmpty ? [] : ["À préparer : " + exercise.equipment.joined(separator: " · ")]))
+                            + (exercise.equipment.isEmpty ? [] : ["À préparer : " + exercise.equipment.joined(separator: ", ")]))
                     if !exercise.cue.isEmpty || !(model.cues[exercise.slug] ?? []).isEmpty {
                         section("Le geste", lines: [exercise.cue].filter { !$0.isEmpty } + (model.cues[exercise.slug] ?? []))
                     }
@@ -358,7 +358,7 @@ private struct SessionHead: View {
         VStack(alignment: .leading, spacing: Space.xs) {
             let meta = [Day(session.date)?.spelled().capitalizedFirst ?? session.date,
                         session.durationMin > 0 ? "~\(session.durationMin) min" : ""].filter { !$0.isEmpty }
-            Text(meta.joined(separator: " · ")).font(TextRole.caption.font.weight(.semibold)).foregroundStyle(Palette.muted)
+            Text(meta.joined(separator: ", ")).font(TextRole.caption.font.weight(.semibold)).foregroundStyle(Palette.muted)
             if !session.note.isEmpty { Text(session.note).textRole(.secondary) }
             if !session.rule.isEmpty { Text(session.rule).textRole(.caption).foregroundStyle(Palette.muted) }
         }
@@ -374,14 +374,14 @@ private struct Preparation: View {
         DisclosureGroup("Préparation", isExpanded: $open) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(preparation.items.isEmpty ? "Aucun matériel renseigné pour cette séance."
-                     : "Matériel : " + preparation.items.map(Self.text).joined(separator: " · "))
+                     : "Matériel : " + preparation.items.map(Self.text).joined(separator: ", "))
                 if let changes = preparation.changes {
                     Text("Changements depuis la précédente prescription du même type :").foregroundStyle(Palette.muted)
                     if changes.isEmpty {
-                        Text("· Prescription identique.")
+                        Text("Prescription identique.")
                     }
                     ForEach(Array(changes.enumerated()), id: \.offset) { _, change in
-                        Text("· " + Self.text(change))
+                        Text(Self.text(change))
                     }
                 } else {
                     Text("Pas de prescription précédente comparable disponible.").foregroundStyle(Palette.muted)
@@ -412,7 +412,7 @@ private struct Preparation: View {
                 aspects.contains(.load) ? "charge : \(exercise.load.map(StrengthWords.load) ?? "non renseignée")" : nil,
                 aspects.contains(.cue) ? "repère du geste actualisé" : nil,
                 aspects.contains(.equipment) ? "matériel actualisé" : nil,
-            ].compactMap { $0 }.joined(separator: " · ")
+            ].compactMap { $0 }.joined(separator: ", ")
         }
     }
 }

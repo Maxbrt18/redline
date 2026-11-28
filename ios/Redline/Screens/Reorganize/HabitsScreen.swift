@@ -49,9 +49,9 @@ private struct HabitsList: View {
                             required: habit.required, sport: habit.sport, demanding: habit.demanding, runToo: habit.runToo)
         let since = (habit.startsOn > Day(.now).text ? "à partir du " : "depuis le ") + (Day(habit.startsOn)?.spelled(weekday: false) ?? habit.startsOn)
         let detail = [DayWords.line(day), since, habit.endsOn.flatMap { Day($0)?.spelled(weekday: false) }.map { "jusqu’au " + $0 }]
-            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
         let words = VStack(alignment: .leading, spacing: 2) {
-            Text(name.capitalizedFirst + " · " + DayWords.label(kind).lowercased()).textRole(.secondary).fontWeight(.semibold)
+            Text(name.capitalizedFirst + ", " + DayWords.label(kind).lowercased()).textRole(.secondary).fontWeight(.semibold)
             Text(detail).textRole(.caption).foregroundStyle(Palette.muted)
         }
         return Group {

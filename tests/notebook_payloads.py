@@ -6,6 +6,7 @@ so a key the service renames breaks a fixture too.
 
 from __future__ import annotations
 
+from redline.coach.fr import session_labels
 from redline.model import notebook_views as views
 
 CURRENT_WEEK = "2026-W41"
@@ -43,7 +44,7 @@ def strip_day(day, letter):
     return {
         "date": f"2026-10-{day:02d}",
         "letter": letter,
-        "abbr": "easy",
+        "abbr": session_labels.short("rest" if day == 5 else "long" if day == 11 else "easy"),
         "today": day == 9,
         "done_km": 8.35 if day == 6 else None,
         "planned_km": 16 if day == 11 else None,
