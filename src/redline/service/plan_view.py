@@ -1,7 +1,7 @@
 """The Plan screen of the app, and the proposal it lets the athlete take.
 
-The cycle in force is shown whole, week by week: what each week may reach and its key
-sessions, numbered as a session links to them, with today's intensities rendered from the
+The cycle in force is shown whole, week by week: what each week may reach, what each week
+begun has run so far, and its key sessions, numbered as a session links to them, with today's intensities rendered from the
 calibration in force. The week in progress and the two after it say whether their program
 is written, which the Week screen opens; beyond, the trame alone. A proposal still open is
 shown whole too, against the cycle it would replace, with the options the coach set aside.
@@ -13,7 +13,7 @@ import datetime as dt
 import uuid
 from typing import Any
 
-from redline.analysis import cycle_report
+from redline.analysis import cycle_report, ledger
 from redline.model import intensity, iso_week, transitions
 from redline.model import notebook_views as views
 from redline.model import race as race_model
@@ -54,12 +54,18 @@ def _key(key: Key, refs: intensity.References) -> views.PlanKey:
             "transition": transitions.label(key.transition) if key.transition else None}
 
 
+def _done_km(rows: list[ledger.Row], week: str) -> float:
+    return round(ledger.week_volume([row for row in rows if row.week == week]).km_run, 1)
+
+
 def _week(week: Week, trame: Trame, refs: intensity.References, current: str,
-          written: set[str]) -> views.PlanWeek:
+          written: set[str], rows: list[ledger.Row]) -> views.PlanWeek:
     state = "done" if week.label < current else "current" if week.label == current else "upcoming"
     return {"week": week.label, "monday": iso_week.monday(week.label).isoformat(),
             "phase": _slug(week.phase), "deload": week.deload,
-            "volume_km": week.volume_km, "long_run_km": week.long_run_km,
+            "volume_km": week.volume_km,
+            "done_km": None if state == "upcoming" else _done_km(rows, week.label),
+            "long_run_km": week.long_run_km,
             "qualities": week.qualities,
             "segment_km": week.segment.km if week.segment is not None else None,
             "keys": [_key(key, refs) for key in trame.keys if key.week == week.label],
@@ -84,7 +90,9 @@ def _weeks(ops: Any, version: CycleVersion, today: dt.date) -> list[views.PlanWe
     written = {label for label in near if ops.load_plan(label) is not None}
     goal = race_model.active_goal(ops)
     refs = cycle_report.references(ops, goal.goal if goal is not None else None)
-    return [_week(week, version.trame, refs, current, written) for week in version.trame.weeks]
+    rows = ledger.parse_ledger(ops)
+    return [_week(week, version.trame, refs, current, written, rows)
+            for week in version.trame.weeks]
 
 
 def view(ops: Any, today: dt.date, now: dt.datetime) -> views.PlanView:

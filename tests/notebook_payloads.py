@@ -505,14 +505,18 @@ MONDAYS = {"2026-W37": "2026-09-07", "2026-W38": "2026-09-14", "2026-W39": "2026
            "2026-W43": "2026-10-19", "2026-W44": "2026-10-26", "2026-W45": "2026-11-02",
            "2026-W46": "2026-11-09", "2026-W47": "2026-11-16", "2026-W48": "2026-11-23",
            "2026-W49": "2026-11-30"}
+#: What the weeks begun ran: the third falls short of its trame, the current one is under way.
+RUN_KM = {"2026-W37": 29.4, "2026-W38": 32.1, "2026-W39": 27.6, "2026-W40": 33.8,
+          CURRENT_WEEK: 14.1}
 
 
 def plan_week(week, phase, deload, volume, long_run, keys, *, current=CURRENT_WEEK):
+    state = "done" if week < current else "current" if week == current else "upcoming"
     return {"week": week, "monday": MONDAYS[week], "phase": phase, "deload": deload,
-            "volume_km": volume, "long_run_km": long_run, "qualities": len(keys),
+            "volume_km": volume, "done_km": None if state == "upcoming" else RUN_KM[week],
+            "long_run_km": long_run, "qualities": len(keys),
             "segment_km": 3.0 if phase == "specific" and not deload else None, "keys": keys,
-            "state": "done" if week < current else "current" if week == current else "upcoming",
-            "written": week in {CURRENT_WEEK, "2026-W42"}}
+            "state": state, "written": week in {CURRENT_WEEK, "2026-W42"}}
 
 
 TIME_BOUND = {"kind": "time_bound", "value": 36.0, "reference": 38.0, "workout": "",

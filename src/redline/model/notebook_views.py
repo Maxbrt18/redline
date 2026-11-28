@@ -1057,6 +1057,8 @@ class PlanWeek(TypedDict):
     phase: Literal["recovery", "development", "specific", "taper", "general", "rebuild"]
     deload: bool
     volume_km: float
+    #: The km run in the week so far, for a week begun; None for a week to come.
+    done_km: float | None
     long_run_km: float
     qualities: int
     #: The long run's part at an intensity, in km; None without one.
