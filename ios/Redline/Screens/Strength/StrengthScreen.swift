@@ -427,7 +427,7 @@ private struct Opening: View {
         let zones = run.gateZones
         VStack(alignment: .leading, spacing: 14) {
             Text("La douleur, là, avant de commencer").font(.title3.weight(.semibold))
-            Text("0 = rien du tout, 10 = ça fait mal en marchant. Trois secondes, et le chiffre de la fin devient lisible : sans celui-ci, il n’a rien à quoi se comparer.")
+            Text("0 : rien du tout. 10 : ça fait mal en marchant. Le chiffre de la fin s’y compare.")
                 .font(.subheadline).foregroundStyle(Palette.muted)
             ForEach(zones, id: \.zone) { zone in
                 if zones.count > 1 { Text(zone.label).font(.subheadline.weight(.semibold)) }
