@@ -139,11 +139,23 @@ struct DayCard: View {
         let time = item.startTime.flatMap(Numbers.figureClock).map { "À \($0)" }
         let kicker = [time, item.location].compactMap { $0 }.joined(separator: ", ")
         return VStack(alignment: .leading, spacing: Space.xxs) {
-            Text(kicker.isEmpty ? "Au programme" : kicker)
+            Text(kicker.isEmpty ? item.key.map(PlanWords.place) ?? "Au programme" : kicker)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(layout.tone.muted)
             Text(item.title).textRole(.title)
             HeroFigure(figure: plannedFigure(item), lines: plannedLines(item))
+            if let key = item.key?.key, let reps = key.reps, let seconds = key.repSeconds {
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    KeyProfile(reps: reps, seconds: seconds, recovery: key.recoverySeconds ?? 0,
+                               work: layout.tone.ink, ease: layout.tone.muted.opacity(0.5))
+                    Text([PlanWords.name(of: key), PlanWords.detail(of: key).map { $0.prefix(1).lowercased() + $0.dropFirst() }]
+                        .compactMap { $0 }.joined(separator: ", "))
+                        .textRole(.secondary)
+                        .foregroundStyle(layout.tone.muted)
+                }
+                .padding(.top, Space.xs)
+                .accessibilityElement(children: .combine)
+            }
             if item.status == "held" {
                 Label("Une question t’attend dans Messenger avant cette séance.", systemImage: "bubble.left")
                     .textRole(.secondary)

@@ -64,9 +64,9 @@ struct DemoTransport: HTTPTransport {
     }
 }
 
-/// `-RedlineDay done` or `-RedlineDay rest` with the demo turns today's fixture into that
-/// moment of the day: every session done, the run's debrief left to answer; or nothing
-/// planned and nothing asked.
+/// `-RedlineDay done`, `rest` or `key` with the demo turns today's fixture into that moment
+/// of the day: every session done, the run's debrief left to answer; nothing planned and
+/// nothing asked; or the run a key session of the cycle.
 nonisolated private enum DemoDay {
     static let run = (observation: "demo-run", km: 8.35)
 
@@ -96,10 +96,27 @@ nonisolated private enum DemoDay {
         case "rest":
             today["sessions"] = [[String: Any]]()
             today["asks"] = [[String: Any]]()
+        case "key":
+            today["sessions"] = sessions.map { session in
+                guard session["kind"] as? String == "run" else { return session }
+                var session = session
+                session["title"] = "Seuil"
+                session["workout"] = "threshold"
+                session["targets"] = ["duration_cap_min": 60]
+                session["key"] = thresholdKey
+                return session
+            }
         default:
             return data
         }
         return (try? JSONSerialization.data(withJSONObject: today)) ?? data
+    }
+
+    /// The cycle's second threshold of three in the development phase.
+    private static var thresholdKey: [String: Any] {
+        ["key": ["position": 1, "workout": "threshold", "role": "key", "reps": 3, "rep_seconds": 600,
+                 "recovery_seconds": 60, "pace_s": [264.0, 252.0], "rpe": NSNull(), "transition": NSNull()],
+         "phase": "development", "rank": 2, "count": 3]
     }
 
     private static var strengthFact: [String: Any] { ["duration_min": 26, "pains": [Any](), "over": [Any]()] }

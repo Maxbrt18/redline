@@ -102,8 +102,8 @@ struct TenSegments: View {
     }
 }
 
-/// Planned and done on one red stroke, each crossed limit named under it, then the steps of
-/// a quality session.
+/// The key session planned, drawn as on Plan; planned and done on one red stroke, each
+/// crossed limit named under it, then the steps of a quality session.
 struct DetailPlanSection: View {
     let detail: Notebook.SessionView
 
@@ -111,9 +111,12 @@ struct DetailPlanSection: View {
         if let plan = detail.plan {
             let rows = LimitRows(targets: plan.targets, fact: detail.runFact)
             let steps = self.steps(plan.targets)
-            if rows != nil || !steps.isEmpty {
+            if rows != nil || !steps.isEmpty || plan.key != nil {
                 VStack(alignment: .leading, spacing: Space.s) {
                     DetailHead(title: "Prévu et fait")
+                    if let key = plan.key {
+                        KeyLine(key: key.key)
+                    }
                     if let rows {
                         rows
                         // A limit crossed is said in words after a symbol, not by the red alone.

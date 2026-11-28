@@ -239,6 +239,10 @@ struct KeyProfile: View {
     let reps: Int
     let seconds: Int
     let recovery: Int
+    /// The repetitions' colour, and the recoveries': ink and pale on paper, the surface's own
+    /// on the day's card.
+    var work = Palette.data
+    var ease = Palette.ghost
 
     /// Points per minute of the session.
     private let perMinute: CGFloat = 2.4
@@ -247,10 +251,10 @@ struct KeyProfile: View {
     var body: some View {
         HStack(alignment: .bottom, spacing: 1.5) {
             ForEach(0..<max(reps, 0), id: \.self) { index in
-                RoundedRectangle(cornerRadius: 2).fill(Palette.data)
+                RoundedRectangle(cornerRadius: 2).fill(work)
                     .frame(width: max(3, CGFloat(seconds) / 60 * perMinute), height: height)
                 if index < reps - 1 {
-                    RoundedRectangle(cornerRadius: 1).fill(Palette.ghost)
+                    RoundedRectangle(cornerRadius: 1).fill(ease)
                         .frame(width: max(3, CGFloat(recovery) / 60 * perMinute), height: 3)
                 }
             }
