@@ -200,6 +200,9 @@ RULEBOOK_SCHEMA = Schema("rulebook.toml", [
         field("cycle_floor_pct", int, required=False, minimum=50, maximum=100,
               note="the share of a week's volume under which cutting its draft needs a "
                    "typed restriction, in %"),
+        # Optional: absent, the Plan screen marks no closed week off its trame.
+        field("cycle_week_tolerance_pct", int, required=False, minimum=1, maximum=50,
+              note="how far a closed week's km run may stand from its trame volume, in %"),
         # Optional: absent, no preparation is proposed (`redline cycle propose`).
         field("cycle_proposal_days", int, required=False, minimum=1, maximum=30,
               note="days a proposed cycle version stays open to be taken"),
@@ -346,6 +349,7 @@ class Parameters:
     cycle_held_weeks: int | None = None
     cycle_proposal_days: int | None = None
     cycle_floor_pct: int | None = None
+    cycle_week_tolerance_pct: int | None = None
     calibration_band_sd: float | None = None
     calibration_fresh_weeks: int | None = None
     climb_hr_margin_bpm: int | None = None

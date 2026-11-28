@@ -14,7 +14,7 @@ import uuid
 from typing import Any
 
 from redline.analysis import cycle_report, ledger
-from redline.model import intensity, iso_week, transitions
+from redline.model import intensity, iso_week, rulebook, transitions
 from redline.model import notebook_views as views
 from redline.model import race as race_model
 from redline.model.cycles import CycleVersion
@@ -58,13 +58,22 @@ def _done_km(rows: list[ledger.Row], week: str) -> float:
     return round(ledger.week_volume([row for row in rows if row.week == week]).km_run, 1)
 
 
+def _on_trame(planned: float, done: float, tolerance_pct: int | None) -> bool | None:
+    if tolerance_pct is None or planned <= 0:
+        return None
+    return abs(done - planned) <= planned * tolerance_pct / 100
+
+
 def _week(week: Week, trame: Trame, refs: intensity.References, current: str,
           written: set[str], rows: list[ledger.Row]) -> views.PlanWeek:
     state = "done" if week.label < current else "current" if week.label == current else "upcoming"
+    done = None if state == "upcoming" else _done_km(rows, week.label)
+    tolerance = rulebook.current().parameters.cycle_week_tolerance_pct
     return {"week": week.label, "monday": iso_week.monday(week.label).isoformat(),
             "phase": _slug(week.phase), "deload": week.deload,
-            "volume_km": week.volume_km,
-            "done_km": None if state == "upcoming" else _done_km(rows, week.label),
+            "volume_km": week.volume_km, "done_km": done,
+            "on_trame": (_on_trame(week.volume_km, done, tolerance)
+                         if state == "done" and done is not None else None),
             "long_run_km": week.long_run_km,
             "qualities": week.qualities,
             "segment_km": week.segment.km if week.segment is not None else None,

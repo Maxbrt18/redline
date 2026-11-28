@@ -5930,6 +5930,7 @@ public extension Notebook {
         public let deload: Bool
         public let volumeKm: Double
         public let doneKm: Double?
+        public let onTrame: Bool?
         public let longRunKm: Double
         public let qualities: Int
         public let segmentKm: Double?
@@ -6016,13 +6017,14 @@ public extension Notebook {
             }
         }
 
-        public init(week: String, monday: String, phase: Phase, deload: Bool, volumeKm: Double, doneKm: Double? = nil, longRunKm: Double, qualities: Int, segmentKm: Double? = nil, keys: [PlanKey], state: State, written: Bool) {
+        public init(week: String, monday: String, phase: Phase, deload: Bool, volumeKm: Double, doneKm: Double? = nil, onTrame: Bool? = nil, longRunKm: Double, qualities: Int, segmentKm: Double? = nil, keys: [PlanKey], state: State, written: Bool) {
             self.week = week
             self.monday = monday
             self.phase = phase
             self.deload = deload
             self.volumeKm = volumeKm
             self.doneKm = doneKm
+            self.onTrame = onTrame
             self.longRunKm = longRunKm
             self.qualities = qualities
             self.segmentKm = segmentKm
@@ -6038,6 +6040,7 @@ public extension Notebook {
             case deload = "deload"
             case volumeKm = "volume_km"
             case doneKm = "done_km"
+            case onTrame = "on_trame"
             case longRunKm = "long_run_km"
             case qualities = "qualities"
             case segmentKm = "segment_km"
@@ -6054,6 +6057,7 @@ public extension Notebook {
             deload = try container.decode(Bool.self, forKey: .deload)
             volumeKm = try container.decode(Double.self, forKey: .volumeKm)
             doneKm = try container.decode(Double?.self, forKey: .doneKm)
+            onTrame = try container.decode(Bool?.self, forKey: .onTrame)
             longRunKm = try container.decode(Double.self, forKey: .longRunKm)
             qualities = try container.decode(Int.self, forKey: .qualities)
             segmentKm = try container.decode(Double?.self, forKey: .segmentKm)
@@ -6070,6 +6074,7 @@ public extension Notebook {
             try container.encode(deload, forKey: .deload)
             try container.encode(volumeKm, forKey: .volumeKm)
             try container.encode(doneKm, forKey: .doneKm)
+            try container.encode(onTrame, forKey: .onTrame)
             try container.encode(longRunKm, forKey: .longRunKm)
             try container.encode(qualities, forKey: .qualities)
             try container.encode(segmentKm, forKey: .segmentKm)

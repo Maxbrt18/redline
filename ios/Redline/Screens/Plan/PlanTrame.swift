@@ -2,7 +2,8 @@ import RedlineKit
 import SwiftUI
 
 /// The trame: each week's planned volume in a bar and, once the week has begun, what it ran:
-/// a dot for a week run, the bar filled in red up to the km run for the week in progress.
+/// a dot for a week run, red when it lies off the trame's tolerance, the bar filled in red
+/// up to the km run for the week in progress.
 /// Deloads and the taper are paler; a flagship session puts a star over its week; a peak the
 /// athlete's time caps shows the volume the ramp allowed in a dashed outline. The phases run
 /// under it, each under its weeks.
@@ -52,7 +53,7 @@ struct TrameBars: View {
                     .frame(height: bar)
             }
             if week.state == .done, let done = week.doneKm {
-                Circle().fill(Palette.ink)
+                Circle().fill(week.onTrame == false ? Palette.accent : Palette.ink)
                     .frame(width: 9, height: 9)
                     .background(Circle().fill(Palette.bg).padding(-2))
                     .offset(y: -(done * scale - 4.5))
@@ -106,6 +107,9 @@ struct TrameLegend: View {
             item("prévu") { RoundedRectangle(cornerRadius: 2).fill(Palette.ghost).frame(width: 9, height: 13) }
             if weeks.contains(where: { $0.state == .done }) {
                 item("couru") { Circle().fill(Palette.ink).frame(width: 9, height: 9) }
+            }
+            if weeks.contains(where: { $0.onTrame == false }) {
+                item("hors trame") { Circle().fill(Palette.accent).frame(width: 9, height: 9) }
             }
             if weeks.contains(where: { $0.keys.contains { $0.role == .flagship } }) {
                 item("séance phare") {

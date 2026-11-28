@@ -511,10 +511,17 @@ RUN_KM = {"2026-W37": 29.4, "2026-W38": 32.1, "2026-W39": 27.6, "2026-W40": 33.8
           CURRENT_WEEK: 14.1}
 
 
+#: The fixture rulebook's `cycle_week_tolerance_pct`.
+TOLERANCE_PCT = 10
+
+
 def plan_week(week, phase, deload, volume, long_run, keys, *, current=CURRENT_WEEK):
     state = "done" if week < current else "current" if week == current else "upcoming"
+    on_trame = (abs(RUN_KM[week] - volume) <= volume * TOLERANCE_PCT / 100
+                if state == "done" else None)
     return {"week": week, "monday": MONDAYS[week], "phase": phase, "deload": deload,
             "volume_km": volume, "done_km": None if state == "upcoming" else RUN_KM[week],
+            "on_trame": on_trame,
             "long_run_km": long_run, "qualities": len(keys),
             "segment_km": 3.0 if phase == "specific" and not deload else None, "keys": keys,
             "state": state, "written": week in {CURRENT_WEEK, "2026-W42"}}

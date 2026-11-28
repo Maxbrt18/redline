@@ -1059,6 +1059,9 @@ class PlanWeek(TypedDict):
     volume_km: float
     #: The km run in the week so far, for a week begun; None for a week to come.
     done_km: float | None
+    #: A closed week whose km run lie within the rulebook's tolerance of its volume; None
+    #: for the week in progress, a week to come, or without a declared tolerance.
+    on_trame: bool | None
     long_run_km: float
     qualities: int
     #: The long run's part at an intensity, in km; None without one.
