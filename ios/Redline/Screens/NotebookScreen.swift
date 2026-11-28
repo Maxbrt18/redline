@@ -11,6 +11,8 @@ struct NotebookScreen<Value: Decodable & Sendable, Hero: View, Content: View>: V
     var onTrack = true
     /// The head is the day's card, which draws its own surface (`CardScreen`).
     var card = false
+    /// A tab on paper: its bar carries the settings button.
+    var settings = false
     /// The title the view itself gives once loaded, for a screen opened by its id alone.
     var heading: ((Value) -> String)?
     @ViewBuilder var hero: (Value) -> Hero
@@ -35,7 +37,7 @@ struct NotebookScreen<Value: Decodable & Sendable, Hero: View, Content: View>: V
         } else if onTrack {
             TrackScreen(title: title) { head } content: { page }
         } else {
-            PaperScreen(title: title) { head } content: { page }
+            PaperScreen(title: title, settings: settings) { head } content: { page }
         }
     }
 
