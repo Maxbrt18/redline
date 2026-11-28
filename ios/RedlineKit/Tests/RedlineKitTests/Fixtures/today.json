@@ -28,7 +28,8 @@
       "targets": {
         "duration_cap_min": 55,
         "hr_cap_bpm": 157
-      }
+      },
+      "key": null
     },
     {
       "id": "w41-ven-renfo",
@@ -45,7 +46,8 @@
       "entry_id": null,
       "transition": null,
       "change": null,
-      "targets": {}
+      "targets": {},
+      "key": null
     }
   ],
   "extra": [],

@@ -37,6 +37,7 @@ def ef(identifier, date, status="planned", fact=None):
         "transition": None,
         "change": None,
         "targets": {"duration_cap_min": 55, "hr_cap_bpm": 157},
+        "key": None,
     }
 
 
@@ -91,6 +92,7 @@ STRENGTH = {
     "transition": None,
     "change": None,
     "targets": {},
+    "key": None,
 }
 
 DONE = ef("w41-mar-ef", "2026-10-06", "done", {
@@ -118,7 +120,7 @@ DETAIL = {
     "strava_id": None,
     "fact": {**DONE["fact"], "moving_s": 2880, "hr_max": None, "cadence": None, "reserve": None,
              "rpe_expected": {"low": 2, "high": 4, "sessions": 6}},
-    "plan": {"targets": DONE["targets"], "note": None},
+    "plan": {"targets": DONE["targets"], "note": None, "key": None},
     "ask": None,
     "wake": {"zones": [{**KNEE, "before": None, "after": None}], "after_due": False},
     "phases": None,
