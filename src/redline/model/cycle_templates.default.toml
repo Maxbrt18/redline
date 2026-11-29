@@ -13,10 +13,10 @@
 #   et al. 2007; Wang et al. 2023); 14 to 21 days before a marathon;
 # - critical speed: the upper limit of a threshold session, the heavy domain below it
 #   (Jones et al. 2019); the first threshold near 82 % of CS (Hunter et al. 2024);
-# - general preparation: at least one first-threshold session a week, started easy, 20 to
-#   30 % in reserve; volume at 70 to 80 % of the highest held for higher-volume runners,
-#   at it for low-volume ones; short long run; deloads in blocks of 2 to 4 days rather
-#   than weeks; a domain of at least 40 to 50 km a week (RunWise, a single author; the
+# - general preparation, conventions of the method: at least one first-threshold session
+#   a week, started easy, 20 to 30 % in reserve; volume at 70 to 80 % of the highest held
+#   for higher-volume runners, at it for low-volume ones; short long run; deloads in
+#   blocks of 2 to 4 days rather than weeks; a domain of at least 40 to 50 km a week (the
 #   elite review of Casado et al. 2022 describes two quality sessions a week instead);
 # - long run: at most 25 to 30 % of the week's volume (Daniels, Running Formula).
 version = 2
@@ -333,9 +333,10 @@ qualities = 1
 
 # ------------------------------------------------------------------ general preparation
 #
-# One quality session a week at every level (RunWise, decided over the elite practice),
-# the first threshold started easy. Deloads are triggered blocks of 2 to 4 days, outside
-# the trame. A version covers a block of 4 weeks (O6).
+# One quality session a week at every level (a convention of the method; the elite
+# practice holds two, Casado et al. 2022), the first threshold started easy. Deloads are
+# triggered blocks of 2 to 4 days, outside the trame. A version covers a block of 4 weeks
+# (O6).
 
 [[general]]
 level = "maintain"

@@ -309,7 +309,7 @@ def check_links(vault: Vault, report: Report) -> None:
         if isinstance(aliases, list):
             targets.update(str(alias) for alias in aliases)
     # Skipped directories are not scanned for links, but notes living there are still
-    # legitimate link targets in Obsidian (e.g. sources/koopcast-selection-notes).
+    # legitimate link targets in Obsidian (e.g. a note under sources/).
     for skipped in SKIP_DIRS:
         directory = vault.root / skipped
         if directory.is_dir():
