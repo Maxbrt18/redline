@@ -132,9 +132,9 @@ def test_a_lineage_too_far_behind_its_last_planned_dose_drops_its_position():
     review = hypotheses.check(trame, _observed(trame, lineages=(("threshold", behind),)),
                               TEMPLATES)
     assert review.outcome == HypothesisOutcome.REPLAN
-    # 2031-W10 and 2031-W12 are left, one step between them; a rep and 120 s of a 300 s
-    # step are behind.
-    assert review.fallen == (Fallen(HypothesisKind.LINEAGE_POSITION, 1.4, 1.0, "threshold"),)
+    # 2031-W10 and 2031-W12 are left, one step between them; 4x8' takes two to reach the
+    # 3x13'30 planned: 3x10'45 holds its work, then the repetitions lengthen.
+    assert review.fallen == (Fallen(HypothesisKind.LINEAGE_POSITION, 2.0, 1.0, "threshold"),)
 
 
 def test_a_lineage_one_step_behind_with_one_exposure_to_climb_holds():

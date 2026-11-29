@@ -14,8 +14,9 @@ can no longer be reached from where the athlete stands.
 - Long run held: the same reading for the trame's longest long run, from the longest
   run of each of those weeks, climbing at most `long_step_max_pct` a build week.
 - Lineage position: each key session reaches its last planned dose before the taper, one
-  step per exposure left outside the deloads, from the dose its lineage allows next. Only
-  the variables still behind count, in the direction the template moves them.
+  step per exposure left outside the deloads (`plan_generator.exposures_to`), from the
+  dose its lineage allows next. Only the variables still behind count, in the direction
+  the template moves them.
 - First times: the race's first times not done yet still find room on the build weeks
   left outside the deloads, `transitions_max` a week (rule n8). A first time missed
   slides to the next week that can hold it (`cycles.firsts_due`): only no room left
@@ -45,8 +46,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from . import iso_week
-from .cycle_templates import CycleTemplates, KeySession
-from .plan_generator import BUILD_PHASES, Goal, Trame, TrameRisk, Week
+from .cycle_templates import CycleTemplates
+from .plan_generator import BUILD_PHASES, Goal, Trame, TrameRisk, Week, exposures_to
 from .progression import Dose
 from .vocabulary import CycleKind, HypothesisKind, HypothesisOutcome, KeyRole, PlanPhase
 
@@ -166,21 +167,6 @@ def _long_run(trame: Trame, observed: Observed) -> Fallen | None:
                   trame.hypotheses.long_step_max_pct)
 
 
-def _behind(dose: Dose, target: Dose, key: KeySession) -> float:
-    """The steps from `dose` to `target`, counting only the variables still behind in
-    the direction the template moves them."""
-    steps = 0.0
-    for name, wanted in target.values:
-        now, step = dose.get(name), key.step.get(name)
-        start, arrival = key.start.get(name), key.arrival.get(name)
-        if now is None or not step or start is None or arrival is None or start == arrival:
-            continue
-        gap = (wanted - now) if arrival > start else (now - wanted)
-        if gap > 0:
-            steps += gap / step
-    return steps
-
-
 def _lineages(trame: Trame, observed: Observed, templates: CycleTemplates) -> list[Fallen]:
     current = iso_week.of(observed.today)
     weeks = {week.label: week for week in trame.weeks}
@@ -201,9 +187,10 @@ def _lineages(trame: Trame, observed: Observed, templates: CycleTemplates) -> li
             continue
         exposures = sum(1 for key in planned
                         if key.week >= current and not weeks[key.week].deload)
-        needed = _behind(dose, target.dose, spec)
-        if needed > max(exposures - 1, 0):
-            fallen.append(Fallen(HypothesisKind.LINEAGE_POSITION, round(needed, 1),
+        needed = exposures_to(dose, target.dose, spec)
+        if needed is None or needed > max(exposures - 1, 0):
+            fallen.append(Fallen(HypothesisKind.LINEAGE_POSITION,
+                                 float(needed) if needed is not None else None,
                                  float(max(exposures - 1, 0)), workout))
     return fallen
 

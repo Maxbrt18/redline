@@ -25,9 +25,10 @@ block, taper (the weeks before the window are the general preparation):
 - each phase's key sessions alternate when a week carries fewer quality sessions than the
   phase has; a key session's dose moves from its start (the lineage's position for the
   first phase it appears in, else the template's) towards its arrival, one variable by
-  one step per exposure, never in a deload nor in a week whose volume rises, and never
-  beyond the larger of the two doses' work; an arrival out of reach is a risk, not a
-  steeper slope; the last exposures named `flagship` are the block's flagship sessions;
+  one step per exposure (a repetition taken away goes with the lengthening that holds the
+  work), never in a deload nor in a week whose volume rises, never away from the
+  arrival's work and never beyond the larger of the two doses' work; an arrival out of
+  reach is a risk, not a steeper slope; the last exposures named `flagship` are the block's flagship sessions;
 - a test opens the window when the calibration is missing, provisional or stale;
 - no week carries more quality sessions than the rulebook allows (rule n1);
 - each first time the race requires (`Goal.firsts`) is a key session of its own, on the
@@ -44,6 +45,7 @@ held.
 from __future__ import annotations
 
 import datetime as dt
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
@@ -67,6 +69,8 @@ ROUND_KM = 1
 BUILD_PHASES = (PlanPhase.DEVELOPMENT, PlanPhase.SPECIFIC)
 #: The longest rebuild a trame lays out, in weeks.
 REBUILD_WEEKS_MAX = 16
+#: A repetition lengthened to hold the work is rounded up to this many seconds.
+RESHAPE_ROUND_S = 15
 
 
 class TrameRisk(StrEnum):
@@ -228,18 +232,61 @@ def _towards(current: float, target: float, step: float) -> float:
 
 
 def next_dose(dose: Dose, key: KeySession) -> Dose:
-    """One variable by one step towards the arrival: the one with the most steps left
-    whose move keeps the work within the larger of the start's and the arrival's."""
+    """One step towards the arrival, the gentlest: of the moves that keep the work within
+    the larger of the start's and the arrival's and never move it away from the
+    arrival's, the one that changes the work least, then the variable with the most steps
+    left. A repetition taken away while the work climbs goes with the lengthening that
+    holds the work (`_reshaped`): fewer, longer repetitions before longer ones."""
     ceiling = max(work(key.start), work(key.arrival), work(dose))
+    climbing = work(key.arrival) >= work(key.start)
     moves = []
     for name, value in dose.values:
         target, step = key.arrival.get(name), key.step.get(name)
         if target is None or step is None or value == target:
             continue
         moved = dose.with_value(name, _towards(value, target, step))
-        if work(moved) <= ceiling:
-            moves.append((-abs(target - value) / step, moved))
-    return min(moves, key=lambda move: move[0])[1] if moves else dose
+        if name == "reps" and climbing and work(moved) < work(dose):
+            moved = _reshaped(dose, moved, key)
+        held = work(moved) >= work(dose) if climbing else work(moved) <= work(dose)
+        if moved != dose and held and work(moved) <= ceiling:
+            moves.append((abs(work(moved) - work(dose)), -abs(target - value) / step, moved))
+    return min(moves, key=lambda move: move[:2])[2] if moves else dose
+
+
+def _reshaped(dose: Dose, fewer: Dose, key: KeySession) -> Dose:
+    """`fewer` with its repetitions lengthened to hold `dose`'s work, rounded up to
+    `RESHAPE_ROUND_S`, within one step and never past the arrival's length; `dose` itself
+    when no such length exists."""
+    length, target = dose.get("rep_seconds"), key.arrival.get("rep_seconds")
+    step, reps = key.step.get("rep_seconds"), fewer.get("reps")
+    if length is None or target is None or step is None or not reps or target <= length:
+        return dose
+    wanted = math.ceil(work(dose) / reps / RESHAPE_ROUND_S) * RESHAPE_ROUND_S
+    if wanted > length + step or wanted > target:
+        return dose
+    return fewer.with_value("rep_seconds", wanted)
+
+
+def exposures_to(dose: Dose, target: Dose, key: KeySession) -> int | None:
+    """The exposures `next_dose` takes from `dose` until every variable stands at or
+    past `target` in the direction the template moves it; None when it stalls first."""
+    count = 0
+    while not _reached(dose, target, key):
+        moved = next_dose(dose, key)
+        if moved == dose:
+            return None
+        dose, count = moved, count + 1
+    return count
+
+
+def _reached(dose: Dose, target: Dose, key: KeySession) -> bool:
+    for name, wanted in target.values:
+        now, start, arrival = dose.get(name), key.start.get(name), key.arrival.get(name)
+        if now is None or start is None or arrival is None or start == arrival:
+            continue
+        if (now < wanted) if arrival > start else (now > wanted):
+            return False
+    return True
 
 
 def _steps_left(dose: Dose, key: KeySession) -> float:
