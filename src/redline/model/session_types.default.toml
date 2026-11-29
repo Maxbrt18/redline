@@ -8,6 +8,8 @@
 # below. A value the method leaves open is marked "convention", with what it is taken
 # from. The entry level of a fixed form is set against the sized types of its intent.
 #
+# A plan serves an intent's first eligible type, in the order of this file.
+#
 # Segments name an effort domain, never a pace: the longer the segment, the slower, and
 # an effort rather than a pace. A threshold session is made harder by adding repetitions,
 # never pace.
@@ -329,6 +331,45 @@ blocks = [{ repeat = 1, progressive = true, segments = [
   { metres = 8000, domain = "goal_pace" } ] }]
 size = { unit = "fixed" }
 
+# ------------------------------------------------------------------ race pace, repetitions
+#
+# Convention: repetitions of one length at the goal pace, from 5 km to the marathon, the
+# shape of the engine's earlier race-pace key sessions; the size adds repetitions, never
+# length. They serve the taper too, where the level comes down.
+
+# 4 to 8 x 3 min at the goal pace of a 5 to 15 km race, recovery 1.5 min.
+[[type]]
+slug = "goal-pace-3min"
+intent = "race_pace"
+fatigue = "moderate"
+phases = ["specific", "taper"]
+race_km = [5, 15]
+blocks = [{ repeat = "size", segments = [
+  { seconds = 180, domain = "goal_pace", recovery = { seconds = 90, kind = "jog" } } ] }]
+size = { unit = "reps", range = [4, 8] }
+
+# 2 to 4 x 10 min at half-marathon pace, recovery 2 min.
+[[type]]
+slug = "goal-pace-10min"
+intent = "race_pace"
+fatigue = "heavy"
+phases = ["specific", "taper"]
+race_km = [16, 25]
+blocks = [{ repeat = "size", segments = [
+  { seconds = 600, domain = "goal_pace", recovery = { seconds = 120, kind = "jog" } } ] }]
+size = { unit = "reps", range = [2, 4] }
+
+# 2 to 4 x 15 min at marathon pace, recovery 2 min.
+[[type]]
+slug = "goal-pace-15min"
+intent = "race_pace"
+fatigue = "heavy"
+phases = ["specific", "taper"]
+race_km = [26, 45]
+blocks = [{ repeat = "size", segments = [
+  { seconds = 900, domain = "goal_pace", recovery = { seconds = 120, kind = "jog" } } ] }]
+size = { unit = "reps", range = [2, 4] }
+
 # ------------------------------------------------------------------ speed
 #
 # One neuromuscular reminder a week on an easy run, at every number of runs; not a
@@ -369,3 +410,44 @@ phases = ["development", "specific"]
 blocks = [{ repeat = "size", progressive = true, segments = [
   { metres = 1000, domain = "effort_5k", recovery = { seconds = 150, kind = "walk" } } ] }]
 size = { unit = "reps", range = [6, 8] }
+
+# ------------------------------------------------------------------ hills
+#
+# Convention: repetitions uphill run by their effort, the shape of the engine's earlier
+# hill key sessions; their grade is the terrain's. Short hills build the road and trail
+# development, longer ones the trail's specific block, the longest the ultra's.
+
+# 6 to 10 x 1 min uphill, recovery 2 min jogged down, RPE 7 to 8; races up to 45 km.
+[[type]]
+slug = "hills-1min"
+intent = "hills"
+fatigue = "moderate"
+phases = ["development"]
+race_km = [1, 45]
+rpe = [7.0, 8.0]
+blocks = [{ repeat = "size", segments = [
+  { seconds = 60, domain = "effort_10k", recovery = { seconds = 120, kind = "jog" } } ] }]
+size = { unit = "reps", range = [6, 10] }
+
+# 2 to 4 x 10 min uphill, recovery 3 min, RPE 5 to 6: an ultra's specific block.
+[[type]]
+slug = "hills-10min"
+intent = "hills"
+fatigue = "moderate"
+phases = ["specific", "taper"]
+race_km = [46, 400]
+rpe = [5.0, 6.0]
+blocks = [{ repeat = "size", segments = [
+  { seconds = 600, domain = "effort_marathon", recovery = { seconds = 180, kind = "jog" } } ] }]
+size = { unit = "reps", range = [2, 4] }
+
+# 3 to 6 x 5 min uphill, recovery 3 min, RPE 6 to 7.
+[[type]]
+slug = "hills-5min"
+intent = "hills"
+fatigue = "moderate"
+phases = ["development", "specific", "taper"]
+rpe = [6.0, 7.0]
+blocks = [{ repeat = "size", segments = [
+  { seconds = 300, domain = "effort_half", recovery = { seconds = 180, kind = "jog" } } ] }]
+size = { unit = "reps", range = [3, 6] }

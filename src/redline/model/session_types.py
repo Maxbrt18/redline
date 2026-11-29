@@ -15,6 +15,10 @@ What progresses is an intent's level, on the catalogue's one scale from 0 to `le
 each type translates the level into its own size (`size_at`), so serving another type of
 the same intent keeps the level reached. A fixed form is served from its entry level.
 
+A key session is served as the first type `eligible` for its slot: its intent, phase,
+window, race and weekly volume; for now, a type of one repeated segment (`repeated`),
+whose dose a planned session carries whole.
+
 An instance declares its own `session_types.toml` at its vault root, which replaces the
 engine's as a whole; `version` says which format it follows.
 """
@@ -33,6 +37,7 @@ from typing import Any, Final, Literal
 from . import formats
 from .cycle_templates import PREPARATION_PHASES, Range
 from .errors import ConfigError
+from .progression import Dose
 from .schema import Field, Schema, SchemaError, field
 from .vocabulary import (
     FatigueClass,
@@ -52,6 +57,7 @@ SIZE: Final = "size"
 SIZE_PLACES = {SizeUnit.REPS: "repeat", SizeUnit.FAST_MINUTES: "repeat",
                SizeUnit.METRES: "metres"}
 REPEAT_MAX = 50
+WEEK_DAYS = 7
 METRES_RANGE = (50, 42195)
 
 Sized = Literal["size"]
@@ -420,6 +426,73 @@ def expand(kind: SessionType, size: int | None) -> tuple[Block, ...]:
                                         if segment.metres == SIZE else segment
                                         for segment in block.segments))
                  for block in kind.blocks)
+
+
+def repeated(kind: SessionType) -> bool:
+    """Whether the type is one block of one segment repeated by its size, given in
+    seconds and recovered by a jog or a walk in seconds: the shape a planned session's
+    dose (`reps`, `rep_seconds`, `recovery_seconds`) carries whole, and the one a key
+    session is served in."""
+    if kind.size.unit != SizeUnit.REPS or len(kind.blocks) != 1:
+        return False
+    [block] = kind.blocks
+    if len(block.segments) != 1:
+        return False
+    [segment] = block.segments
+    recovery = segment.recovery
+    return segment.seconds is not None and (recovery is None or (
+        recovery.kind != RecoveryKind.FLOAT and recovery.seconds is not None))
+
+
+def dose(kind: SessionType, size: int) -> Dose:
+    """The dose of a repeated type at a size: its repetitions, their length, their
+    recovery."""
+    if not repeated(kind):
+        raise ValueError(f"{kind.slug}: not one repeated segment")
+    [block] = kind.blocks
+    [segment] = block.segments
+    values = [("reps", float(size)), ("rep_seconds", float(segment.seconds or 0))]
+    if segment.recovery is not None and segment.recovery.seconds is not None:
+        values.append(("recovery_seconds", float(segment.recovery.seconds)))
+    return Dose(tuple(values))
+
+
+@dataclass(frozen=True)
+class Slot:
+    """Where a key session is served: its intent, its phase, its week's volume, the level
+    it is served at, and for a preparation the race and the week's distance to it."""
+
+    intent: SessionIntent
+    phase: PlanPhase
+    weekly_km: float
+    level: int
+    #: The days from the week's Monday to the race; None outside a preparation.
+    days_to_race: int | None = None
+    race_km: float | None = None
+
+
+def eligible(catalogue: SessionTypes, slot: Slot) -> tuple[SessionType, ...]:
+    """The types that may serve the slot, in declaration order: its intent, served as a
+    key session, its phase, a window that one day of the week falls in, the race it
+    serves, the weekly volume it needs, and the level it is served from."""
+    return tuple(kind for kind in catalogue.serving(slot.intent)
+                 if repeated(kind) and slot.phase in kind.phases
+                 and _in_window(kind, slot) and _serves_race(kind, slot)
+                 and slot.weekly_km >= (kind.min_weekly_km or 0)
+                 and slot.level >= (kind.entry_level or 0))
+
+
+def _in_window(kind: SessionType, slot: Slot) -> bool:
+    window = kind.window_days
+    if window is None:
+        return True
+    days = slot.days_to_race
+    return days is not None and days - (WEEK_DAYS - 1) <= window.high and days >= window.low
+
+
+def _serves_race(kind: SessionType, slot: Slot) -> bool:
+    return kind.race_km is None or (slot.race_km is not None
+                                    and kind.race_km.low <= slot.race_km <= kind.race_km.high)
 
 
 def fast_seconds(blocks: Sequence[Block]) -> int:

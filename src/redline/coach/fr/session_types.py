@@ -9,4 +9,5 @@ INTENTS = {
     "mixed": "mixte",
     "speed": "vitesse",
     "vo2": "VO2",
+    "hills": "côtes",
 }

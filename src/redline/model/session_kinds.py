@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .vocabulary import SessionIntent
+
 
 @dataclass(frozen=True)
 class SessionKind:
@@ -65,8 +67,14 @@ BY_SLUG = {kind.slug: kind for kind in KINDS}
 
 EASY = "easy"
 LONG = "long"
+THRESHOLD = "threshold"
 HILLS = "hills"
+RACE_PACE = "race-pace"
 RACE = "race"
+#: The kind a key session serving an intent is planned and recorded as; an intent
+#: without one is not served as a key session.
+KEY_WORKOUTS = {SessionIntent.FIRST_THRESHOLD: THRESHOLD, SessionIntent.THRESHOLD: THRESHOLD,
+                SessionIntent.RACE_PACE: RACE_PACE, SessionIntent.HILLS: HILLS}
 STRENGTH = "strength"
 WAKE_TRACE = "wake-trace"
 
