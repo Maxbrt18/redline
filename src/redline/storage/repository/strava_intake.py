@@ -7,6 +7,7 @@ from typing import Any
 
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.engine import Connection
 
 from redline.model import session_cycle, session_kinds
 from redline.model.activity import Activity
@@ -14,14 +15,18 @@ from redline.model.vocabulary import CycleState, EnrichmentState, IntakeStatus, 
 
 from ..database import StorageError
 from ..schema import (
+    coach_predictions,
     observation_metrics,
     observations,
+    pain_readings,
     planned_sessions,
     session_cycles,
+    session_exposures,
+    session_followups,
     strava_activity_intakes,
     weekly_plans,
 )
-from ._common import _INTAKE_CORE, _audit, _plain, _uuid
+from ._common import _INTAKE_CORE, _audit, _jsonable, _plain, _request_projection, _uuid
 from .session_cycles import SessionCycles
 
 
@@ -357,3 +362,84 @@ class StravaIntake(SessionCycles):
                 observations.c.athlete_id == self.athlete_id,
                 observations.c.strava_activity_id == int(strava_activity_id),
             )).scalar_one() > 0
+
+    def remove_observation_in(self, connection: Connection, idempotency_key: str,
+                              reason: str, *, actor: str) -> uuid.UUID:
+        """Delete an observation that should not exist (a duplicate, a deleted activity).
+
+        What the observation fulfilled goes back to waiting for it: its session cycle is
+        no longer completed, its follow-up is pending again, and its Strava capture is
+        dropped so that a later reconciliation captures the activity afresh if it still
+        exists. The audit keeps the whole removed row, measures and pains included, since
+        the database no longer holds them.
+
+        Refused while another observation supersedes it, or once a prediction has been
+        settled on its day and kind: removing it would leave that verdict without a cause.
+        """
+        if not reason.strip():
+            raise StorageError("an observation is only removed with a reason")
+        observation = connection.execute(sa.select(observations).where(
+            observations.c.athlete_id == self.athlete_id,
+            observations.c.idempotency_key == idempotency_key,
+        ).with_for_update()).mappings().one_or_none()
+        if observation is None:
+            raise StorageError(f"unknown observation: {idempotency_key}")
+        observation_id = observation["id"]
+        superseding = connection.execute(sa.select(observations.c.idempotency_key).where(
+            observations.c.supersedes_id == observation_id)).scalars().first()
+        if superseding is not None:
+            raise StorageError(
+                f"observation {idempotency_key} is superseded by {superseding}: remove that "
+                "one first")
+        settled = connection.execute(sa.select(coach_predictions.c.prediction_key).where(
+            coach_predictions.c.athlete_id == self.athlete_id,
+            coach_predictions.c.status != "open",
+            coach_predictions.c.resolves_kind == observation["kind"],
+            coach_predictions.c.resolves_on == observation["occurred_on"],
+        )).scalars().first()
+        if settled is not None:
+            raise StorageError(
+                f"observation {idempotency_key} settled the prediction {settled}: it stays")
+
+        metrics = connection.execute(sa.select(observation_metrics).where(
+            observation_metrics.c.observation_id == observation_id)).mappings().one_or_none()
+        pains = connection.execute(sa.select(
+            pain_readings.c.zone, pain_readings.c.state, pain_readings.c.value,
+        ).where(pain_readings.c.observation_id == observation_id)).mappings().all()
+        exposures = connection.execute(sa.select(session_exposures).where(
+            session_exposures.c.observation_id == observation_id)).mappings().all()
+
+        cycles = connection.execute(sa.select(session_cycles).where(
+            session_cycles.c.observation_id == observation_id
+        ).with_for_update()).mappings().all()
+        for cycle in cycles:
+            declared = cycle["declared_started_at"]
+            connection.execute(session_cycles.update().where(
+                session_cycles.c.id == cycle["id"]).values(
+                    observation_id=None, observed_started_at=None, completed_at=None,
+                    started_at=declared,
+                    state=CycleState.STARTED if declared else CycleState.PLANNED,
+                    updated_at=sa.func.now()))
+            _audit(connection, actor, "session.completion.withdrawn", "session_cycle",
+                   cycle["id"], {"observation_id": str(observation_id), "reason": reason})
+        connection.execute(session_followups.update().where(
+            session_followups.c.observation_id == observation_id).values(
+                observation_id=None, outcome="pending", resolved_at=None))
+        intakes = connection.execute(strava_activity_intakes.delete().where(
+            strava_activity_intakes.c.observation_id == observation_id,
+        ).returning(strava_activity_intakes.c.activity_id)).scalars().all()
+        connection.execute(observations.delete().where(observations.c.id == observation_id))
+
+        _audit(connection, actor, "observation.removed", "observation", observation_id,
+               _jsonable({
+                   "reason": reason,
+                   "observation": dict(observation),
+                   "measurements": {key: value for key, value in dict(metrics or {}).items()
+                                    if value is not None and key != "observation_id"},
+                   "pains": [dict(row) for row in pains],
+                   "exposures": [dict(row) for row in exposures],
+                   "session_cycles": [str(cycle["id"]) for cycle in cycles],
+                   "strava_intakes": list(intakes),
+               }))
+        _request_projection(connection)
+        return observation_id

@@ -34,6 +34,7 @@ UNRECORDED_GENERIC = (
 #: angle, a thread) are absent: losing them costs the athlete nothing.
 UNRECORDED_LABELS = {
     commands.OBSERVATION_ADD: "ta séance",
+    commands.OBSERVATION_REMOVE: "la suppression de ta séance",
     commands.EXPOSURE_UPSERT: "ta séance",
     commands.MEASUREMENT_COMPLETE: "tes ressentis sur la séance",
     commands.HR_DOUBT: "ta FC douteuse",
