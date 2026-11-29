@@ -11,7 +11,7 @@ gathers, for a cycle starting the week after `today`,
 - the minutes the athlete's weekly habits leave for running, when every running day
   states them, and their easy pace over the recent weeks;
 - the calibration in force, and whether it is measured and recent;
-- the dose each run lineage stands at.
+- the level each run lineage allows next, and the session types already run.
 
 And where the athlete stands for the transitions (`standing`): the same start before its
 floor, without the weeks a cycle planned low.
@@ -31,7 +31,7 @@ from redline.model.cycle_transitions import Standing
 from redline.model.errors import ConfigError
 from redline.model.hypotheses import ClosedWeek
 from redline.model.plan_generator import Goal, Inputs
-from redline.model.progression import Dose
+from redline.model.progression import LEVEL
 from redline.model.race import Race
 from redline.model.vocabulary import CalibrationConfidence, DayKind, SessionStatus
 
@@ -75,16 +75,25 @@ def _easy_pace(rows: list[ledger.Row], today: dt.date) -> float | None:
     return statistics.median(paces) if paces else None
 
 
-def lineages(store: Any, book: rulebook.Rulebook, today: dt.date) -> tuple[tuple[str, Dose],
+def lineages(store: Any, book: rulebook.Rulebook, today: dt.date) -> tuple[tuple[str, int],
                                                                           ...]:
-    """The dose each run lineage stands at, by the workout it follows."""
+    """The level each run lineage allows next, by the intent it follows."""
     found = []
     for proposal in progression_runs.proposals(store, book, today):
         lineage = book.progression.of(proposal.lineage)
         dose = proposal.ceiling or proposal.dose
-        if lineage is not None and lineage.workout and dose is not None:
-            found.append((lineage.workout, dose))
+        level = dose.get(LEVEL) if dose is not None else None
+        if lineage is not None and lineage.intent and level is not None:
+            found.append((lineage.intent, int(level)))
     return tuple(found)
+
+
+def types_run(store: Any) -> tuple[str, ...]:
+    """The session types a session done was served from, each once, sorted."""
+    return tuple(sorted({session["session_type"] for revision in store.active_plans().values()
+                         for session in revision["sessions"]
+                         if session.get("session_type")
+                         and session.get("status") == SessionStatus.DONE}))
 
 
 def goal(race: Race) -> Goal:
@@ -196,4 +205,4 @@ def inputs(store: Any, templates: CycleTemplates, today: dt.date) -> Inputs:
                   minutes(store, iso_week.monday(origin)), _easy_pace(rows, today),
                   calibrated, found.adopted_on if found else None,
                   lineages(store, book, today), parameters.quality_sessions_per_week,
-                  parameters.transitions_per_week)
+                  parameters.transitions_per_week, types_run(store))

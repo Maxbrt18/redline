@@ -1,4 +1,4 @@
-"""The cycle templates, version 2: every sort parsed into frozen objects, every rule
+"""The cycle templates, version 3: every sort parsed into frozen objects, every rule
 refused with where it fails."""
 
 from __future__ import annotations
@@ -8,7 +8,6 @@ from conftest import TEST_VAULT
 
 from redline.model import cycle_templates
 from redline.model.cycle_templates import Range, TemplateError
-from redline.model.progression import Dose
 from redline.model.vocabulary import (
     CycleKind,
     DeloadMode,
@@ -16,6 +15,7 @@ from redline.model.vocabulary import (
     IntensityRef,
     PlanPhase,
     RaceTerrain,
+    SessionIntent,
 )
 
 SOURCE = TEST_VAULT / cycle_templates.INSTANCE_NAME
@@ -43,7 +43,8 @@ def test_every_sort_is_read_into_frozen_objects():
     threshold = development.keys[0]
     assert threshold.intensity.ref == IntensityRef.CRITICAL_SPEED
     assert threshold.intensity.band == Range(90, 95)
-    assert threshold.start == Dose.of(reps=3, rep_seconds=480, recovery_seconds=90)
+    assert (threshold.intent, threshold.workout) == (SessionIntent.THRESHOLD, "threshold")
+    assert specific.keys[0].workout == "race-pace"
     assert specific.keys[0].flagship == 2 and specific.segments.share == Range(0.2, 0.5)
     assert taper.weeks == Range(2, 2), "the taper lasts the template's taper weeks"
     assert found.default_level == GeneralLevel.MAINTAIN
@@ -59,7 +60,7 @@ def test_the_instance_file_is_read_when_it_exists(tmp_path):
 
 
 def test_the_file_says_its_version_and_declares_every_sort():
-    refused("version = 2", "version = 1", "this engine reads version 2")
+    refused("version = 3", "version = 2", "this engine reads version 3")
     refused("[[rebuild]]\nfloor_pct = 50\nramp_max_pct = 10\nlong_run_share_max = 0.25\n", "",
             "'rebuild' missing")
     assert set(cycle_templates.SORTS) == set(CycleKind)
@@ -75,29 +76,17 @@ def test_a_band_stays_within_its_reference(band, ref, match):
             f'intensity = {{ ref = "{ref}", band = {band} }}', match)
 
 
-def test_a_dose_names_the_variables_of_the_run_ladder_and_both_doses_the_same():
-    refused("start = { reps = 3, rep_seconds = 480, recovery_seconds = 90 }",
-            "start = { reps = 3, distance_m = 400 }", "field 'distance_m' unknown")
-    refused("start = { reps = 3, rep_seconds = 480, recovery_seconds = 90 }",
-            "start = { reps = 3, rep_seconds = 480 }", "start, arrival and step name different")
-
-
-def test_a_step_is_positive():
-    refused("step = { reps = 1, rep_seconds = 60, recovery_seconds = 15 }",
-            "step = { reps = 0, rep_seconds = 60, recovery_seconds = 15 }",
-            "the step of reps is not positive")
-
-
-def test_a_key_session_is_a_quality_session_of_repetitions():
-    refused('workout = "hills"', 'workout = "strides"', "'strides' unknown")
+def test_a_key_session_names_an_intent_its_catalogue_serves_and_no_dose():
+    refused('intent = "hills"', 'intent = "speed"', "'speed' unknown")
+    refused('intent = "hills"', 'intent = "hills"\n  start = { reps = 3 }',
+            "field 'start' unknown")
 
 
 def test_qualities_and_key_sessions_agree():
     refused("qualities = 1\n\n  [[preparation.taper.key]]", "qualities = 0\n\n  "
             "[[preparation.taper.key]]", "key sessions without a quality session")
-    refused("min_held_km = 20", "min_held_km = 20\n\n  [[general.key]]\n  workout = "
-            '"threshold"\n  intensity = { ref = "rpe", band = [6, 7] }\n  start = { reps = 1 }'
-            "\n  arrival = { reps = 1 }\n  step = { reps = 1 }",
+    refused("min_held_km = 20", "min_held_km = 20\n\n  [[general.key]]\n  intent = "
+            '"threshold"\n  intensity = { ref = "rpe", band = [6, 7] }',
             "key sessions without a quality session")
 
 
@@ -159,8 +148,8 @@ def _checked(root):
 def test_vault_check_reads_the_instance_templates_or_the_engine_s(tmp_path):
     assert _checked(TEST_VAULT).failed == 0
     assert _checked(tmp_path).failed == 0, "an instance without the file reads the engine's"
-    (tmp_path / cycle_templates.INSTANCE_NAME).write_text(TEXT.replace("version = 2",
-                                                                       "version = 1"))
+    (tmp_path / cycle_templates.INSTANCE_NAME).write_text(TEXT.replace("version = 3",
+                                                                       "version = 2"))
     assert _checked(tmp_path).failed == 1
 
 

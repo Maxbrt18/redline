@@ -13,10 +13,11 @@ can no longer be reached from where the athlete stands.
   passed, nothing is checked.
 - Long run held: the same reading for the trame's longest long run, from the longest
   run of each of those weeks, climbing at most `long_step_max_pct` a build week.
-- Lineage position: each key session reaches its last planned dose before the taper, one
-  step per exposure left outside the deloads (`plan_generator.exposures_to`), from the
-  dose its lineage allows next. Only the variables still behind count, in the direction
-  the template moves them.
+- Lineage position: each intent reaches the level of its last key session before the
+  taper, one level per exposure left outside the deloads, from the level its lineage
+  allows next: the levels behind fall when there are more of them than exposures after
+  the next. A key session of a version generated from doses has no level and is not
+  read.
 - First times: the race's first times not done yet still find room on the build weeks
   left outside the deloads, `transitions_max` a week (rule n8). A first time missed
   slides to the next week that can hold it (`cycles.firsts_due`): only no room left
@@ -46,9 +47,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from . import iso_week
-from .cycle_templates import CycleTemplates
-from .plan_generator import BUILD_PHASES, Goal, Trame, TrameRisk, Week, exposures_to
-from .progression import Dose
+from .plan_generator import BUILD_PHASES, Goal, Trame, TrameRisk, Week
 from .vocabulary import CycleKind, HypothesisKind, HypothesisOutcome, KeyRole, PlanPhase
 
 #: The fallen hypotheses that call for a new version.
@@ -79,8 +78,8 @@ class Observed:
     today: dt.date
     #: The closed weeks not planned low, newest first.
     weeks: tuple[ClosedWeek, ...]
-    #: The dose each run lineage allows next, by the workout it follows.
-    lineages: tuple[tuple[str, Dose], ...]
+    #: The level each run lineage allows next, by the intent it follows.
+    lineages: tuple[tuple[str, int], ...]
     #: The minutes the habits leave for the week after `today`; None: no limit.
     minutes_per_week: int | None
     #: The day of the calibration in force, None without one.
@@ -98,7 +97,7 @@ class Fallen:
     kind: HypothesisKind
     value: float | None = None
     reference: float | None = None
-    #: The key session's workout, for a lineage.
+    #: The intent of a lineage.
     workout: str = ""
     #: The goal's field that changed: `on`, `distance_km`, `terrain` or `firsts`.
     field: str = ""
@@ -167,31 +166,24 @@ def _long_run(trame: Trame, observed: Observed) -> Fallen | None:
                   trame.hypotheses.long_step_max_pct)
 
 
-def _lineages(trame: Trame, observed: Observed, templates: CycleTemplates) -> list[Fallen]:
+def _lineages(trame: Trame, observed: Observed) -> list[Fallen]:
     current = iso_week.of(observed.today)
     weeks = {week.label: week for week in trame.weeks}
     lineages = dict(observed.lineages)
     fallen = []
-    for workout in sorted({key.workout for key in trame.keys if key.dose is not None}):
+    for intent in sorted({str(key.intent) for key in trame.keys if key.level is not None}):
         planned = [key for key in trame.keys
-                   if key.workout == workout and key.dose is not None
+                   if str(key.intent) == intent and key.level is not None
                    and weeks[key.week].phase != PlanPhase.TAPER]
-        dose = lineages.get(workout)
-        if not planned or dose is None or planned[-1].week < current:
-            continue
-        target = planned[-1]
-        assert target.dose is not None
-        spec = templates.key_sessions(CycleKind.PREPARATION, trame.template,
-                                      weeks[target.week].phase).get(workout)
-        if spec is None:
+        level = lineages.get(intent)
+        if not planned or level is None or planned[-1].week < current:
             continue
         exposures = sum(1 for key in planned
                         if key.week >= current and not weeks[key.week].deload)
-        needed = exposures_to(dose, target.dose, spec)
-        if needed is None or needed > max(exposures - 1, 0):
-            fallen.append(Fallen(HypothesisKind.LINEAGE_POSITION,
-                                 float(needed) if needed is not None else None,
-                                 float(max(exposures - 1, 0)), workout))
+        behind = max((planned[-1].level or 0) - level, 0)
+        if behind > max(exposures - 1, 0):
+            fallen.append(Fallen(HypothesisKind.LINEAGE_POSITION, float(behind),
+                                 float(max(exposures - 1, 0)), intent))
     return fallen
 
 
@@ -252,7 +244,7 @@ def _goal(trame: Trame, observed: Observed) -> list[Fallen]:
     return fallen
 
 
-def check(trame: Trame, observed: Observed, templates: CycleTemplates) -> Review:
+def check(trame: Trame, observed: Observed) -> Review:
     """The review of a version's trame against what is observed: what fell, and the one
     outcome it calls for."""
     if trame.kind != CycleKind.PREPARATION:
@@ -262,7 +254,7 @@ def check(trame: Trame, observed: Observed, templates: CycleTemplates) -> Review
                   _firsts(trame, observed), _availability(trame, observed)):
         if found is not None:
             fallen.append(found)
-    fallen += _lineages(trame, observed, templates)
+    fallen += _lineages(trame, observed)
     fallen += _goal(trame, observed)
     if observed.calibration_on != trame.hypotheses.calibration_on:
         fallen.append(Fallen(HypothesisKind.CALIBRATION))

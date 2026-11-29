@@ -95,16 +95,16 @@ def test_the_habits_give_the_minutes_left_for_running_when_every_day_states_them
     assert cycle_inputs.inputs(store(habits=open_day), TEMPLATES, TODAY).minutes_per_week is None
 
 
-def test_a_lineage_gives_its_dose_to_the_workout_it_follows(monkeypatch):
+def test_a_lineage_gives_its_level_to_the_intent_it_follows(monkeypatch):
     class Proposal:
-        lineage, ceiling, dose = "threshold-reps", Dose.of(reps=4, rep_seconds=540), None
+        lineage, ceiling, dose = "threshold-level", Dose.of(level=4), None
 
     class Lineage:
-        workout = "threshold"
+        intent = "threshold"
 
     class Progression:
         def of(self, slug):
-            return Lineage() if slug == "threshold-reps" else None
+            return Lineage() if slug == "threshold-level" else None
 
     class Book:
         parameters = cycle_inputs.rulebook.current().parameters
@@ -113,7 +113,7 @@ def test_a_lineage_gives_its_dose_to_the_workout_it_follows(monkeypatch):
     monkeypatch.setattr(cycle_inputs.rulebook, "current", lambda: Book())
     monkeypatch.setattr(progression_runs, "proposals", lambda store, book, today: [Proposal()])
     found = cycle_inputs.inputs(store(), TEMPLATES, TODAY)
-    assert found.lineage("threshold") == Dose.of(reps=4, rep_seconds=540)
+    assert found.lineage("threshold") == 4
 
 
 def test_the_goal_s_candidates_come_by_default_with_their_risks_and_weeks():

@@ -14,7 +14,9 @@ name:
   load, so a first-threshold type would be judged on its density alone;
 - a float recovery reads as a recovery on the laps, so an alternation run without
   stopping would weigh its fast half only.
-A speed contact costs the nervous system, not the limit time, and is left out too.
+A speed contact costs the nervous system, not the limit time, and is left out too, as are
+hills, whose cost is the grade's. A goal pace is the race speed of the reference distance
+the type serves: 10 km, the half or the marathon.
 
 Below the critical speed, a repetition more adds a recovery too, and the logarithm that
 reads the density outweighs the share of limit time it adds: the WER of a threshold type
@@ -38,7 +40,7 @@ VDOT = 50.0
 WEEKLY_KM = 60.0
 #: The farthest a type's load may sit from its intent's median, as a factor either way.
 SPREAD = 2.0
-HALF_KM, MARATHON_KM = 21.0975, 42.195
+TEN_KM, HALF_KM, MARATHON_KM = 10.0, 21.0975, 42.195
 CATALOGUE = session_types.parse(session_types.DEFAULT.read_text(encoding="utf-8"),
                                 session_types.DEFAULT)
 
@@ -74,8 +76,8 @@ BY_DURATION = ((600, PaceDomain.EFFORT_MARATHON), (180, PaceDomain.EFFORT_HALF),
 
 def speed(kind: SessionType, domain, seconds):
     if domain == PaceDomain.GOAL_PACE:
-        return race_speed(HALF_KM if kind.race_km.low <= HALF_KM <= kind.race_km.high
-                          else MARATHON_KM)
+        return race_speed(next(km for km in (TEN_KM, HALF_KM, MARATHON_KM)
+                               if kind.race_km.low <= km <= kind.race_km.high))
     if domain == PaceDomain.BY_DURATION:
         domain = next(effort for start, effort in BY_DURATION if seconds >= start)
     return SPEEDS[domain]
@@ -110,7 +112,7 @@ def load(kind: SessionType, level):
 
 def measurable(kind: SessionType):
     segments = [segment for block in kind.blocks for segment in block.segments]
-    return kind.intent != SessionIntent.SPEED and all(
+    return kind.intent not in (SessionIntent.SPEED, SessionIntent.HILLS) and all(
         segment.domain in (PaceDomain.GOAL_PACE, PaceDomain.BY_DURATION)
         or rep_dose.limit_s(SPEEDS[segment.domain], VDOT) is not None
         for segment in segments) and not any(
@@ -129,7 +131,8 @@ def test_the_types_the_wer_cannot_read_are_named():
     assert sorted(kind.slug for kind in CATALOGUE.types if not measurable(kind)) == sorted([
         "s1-repetitions", "s1-blocks-9-5", "s1-progressive-1000s", "progressive-3000s",
         "descending-30-20-10", "steady-10k-blocks", "multi-pace", "alternation-1k",
-        "fartlek-1-1", "alternation-1k-marathon", "strides", "short-hills"])
+        "fartlek-1-1", "alternation-1k-marathon", "strides", "short-hills", "hills-1min",
+        "hills-10min", "hills-5min"])
 
 
 def far_from_median(types, level):

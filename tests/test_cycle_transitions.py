@@ -7,6 +7,7 @@ import datetime as dt
 import uuid
 
 import pytest
+from conftest import CATALOGUE
 
 from redline.model import cycle_templates, cycle_transitions, iso_week
 from redline.model import plan_generator as generator
@@ -44,7 +45,8 @@ def version(kind: CycleKind, *, origin: str = NEXT, race_key: str | None = None,
             level: GeneralLevel | None = None, created_on: dt.date = TODAY) -> CycleVersion:
     inputs = generator.Inputs(origin, 40, 14, 50, 10, 10)
     if kind == CycleKind.GENERAL:
-        trame = generator.general(TEMPLATES.general_at(level or GeneralLevel.MAINTAIN), inputs)
+        trame = generator.general(TEMPLATES.general_at(level or GeneralLevel.MAINTAIN), inputs,
+                                  CATALOGUE)
     elif kind == CycleKind.RECOVERY:
         trame = generator.recovery(TEMPLATES.recovery_after(10), inputs)
     elif kind == CycleKind.REBUILD:
@@ -52,7 +54,7 @@ def version(kind: CycleKind, *, origin: str = NEXT, race_key: str | None = None,
     else:
         template = TEMPLATES.preparation_for(21.1, RaceTerrain.ROAD)
         trame = generator.candidates(template, generator.Goal(TODAY + dt.timedelta(weeks=12),
-                                                              21.1), inputs)[0]
+                                                              21.1), inputs, CATALOGUE)[0]
     return CycleVersion(uuid.uuid4(), uuid.uuid4(), 1, CycleVersionState.ACTIVE, trame,
                         CycleCause.TRANSITION, race_key, level, created_on)
 
@@ -144,16 +146,16 @@ def test_a_break_or_a_start_under_the_floor_calls_for_a_rebuild():
 
 def test_each_transition_has_its_trame_and_a_preparation_is_never_entered_by_one():
     assert cycle_transitions.trame(Transition(CycleKind.GENERAL, CycleCause.TRANSITION),
-                                   TEMPLATES, INPUTS).template == GeneralLevel.MAINTAIN
+                                   TEMPLATES, INPUTS, CATALOGUE).template == GeneralLevel.MAINTAIN
     ran = race("ten", TODAY, "run")
     recovery = cycle_transitions.trame(Transition(CycleKind.RECOVERY, CycleCause.TRANSITION,
-                                                  race=ran), TEMPLATES, INPUTS)
+                                                  race=ran), TEMPLATES, INPUTS, CATALOGUE)
     assert recovery.kind == CycleKind.RECOVERY and recovery.weeks[0].label == NEXT
     assert cycle_transitions.trame(Transition(CycleKind.REBUILD, CycleCause.TRANSITION),
-                                   TEMPLATES, INPUTS).kind == CycleKind.REBUILD
+                                   TEMPLATES, INPUTS, CATALOGUE).kind == CycleKind.REBUILD
     with pytest.raises(ConfigError, match="recovery template"):
         cycle_transitions.trame(Transition(CycleKind.RECOVERY, CycleCause.TRANSITION),
-                                TEMPLATES, INPUTS)
+                                TEMPLATES, INPUTS, CATALOGUE)
     with pytest.raises(ValueError, match="never entered by a transition"):
         cycle_transitions.trame(Transition(CycleKind.PREPARATION, CycleCause.CREATE),
-                                TEMPLATES, INPUTS)
+                                TEMPLATES, INPUTS, CATALOGUE)

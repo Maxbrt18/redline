@@ -8,10 +8,10 @@ import datetime as dt
 
 import pytest
 import trajectory
+from conftest import CATALOGUE
 
 from redline.analysis import weekly_draft
-from redline.model import iso_week
-from redline.model.progression import Dose
+from redline.model import iso_week, session_types
 from redline.model.weekly_plan import draft_change_errors
 from redline.service import plan_revision
 
@@ -56,21 +56,27 @@ def _frame(week=None):
     return store, found
 
 
-def test_a_key_session_is_linked_at_the_trame_s_dose_or_its_lineage_s_when_lower():
-    _, found = _frame()
-    key = next(key for key in found.keys if key.dose is not None)
-    drafted = next(session for session in weekly_draft.draft(found, STAMP)["sessions"]
-                   if session.get("key_position") == key.position)
-    assert drafted["workout"] == key.workout and drafted["reps"] == key.dose.get("reps")
-    lower = Dose.of(reps=1, rep_seconds=60, recovery_seconds=60)
-    held = dataclasses.replace(found, lineages={key.workout: lower})
-    drafted = next(session for session in weekly_draft.draft(held, STAMP)["sessions"]
-                   if session.get("key_position") == key.position)
-    assert (drafted["reps"], drafted["rep_seconds"]) == (1, 60), "the lineage stands lower"
-    higher = dataclasses.replace(found, lineages={key.workout: Dose.of(reps=20, rep_seconds=600)})
-    drafted = next(session for session in weekly_draft.draft(higher, STAMP)["sessions"]
-                   if session.get("key_position") == key.position)
-    assert drafted["reps"] == key.dose.get("reps"), "never above the trame"
+def test_a_key_session_is_linked_at_the_trame_s_level_or_its_lineage_s_when_lower():
+    store, _ = _frame()
+    climbed = next(key for key in store.cycle.trame.keys if key.level and key.role == "key")
+    _, found = _frame(climbed.week)
+    key = next(key for key in found.keys if key.position == climbed.position)
+    kind = CATALOGUE.named(key.session_type)
+
+    def drafted(frame):
+        return next(session for session in weekly_draft.draft(frame, STAMP)["sessions"]
+                    if session.get("key_position") == key.position)
+
+    linked = drafted(found)
+    assert linked["workout"] == key.workout and linked["reps"] == key.dose.get("reps")
+    assert (linked["session_type"], linked["level"]) == (key.session_type, key.level)
+    held = drafted(dataclasses.replace(found, lineages={str(key.intent): 0}))
+    assert held["level"] == 0, "the lineage stands lower"
+    assert held["reps"] == session_types.size_at(kind, 0, CATALOGUE.levels,
+                                                 found.bound.volume_km)
+    higher = drafted(dataclasses.replace(found, lineages={str(key.intent): CATALOGUE.levels}))
+    assert (higher["level"], higher["reps"]) == (key.level, key.dose.get("reps")), \
+        "never above the trame"
 
 
 def test_the_long_run_the_easy_runs_and_the_volume_come_from_the_week():

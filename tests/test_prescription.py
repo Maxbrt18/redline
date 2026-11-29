@@ -109,6 +109,9 @@ def test_a_session_of_repetitions_types_its_dose_and_reads_it():
     short = session("w32-jeu-seuil", workout="threshold", reps=8, rep_seconds=90)
     assert prescription.dose_of(short) == "8 × 1 min 30"
     assert prescription.dose_of(session(workout="strides", reps=6, rep_seconds=20)) == "6 × 20 s"
+    served = {**threshold, "session_type": "threshold-5min", "level": 3}
+    weekly_plan.validate(plan([served]))
+    assert prescription.errors(None, revision(sessions=[served])) == []
 
 
 @pytest.mark.parametrize("workout, overrides, message", [
@@ -120,6 +123,11 @@ def test_a_session_of_repetitions_types_its_dose_and_reads_it():
      "override_reason and override_prediction go together"),
     ("threshold", {"override_reason": "race_demand", "override_prediction": "w11-seuil"},
      "needs reps and rep_seconds"),
+    ("threshold", {"reps": 5, "rep_seconds": 300, "session_type": "threshold-5min"},
+     "session_type and level go together"),
+    ("threshold", {"level": 2}, "needs reps and rep_seconds"),
+    ("easy", {"session_type": "threshold-5min", "level": 2},
+     "only a session of repetitions types its dose"),
 ])
 def test_a_contradictory_dose_is_refused(workout, overrides, message):
     found = prescription.errors(None, revision(sessions=[session(workout=workout, **overrides)]))

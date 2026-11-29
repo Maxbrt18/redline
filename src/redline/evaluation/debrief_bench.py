@@ -31,7 +31,7 @@ from redline.analysis import execution, expected_rpe, grade_hr, ledger, progress
 from redline.analysis.progression import propose
 from redline.analysis.progression_readings import FOLLOWING_RUNS, interval_exposure
 from redline.model import session_kinds
-from redline.model.progression import Bound, Lineage, Move, default
+from redline.model.progression import LEVEL, Bound, Lineage, Move, default
 from redline.model.vocabulary import FindingKind, FindingOwner, RpeSide, RpeSign
 from redline.service import session_detail
 
@@ -122,11 +122,9 @@ def rule(case: dict) -> execution.Execution:
 
 
 def _lineage(dose: dict[str, float]) -> Lineage:
-    """Room on the ladder above the case's dose, so a rise is never a ladder end."""
-    return Lineage("bench", "intervals", (
-        ("reps", Bound(1, dose["reps"] + 2, 1)),
-        ("rep_seconds", Bound(60, dose["rep_seconds"] + 300, 60)),
-        ("recovery_seconds", Bound(30, dose["recovery_seconds"], 30))), LINEAGE_PARAMETERS)
+    """Room on the scale above the case's level, so a rise is never a ladder end."""
+    return Lineage("bench", "intervals", ((LEVEL, Bound(0, dose[LEVEL] + 1, 1)),),
+                   LINEAGE_PARAMETERS)
 
 
 def next_move(case: dict, ruled: execution.Execution) -> Move | None:
@@ -138,7 +136,7 @@ def next_move(case: dict, ruled: execution.Execution) -> Move | None:
     family = default()["intervals"]
     dose = progression_runs.planned_dose(family, case["session"])
     if dose is None:
-        raise ValueError(f"case {case['id']}: `next` needs a typed quality dose")
+        raise ValueError(f"case {case['id']}: `next` needs a typed quality dose and level")
     after = expected.get("after") or {}
     cost = case.get("cost") or {}
     day = dt.timedelta(days=1)

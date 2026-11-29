@@ -2,7 +2,7 @@
 
 `observed` gathers what `redline.model.hypotheses.check` compares with the version's
 frozen inputs: the volume and the longest run of each closed week, the weeks planned low and the assimilation
-weeks left out as the generator's start leaves them, the dose each run lineage allows
+weeks left out as the generator's start leaves them, the level each run lineage allows
 next, the minutes the habits leave for the week after today, the calibration in force and
 the version's race as it stands. `lines` renders the review
 for the coach: the Sunday dossier and the plan review read it.
@@ -15,14 +15,14 @@ from collections.abc import Collection
 from typing import Any
 
 from redline.coach.fr import cycle as text
+from redline.coach.fr import session_types as intents
 from redline.model import calibration as calibration_model
-from redline.model import cycle_templates, iso_week, paths, rulebook
 from redline.model import hypotheses as hypotheses_model
+from redline.model import iso_week, rulebook
 from redline.model import race as race_model
-from redline.model.cycle_templates import CycleTemplates
 from redline.model.cycles import CycleVersion
 from redline.model.hypotheses import Fallen, Observed, Review
-from redline.model.vocabulary import CycleKind, HypothesisKind
+from redline.model.vocabulary import CycleKind
 
 from . import cycle_inputs
 
@@ -41,27 +41,23 @@ def observed(store: Any, version: CycleVersion, today: dt.date,
                     cycle_inputs.firsts_done(store))
 
 
-def review(store: Any, templates: CycleTemplates, version: CycleVersion, today: dt.date,
+def review(store: Any, version: CycleVersion, today: dt.date,
            planned_low: Collection[str]) -> Review:
     """The review of the version in force: a preparation's hypotheses checked, any other
     cycle holding as it is."""
     if version.kind != CycleKind.PREPARATION:
         return hypotheses_model.HOLDS
-    return hypotheses_model.check(version.trame,
-                                  observed(store, version, today, planned_low),
-                                  templates)
+    return hypotheses_model.check(version.trame, observed(store, version, today, planned_low))
 
 
 def _fallen(found: Fallen) -> str:
     if found.field:
         return text.FALLEN_GOAL[found.field]
-    if found.kind == HypothesisKind.LINEAGE_POSITION and found.value is None:
-        return text.LINEAGE_STALLED.format(workout=found.workout)
     return text.FALLEN_TEXT[found.kind].format(
         value=text.number(found.value) if found.value is not None else text.NO_LIMIT,
         reference=text.number(found.reference) if found.reference is not None
         else text.NO_LIMIT,
-        workout=found.workout)
+        workout=intents.INTENTS.get(found.workout, found.workout))
 
 
 def rendered(found: Review) -> str:
@@ -78,5 +74,4 @@ def lines(store: Any, today: dt.date) -> list[str]:
     version = store.active_cycle()
     if version is None or version.kind != CycleKind.PREPARATION:
         return []
-    templates = cycle_templates.load(paths.vault_root())
-    return [rendered(review(store, templates, version, today, store.planned_low_weeks()))]
+    return [rendered(review(store, version, today, store.planned_low_weeks()))]

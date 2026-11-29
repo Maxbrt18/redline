@@ -10,7 +10,7 @@ import uuid
 
 import pytest
 import sqlalchemy as sa
-from conftest import reset_database
+from conftest import CATALOGUE, reset_database
 from writes import write
 
 from redline.model import commands, cycle_templates
@@ -44,7 +44,8 @@ def _inputs(origin: str) -> generator.Inputs:
 
 
 def _general(origin: str = "2030-W12") -> generator.Trame:
-    return generator.general(TEMPLATES.general_at(GeneralLevel.MAINTAIN), _inputs(origin))
+    return generator.general(TEMPLATES.general_at(GeneralLevel.MAINTAIN), _inputs(origin),
+                             CATALOGUE)
 
 
 def _apply(store, trame, cause, **kwargs):
@@ -165,7 +166,7 @@ def test_the_coach_reads_the_version_in_force(store, monkeypatch, capsys):
 def test_the_weeks_a_taken_version_planned_low_are_not_a_start(store):
     template = TEMPLATES.preparation_for(21.1, "road")
     trame = generator.candidates(template, generator.Goal(dt.date(2030, 6, 1), 21.1),
-                                 _inputs("2030-W12"))[1]
+                                 _inputs("2030-W12"), CATALOGUE)[1]
     write(store, commands.DEADLINE_UPSERT, {
         "deadline_key": "half", "due_on": dt.date(2030, 6, 1), "item": "Semi",
         "fact_owner": "test", "kind": "race", "priority": "a", "race_state": "active",
@@ -201,9 +202,13 @@ def test_a_session_keeps_the_key_session_it_runs_and_a_revision_its_overrides(st
     written = store.append_plan_revision("2030-W12", revision(
         computed_at="2030-03-15T19:10:00+01:00", cycle_overrides=overrides,
         sessions=[session("w12-q", date="2030-03-19", workout="threshold",
-                          key_position=key.position)]))
+                          key_position=key.position, reps=2, rep_seconds=600,
+                          recovery_seconds=60, session_type=key.session_type,
+                          level=key.level)]))
     [read] = written["revisions"][-1]["sessions"]
     assert read["key_position"] == key.position
+    assert (read["session_type"], read["level"]) == (key.session_type, key.level)
+    assert key.session_type == "s1-repetitions" and key.size is not None
     assert written["revisions"][-1]["cycle_overrides"] == overrides
     with pytest.raises(StorageError, match="no key session at position 5"):
         store.append_plan_revision("2030-W12", revision(
@@ -223,7 +228,7 @@ def _proposal_trame(starts="2030-W12"):
     from conftest import VAULT_ROOT
     template = cycle_templates.load(VAULT_ROOT).preparation_for(21.1, "road")
     goal = generator.Goal(dt.date(2030, 6, 30), 21.1)
-    return generator.candidates(template, goal, _inputs(starts))[0]
+    return generator.candidates(template, goal, _inputs(starts), CATALOGUE)[0]
 
 
 def test_a_proposal_waits_for_the_athlete_and_only_the_open_one_is_taken(store):

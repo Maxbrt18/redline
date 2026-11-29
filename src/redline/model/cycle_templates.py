@@ -1,8 +1,8 @@
-"""Cycle templates: the method each kind of training cycle follows, version 2.
+"""Cycle templates: the method each kind of training cycle follows, version 3.
 
 One template sort per `CycleKind`, each a top-level table list of `cycle_templates.toml`:
 - `[[preparation]]`, by race distance and terrain: the window before the goal, its
-  phases, their key sessions from a starting dose to an arrival dose, the taper, the
+  phases, their key sessions by the intent they serve (`SessionIntent`), the taper, the
   deloads;
 - `[[general]]`, by level: the general preparation between goals, in blocks, its volume
   band, its key session, its deloads triggered by signals;
@@ -11,7 +11,9 @@ One template sort per `CycleKind`, each a top-level table list of `cycle_templat
 
 A template is a method: it holds no athlete value. Volumes are shares of the highest
 weekly volume the athlete held; intensities are bands around a reference (`IntensityRef`),
-a speed reference in % of its speed, never of its pace. An instance declares its own
+a speed reference in % of its speed, never of its pace. What a key session is and how much
+of it, the catalogue of session types decides at its intent's level
+(`redline.model.session_types`). An instance declares its own
 `cycle_templates.toml`, which replaces the engine's as a whole; `version` says which
 format it follows.
 """
@@ -26,8 +28,6 @@ from pathlib import Path
 
 from . import formats, session_kinds
 from .errors import ConfigError
-from .progression import RUN_FAMILIES, Dose
-from .progression import default as default_families
 from .schema import Field, Schema, SchemaError, field
 from .vocabulary import (
     SPEED_REFS,
@@ -37,15 +37,14 @@ from .vocabulary import (
     IntensityRef,
     PlanPhase,
     RaceTerrain,
+    SessionIntent,
 )
 
 DEFAULT = Path(__file__).with_name("cycle_templates.default.toml")
 INSTANCE_NAME = "cycle_templates.toml"
-VERSION = 2
+VERSION = 3
 #: The phases of a preparation's window, in the order they run; the taper ends it.
 PREPARATION_PHASES = (PlanPhase.DEVELOPMENT, PlanPhase.SPECIFIC, PlanPhase.TAPER)
-#: The workouts a key session may be: quality sessions made of repetitions.
-KEY_WORKOUTS = tuple(sorted(session_kinds.QUALITY & session_kinds.REPETITIONS))
 #: The bounds a band may take, by reference: % of a speed, the 1-10 effort scale, zones.
 BAND_BOUNDS: dict[IntensityRef, tuple[float, float]] = {
     **dict.fromkeys(SPEED_REFS, (50.0, 130.0)),
@@ -59,13 +58,6 @@ class TemplateError(ConfigError):
 
 
 # ------------------------------------------------------------------ the declaration
-
-
-def _dose_variables() -> tuple[str, ...]:
-    """The variables a key session's dose may name: the ladders of the run families."""
-    families = default_families()
-    return tuple(dict.fromkeys(variable.name for slug in RUN_FAMILIES
-                               for variable in families[slug].ladder))
 
 
 def _range(name: str, kind: type, low: float, high: float, note: str = "",
@@ -110,31 +102,13 @@ SEGMENTS = Schema("long_run_segments", [
 ], check=_all(_band_check, _ordered("share")))
 
 
-def _dose_schema(name: str) -> Schema:
-    return Schema(name, [field(variable, float, required=False, minimum=0)
-                         for variable in _dose_variables()],
-                  check=lambda data: [] if data else ["a dose names one variable at least"])
-
-
-def _key_check(data: dict) -> list[str]:
-    named = {name: set(data[name]) for name in ("start", "arrival", "step")}
-    if len({frozenset(variables) for variables in named.values()}) > 1:
-        return [f"{data['workout']}: start, arrival and step name different variables ("
-                + " / ".join(", ".join(sorted(variables)) for variables in named.values()) + ")"]
-    return [f"{data['workout']}: the step of {name} is not positive"
-            for name, value in sorted(data["step"].items()) if value <= 0]
-
-
 KEY = Schema("key", [
-    field("workout", str, choices=KEY_WORKOUTS),
+    field("intent", str, choices=tuple(session_kinds.KEY_WORKOUTS),
+          note="what the key session develops; its type comes from the catalogue"),
     field("intensity", dict, schema=INTENSITY),
-    field("start", dict, schema=_dose_schema("start")),
-    field("arrival", dict, schema=_dose_schema("arrival")),
-    field("step", dict, schema=_dose_schema("step"),
-          note="the most each variable moves from one exposure to the next"),
     field("flagship", int, required=False, minimum=0, maximum=6,
           note="the last exposures that are flagship sessions"),
-], check=_key_check)
+])
 
 
 def _qualities_check(data: dict) -> list[str]:
@@ -300,14 +274,14 @@ class Intensity:
 
 @dataclass(frozen=True)
 class KeySession:
-    workout: str
+    intent: SessionIntent
     intensity: Intensity
-    start: Dose
-    arrival: Dose
-    #: The most each variable moves from one exposure to the next.
-    step: Dose
     #: The last exposures that are flagship sessions.
     flagship: int = 0
+
+    @property
+    def workout(self) -> str:
+        return session_kinds.KEY_WORKOUTS[self.intent]
 
 
 @dataclass(frozen=True)
@@ -415,32 +389,14 @@ class CycleTemplates:
         """The preparation template a trame was generated from, by its slug."""
         return next((item for item in self.preparation if item.slug == slug), None)
 
-    def key_sessions(self, kind: CycleKind, template: str,
-                     phase: PlanPhase) -> dict[str, KeySession]:
-        """The key sessions a trame's week was generated from, by workout: a preparation's
-        phase by its template's slug, the general level's; none for the other kinds."""
-        keys: tuple[KeySession, ...] = ()
-        if kind == CycleKind.PREPARATION:
-            found = self.preparation_named(template)
-            spec = found.phase(phase) if found is not None else None
-            keys = spec.keys if spec is not None else ()
-        elif kind == CycleKind.GENERAL and template in tuple(GeneralLevel):
-            general = self.general_at(GeneralLevel(template))
-            keys = general.keys if general is not None else ()
-        return {key.workout: key for key in keys}
-
 
 def _intensity(data: dict) -> Intensity:
     return Intensity(IntensityRef(data["ref"]), Range.of(data["band"]))
 
 
-def _dose(data: dict) -> Dose:
-    return Dose(tuple((name, float(data[name])) for name in _dose_variables() if name in data))
-
-
 def _keys(data: dict) -> tuple[KeySession, ...]:
-    return tuple(KeySession(key["workout"], _intensity(key["intensity"]), _dose(key["start"]),
-                            _dose(key["arrival"]), _dose(key["step"]), key.get("flagship") or 0)
+    return tuple(KeySession(SessionIntent(key["intent"]), _intensity(key["intensity"]),
+                            key.get("flagship") or 0)
                  for key in data.get("key") or [])
 
 

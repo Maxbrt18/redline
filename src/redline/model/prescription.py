@@ -11,9 +11,11 @@ contradicts itself before the run, such as a cap on the session's mean HR over e
 A session made of repetitions (`session_kinds.REPETITIONS`) may type its dose: how many
 (`reps`), how long each (`rep_seconds`), the recovery between two (`recovery_seconds`)
 and, off a hill, the pace of a repetition (`rep_pace_s`). The progression engine reads
-this dose, and the debrief holds the repetitions run to their pace. A dose one step above
-the ceiling of its lineage declares why (`override_reason`) and the prediction sealed on
-it (`override_prediction`); `redline.analysis.progression_runs` checks the rest.
+this dose, and the debrief holds the repetitions run to their pace. A dose served from the
+catalogue names its session type (`session_type`) and the level of its intent it is
+served at (`level`), the two together: the run lineages follow that level. A dose one
+step above the ceiling of its lineage declares why (`override_reason`) and the prediction
+sealed on it (`override_prediction`); `redline.analysis.progression_runs` checks the rest.
 """
 
 from __future__ import annotations
@@ -34,7 +36,8 @@ INTENT_FIELDS = ("climb_intent", "power_hike_from_pct", "descent_intent", "struc
 RELIEF_FIELDS = ("dplus_cap_m", "dplus_target_m", "dminus_cap_m")
 DOSE_FIELDS = ("reps", "rep_seconds", "recovery_seconds", "rep_pace_s")
 OVERRIDE_FIELDS = ("override_reason", "override_prediction")
-FIELDS = (*RELIEF_FIELDS, *INTENT_FIELDS, *DOSE_FIELDS, *OVERRIDE_FIELDS)
+TYPE_FIELDS = ("session_type", "level")
+FIELDS = (*RELIEF_FIELDS, *INTENT_FIELDS, *DOSE_FIELDS, *OVERRIDE_FIELDS, *TYPE_FIELDS)
 
 
 def climb_intent(session: dict) -> ClimbIntent:
@@ -150,7 +153,7 @@ def session_errors(session: dict, where: str) -> list[str]:
 
 
 def _dose_errors(session: dict, where: str) -> list[str]:
-    declared = [name for name in (*DOSE_FIELDS, *OVERRIDE_FIELDS)
+    declared = [name for name in (*DOSE_FIELDS, *OVERRIDE_FIELDS, *TYPE_FIELDS)
                 if session.get(name) is not None]
     if not declared:
         return []
@@ -163,9 +166,12 @@ def _dose_errors(session: dict, where: str) -> list[str]:
         problems.append(f"{where}: reps and rep_seconds go together")
     if session.get("reps") is None:
         problems += [f"{where}.{name}: needs reps and rep_seconds" for name in declared
-                     if name in ("recovery_seconds", "rep_pace_s", *OVERRIDE_FIELDS)]
+                     if name in ("recovery_seconds", "rep_pace_s", *OVERRIDE_FIELDS,
+                                 *TYPE_FIELDS)]
     if (session.get("override_reason") is None) != (session.get("override_prediction") is None):
         problems.append(f"{where}: override_reason and override_prediction go together")
+    if (session.get("session_type") is None) != (session.get("level") is None):
+        problems.append(f"{where}: session_type and level go together")
     if session.get("rep_pace_s") is not None and workout == session_kinds.HILLS:
         problems.append(f"{where}.rep_pace_s: a hill repetition is run by its effort; its "
                         "pace is the grade's")

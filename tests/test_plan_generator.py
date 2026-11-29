@@ -9,16 +9,16 @@ import itertools
 
 import pytest
 
-from redline.model import cycle_templates, iso_week
+from redline.model import cycle_templates, iso_week, session_types
 from redline.model import plan_generator as generator
 from redline.model.plan_generator import Goal, Inputs, TrameRisk
-from redline.model.progression import Dose
 from redline.model.vocabulary import (
     CycleKind,
     GeneralLevel,
     KeyRole,
     PlanPhase,
     RaceTerrain,
+    SessionIntent,
 )
 
 TEMPLATES = cycle_templates.parse(cycle_templates.DEFAULT.read_text(encoding="utf-8"),
@@ -26,6 +26,8 @@ TEMPLATES = cycle_templates.parse(cycle_templates.DEFAULT.read_text(encoding="ut
 RACE = dt.date(2031, 4, 6)
 GOALS = ((10, RaceTerrain.ROAD), (21.1, RaceTerrain.ROAD), (42.2, RaceTerrain.ROAD),
          (30, RaceTerrain.TRAIL), (80, RaceTerrain.TRAIL))
+CATALOGUE = session_types.parse(session_types.DEFAULT.read_text(encoding="utf-8"),
+                                session_types.DEFAULT)
 HALF = TEMPLATES.preparation_for(21.1, RaceTerrain.ROAD)
 INPUTS = Inputs("2030-W30", start_km=40, start_long_km=15, held_km=50, ramp_max_pct=10,
                 long_step_max_pct=10, easy_pace_s=360, calibrated=True)
@@ -42,7 +44,7 @@ def _trames():
         inputs = dataclasses.replace(INPUTS, origin=origin, start_km=start[0],
                                      start_long_km=start[1])
         for trame in generator.candidates(template, Goal(RACE, distance, firsts=FIRSTS),
-                                          inputs):
+                                          inputs, CATALOGUE):
             yield pytest.param((template, trame),
                                id=f"{template.slug}-{trame.candidate}-{start[0]}km-{origin}")
 
@@ -85,17 +87,34 @@ def test_the_peak_never_exceeds_the_templates_share_of_the_volume_held(generated
     assert max(week.long_run_km for week in trame.weeks) <= template.long_run_km_max
 
 
-def test_volume_and_doses_never_climb_in_the_same_week(generated):
+def test_volume_and_levels_never_climb_in_the_same_week(generated):
+    """Read on a type's exposures after its first, served one level below."""
     _, trame = generated
-    doses = {}
+    levels, seen = {}, set()
     for before, week in itertools.pairwise(trame.weeks):
-        if week.phase not in generator.BUILD_PHASES or week.deload:
+        keys = [key for key in trame.keys if key.week == week.label and key.level is not None]
+        known = [key for key in keys if key.session_type in seen]
+        if week.phase in generator.BUILD_PHASES and (
+                week.deload or (week.volume_km > before.volume_km + ROUNDING_KM / 2
+                                and not before.deload)):
+            assert all(key.level <= levels.get(key.session_type, key.level)
+                       for key in known), week.label
+        levels.update({key.session_type: key.level for key in known})
+        seen.update(key.session_type for key in keys)
+
+
+def test_every_key_session_is_a_type_of_its_intent_at_the_size_of_its_level(generated):
+    _, trame = generated
+    for key in trame.keys:
+        if key.role in (KeyRole.TEST, KeyRole.FIRST):
             continue
-        climbed = any(doses.get(key.workout) not in (None, key.dose)
-                      for key in trame.keys if key.week == week.label)
-        if week.volume_km > before.volume_km + ROUNDING_KM / 2 and not before.deload:
-            assert not climbed, week.label
-        doses.update({key.workout: key.dose for key in trame.keys if key.week == week.label})
+        kind = CATALOGUE.named(key.session_type)
+        week = trame.week(key.week)
+        assert kind.intent == key.intent and week.phase in kind.phases
+        assert 0 <= key.level <= CATALOGUE.levels
+        assert key.size == session_types.size_at(kind, key.level, CATALOGUE.levels,
+                                                 week.volume_km)
+        assert key.dose == session_types.dose(kind, key.size)
 
 
 def test_the_taper_cuts_progressively_within_its_band(generated):
@@ -141,16 +160,21 @@ def test_each_first_time_is_placed_on_a_quiet_build_week_or_named_a_risk(generat
 def test_the_same_inputs_give_the_same_trame(generated):
     template, trame = generated
     assert generator.preparation(template, trame.goal, trame.levers, trame.hypotheses,
-                                 candidate=trame.candidate) == trame
+                                 CATALOGUE, candidate=trame.candidate) == trame
 
 
 # ------------------------------------------------------------------ the rules one by one
 
 
-def _balanced(inputs=INPUTS, template=HALF):
+def _balanced(inputs=INPUTS, template=HALF, catalogue=CATALOGUE):
     return generator.preparation(template, Goal(RACE, 21.1),
                                  generator.candidate_levers(template)["balanced"], inputs,
-                                 candidate="balanced")
+                                 catalogue, candidate="balanced")
+
+
+def _levels(trame, intent, phase=None):
+    return [(trame.week(key.week), key.level) for key in trame.keys if key.intent == intent
+            and (phase is None or trame.week(key.week).phase == phase)]
 
 
 def test_the_window_starts_as_late_as_its_levers_allow_never_before_the_origin():
@@ -161,69 +185,58 @@ def test_the_window_starts_as_late_as_its_levers_allow_never_before_the_origin()
     assert TrameRisk.WINDOW_SHORT in {risk.kind for risk in late.risks}
 
 
-def test_a_key_session_moves_one_variable_by_one_step_and_holds_in_a_deload():
+def test_an_intent_s_level_climbs_one_step_on_a_week_that_holds_its_volume():
+    trame = _balanced(dataclasses.replace(INPUTS, types_run=("threshold-3min",)))
+    served = [(week, level) for week, level in _levels(trame, SessionIntent.THRESHOLD)
+              if week.phase != PlanPhase.TAPER]
+    assert served[0][1] == 0
+    weeks = [week.label for week in trame.weeks]
+    for (_, low), (week, high) in itertools.pairwise(served):
+        previous = trame.weeks[weeks.index(week.label) - 1]
+        assert high - low in (0, 1), week.label
+        if week.deload or week.volume_km > previous.volume_km:
+            assert high == low, week.label
+    assert served[-1][1] > served[0][1]
+
+
+def test_the_level_belongs_to_the_intent_across_the_phases():
     trame = _balanced()
-    threshold = [key for key in trame.keys if key.workout == "threshold"
-                 and trame.week(key.week).phase == PlanPhase.DEVELOPMENT]
-    for before, key in itertools.pairwise(threshold):
-        moved = [name for name, value in key.dose.values if before.dose.get(name) != value]
-        assert len(moved) <= 1, (before.dose, key.dose)
-        if trame.week(key.week).deload:
-            assert moved == []
+    development = _levels(trame, SessionIntent.THRESHOLD, PlanPhase.DEVELOPMENT)
+    specific = _levels(trame, SessionIntent.THRESHOLD, PlanPhase.SPECIFIC)
+    assert specific[0][1] >= development[-1][1] > 0, "the specific block does not start over"
 
 
-def test_a_key_session_s_work_never_moves_away_from_its_arrival_s(generated):
-    template, trame = generated
-    for spec in template.phases:
-        for key in spec.keys:
-            doses = [found.dose for found in trame.keys
-                     if found.workout == key.workout and found.dose is not None
-                     and trame.week(found.week).phase == spec.name]
-            climbing = generator.work(key.arrival) >= generator.work(key.start)
-            for before, after in itertools.pairwise(doses):
-                moved = generator.work(after) - generator.work(before)
-                assert (moved >= 0) if climbing else (moved <= 0), \
-                    (spec.name, key.workout, before, after)
+def test_a_lineage_s_level_starts_its_intent_and_a_new_type_one_level_below():
+    held = dataclasses.replace(INPUTS, lineages=(("threshold", 3),))
+    new = next(key for key in _balanced(held).keys if key.intent == SessionIntent.THRESHOLD)
+    assert (new.session_type, new.level) == ("threshold-3min", 2), "rule n8"
+    run = _balanced(dataclasses.replace(held, types_run=("threshold-3min",)))
+    known = next(key for key in run.keys if key.intent == SessionIntent.THRESHOLD)
+    assert known.level == 3
+    assert known.dose == session_types.dose(CATALOGUE.named("threshold-3min"), 9)
+    later = [key.level for key in _balanced(held).keys
+             if key.intent == SessionIntent.THRESHOLD][1]
+    assert later >= 3, "the intent's level goes on unchanged"
 
 
-def test_a_repetition_taken_away_goes_with_the_lengthening_that_holds_the_work():
-    race_pace = HALF.phase(PlanPhase.SPECIFIC).keys[0]
-    assert race_pace.start == Dose.of(reps=3, rep_seconds=600, recovery_seconds=120)
-    fewer = generator.next_dose(race_pace.start, race_pace)
-    assert fewer == Dose.of(reps=2, rep_seconds=900, recovery_seconds=120), \
-        "3x10' becomes 2x15', the same 30 minutes"
-    assert generator.next_dose(fewer, race_pace) == Dose.of(reps=2, rep_seconds=1350,
-                                                            recovery_seconds=120)
+def test_each_taper_week_serves_one_level_less_than_the_week_before():
+    trame = _balanced(dataclasses.replace(INPUTS, lineages=(("race_pace", 5),),
+                                          types_run=("goal-pace-10min",)))
+    built = _levels(trame, SessionIntent.RACE_PACE, PlanPhase.SPECIFIC)[-1][1]
+    taper = [level for _, level in _levels(trame, SessionIntent.RACE_PACE, PlanPhase.TAPER)]
+    assert taper == [built - 1, built - 2]
 
 
-def test_the_gentlest_step_comes_first():
-    marathon = TEMPLATES.preparation_for(42.2, RaceTerrain.ROAD)
-    race_pace = marathon.phase(PlanPhase.SPECIFIC).keys[0]
-    assert generator.next_dose(race_pace.start, race_pace).get("reps") == 2, \
-        "3x15' becomes 2x22'30 before 3x30' doubles the work"
-
-
-def test_the_exposures_to_a_dose_follow_the_steps_the_generator_takes():
-    race_pace = HALF.phase(PlanPhase.SPECIFIC).keys[0]
-    assert generator.exposures_to(race_pace.start, race_pace.arrival, race_pace) == 3
-    assert generator.exposures_to(race_pace.arrival, race_pace.arrival, race_pace) == 0
-    stuck = Dose.of(reps=9, rep_seconds=1500, recovery_seconds=120)
-    assert generator.exposures_to(stuck, race_pace.arrival, race_pace) is None, \
-        "fewer repetitions cannot hold the work at the arrival's length"
-
-
-def test_a_lineage_s_position_starts_the_first_phase_of_its_workout():
-    held = Dose.of(reps=4, rep_seconds=540, recovery_seconds=90)
-    trame = _balanced(dataclasses.replace(INPUTS, lineages=(("threshold", held),)))
-    first = next(key for key in trame.keys if key.workout == "threshold")
-    assert first.dose == held
-
-
-def test_an_arrival_out_of_reach_is_a_risk_not_a_steeper_slope():
-    trame = generator.preparation(HALF, Goal(RACE, 21.1),
-                                  generator.candidate_levers(HALF)["cautious"], INPUTS)
-    unreached = [risk for risk in trame.risks if risk.kind == TrameRisk.ARRIVAL_UNREACHED]
-    assert unreached and all(risk.phase is not None for risk in unreached)
+def test_a_week_no_type_is_eligible_for_carries_no_key_session_there_a_risk():
+    without = dataclasses.replace(CATALOGUE, types=tuple(
+        kind for kind in CATALOGUE.types if kind.intent != SessionIntent.RACE_PACE))
+    trame = _balanced(catalogue=without)
+    assert not [key for key in trame.keys if key.intent == SessionIntent.RACE_PACE]
+    assert {(risk.intent, risk.phase) for risk in trame.risks
+            if risk.kind == TrameRisk.NO_SESSION_TYPE} == {
+        ("race_pace", PlanPhase.SPECIFIC), ("race_pace", PlanPhase.TAPER)}
+    positions = {key.week: key.position for key in trame.keys if key.week == "2031-W10"}
+    assert positions == {"2031-W10": 1}, "the week's key sessions are numbered from 1"
 
 
 def test_a_missing_or_stale_calibration_opens_the_window_with_a_test():
@@ -251,20 +264,37 @@ def test_the_specific_block_carries_growing_segments_at_goal_pace():
     assert segments and segments == sorted(segments)
 
 
+def _general(level, inputs=INPUTS):
+    return generator.general(TEMPLATES.general_at(level), inputs, CATALOGUE)
+
+
 def test_a_general_block_holds_its_level_s_band():
-    maintain = generator.general(TEMPLATES.general_at(GeneralLevel.MAINTAIN), INPUTS)
+    maintain = _general(GeneralLevel.MAINTAIN)
     assert maintain.kind == CycleKind.GENERAL and len(maintain.weeks) == 4
     assert all(35 <= week.volume_km <= 40 for week in maintain.weeks), "70-80 % of 50 km"
     assert len(maintain.keys) == 4, "one key session a week"
-    progress = generator.general(TEMPLATES.general_at(GeneralLevel.PROGRESS), INPUTS)
+    progress = _general(GeneralLevel.PROGRESS)
     volumes = [week.volume_km for week in progress.weeks]
     assert volumes == sorted(volumes) and volumes[-1] <= 50 + ROUNDING_KM
-    assert generator.general(TEMPLATES.general_at(GeneralLevel.LIGHT), INPUTS).keys == ()
+    assert _general(GeneralLevel.LIGHT).keys == ()
+
+
+def test_a_general_block_s_level_climbs_each_week_its_volume_holds():
+    maintain = _general(GeneralLevel.MAINTAIN, dataclasses.replace(
+        INPUTS, start_km=38, lineages=(("first_threshold", 2),),
+        types_run=("s1-repetitions",)))
+    assert [key.session_type for key in maintain.keys] == ["s1-repetitions"] * 4
+    assert [key.level for key in maintain.keys] == [2, 3, 4, 5]
+    progress = _general(GeneralLevel.PROGRESS, dataclasses.replace(
+        INPUTS, types_run=("s1-repetitions",)))
+    assert [week.volume_km for week in progress.weeks] == [43.2, 46.7, 50.0, 50.0]
+    assert [key.level for key in progress.keys] == [0, 0, 0, 1], \
+        "it climbs once its volume holds at the band's top"
 
 
 def test_a_small_volume_held_is_its_own_general_band():
-    small = generator.general(TEMPLATES.general_at(GeneralLevel.MAINTAIN),
-                              dataclasses.replace(INPUTS, start_km=30, held_km=30))
+    small = _general(GeneralLevel.MAINTAIN, dataclasses.replace(INPUTS, start_km=30,
+                                                                 held_km=30))
     assert all(week.volume_km == 30 for week in small.weeks)
 
 
@@ -285,21 +315,22 @@ def test_a_rebuild_climbs_from_its_floor_to_the_volume_held():
 def test_no_week_carries_more_quality_sessions_than_rule_n1_allows():
     template = TEMPLATES.preparation_for(21.1, RaceTerrain.ROAD)
     goal = Goal(dt.date(2030, 11, 1), 21.1)
-    free = generator.candidates(template, goal, INPUTS)[2]
+    free = generator.candidates(template, goal, INPUTS, CATALOGUE)[2]
     assert max(week.qualities for week in free.weeks) == 2
-    capped = generator.candidates(template, goal, dataclasses.replace(INPUTS, qualities_max=1))[2]
+    capped = generator.candidates(template, goal, dataclasses.replace(INPUTS, qualities_max=1),
+                                  CATALOGUE)[2]
     assert max(week.qualities for week in capped.weeks) == 1
     assert all(len([key for key in capped.keys if key.week == week.label and key.role != "test"])
                <= 1 for week in capped.weeks)
-    general = generator.general(TEMPLATES.general_at(GeneralLevel.MAINTAIN),
-                                dataclasses.replace(INPUTS, qualities_max=0))
+    general = _general(GeneralLevel.MAINTAIN, dataclasses.replace(INPUTS, qualities_max=0))
     assert not general.keys and all(week.qualities == 0 for week in general.weeks)
 
 
 def test_a_first_time_no_quiet_week_can_hold_is_a_risk():
     many = tuple(f"first-{index}" for index in range(40))
     trame = generator.preparation(HALF, Goal(RACE, 21.1, firsts=many),
-                                  generator.candidate_levers(HALF)["balanced"], INPUTS)
+                                  generator.candidate_levers(HALF)["balanced"], INPUTS,
+                                  CATALOGUE)
     placed = [key for key in trame.keys if key.role == KeyRole.FIRST]
     assert placed and len(placed) < len(many)
     assert [risk.workout for risk in trame.risks if risk.kind == TrameRisk.FIRST_UNPLACED] \

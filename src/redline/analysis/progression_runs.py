@@ -1,11 +1,12 @@
 """The run lineages, read from the plan and the ledger: what the progression engine proposes.
 
-A run lineage follows the sessions of one planned kind (`workout`, a session of
-repetitions) declared in `[progression]` of the instance's `rulebook.toml`. Its dose is
-the typed dose of the planned session (`reps`, `rep_seconds`, `recovery_seconds`), read
-from the revision in force on the day it was run; its readings are the declared RPE
-against the range its dose expects, the execution gaps of the debrief verdict, the
-reserve, the pain of the session, the next morning and the runs that follow.
+A run lineage follows the level of one intent (`intent`) declared in `[progression]` of
+the instance's `rulebook.toml`, whichever session type served it: a planned session of the
+intent's workout names its type (`session_type`), of that intent in the catalogue, and the
+level it was served at (`level`), read from the revision in force on the day it was run.
+The level runs from 0 to the catalogue's top. Its readings are the declared RPE against
+the range its dose expects, the execution gaps of the debrief verdict, the reserve, the
+pain of the session, the next morning and the runs that follow.
 
 A rise passes no veto: the weeks of the taper, an assimilation week, a quality hold of
 rules n3 and n4, a gate that did not open on the closed week before.
@@ -23,7 +24,15 @@ from dataclasses import dataclass
 from typing import Any
 
 from redline.coach.fr import progression as text
-from redline.model import iso_week, prescription, rulebook, weekly_plan
+from redline.model import (
+    iso_week,
+    paths,
+    prescription,
+    rulebook,
+    session_kinds,
+    session_types,
+    weekly_plan,
+)
 from redline.model.progression import (
     RUN_FAMILIES,
     Dose,
@@ -36,8 +45,10 @@ from redline.model.progression import (
     Veto,
     VetoKind,
     default,
+    leveled,
 )
-from redline.model.vocabulary import FindingOwner, OverrideReason, SessionStatus
+from redline.model.session_types import SessionTypes
+from redline.model.vocabulary import FindingOwner, OverrideReason, SessionIntent, SessionStatus
 
 from . import easy_load, expected_rpe, ledger, pain_rules
 from .progression import (
@@ -62,11 +73,28 @@ def planned_dose(family: Family, session: dict) -> Dose | None:
     return Dose(tuple(values)) if values and session.get("reps") is not None else None
 
 
+def workout(lineage: Lineage) -> str:
+    """The kind of the sessions a run lineage follows."""
+    return session_kinds.KEY_WORKOUTS[SessionIntent(lineage.intent)]
+
+
+def intent_of(catalogue: SessionTypes, session: dict) -> str | None:
+    """The intent of the session type a planned session names, None without one the
+    catalogue holds."""
+    kind = catalogue.named(session.get("session_type") or "")
+    return None if kind is None else str(kind.intent)
+
+
+def catalogue() -> SessionTypes:
+    return session_types.load(paths.vault_root())
+
+
 @dataclass
 class Plans:
     """The revisions in force, week by week, read once from the store."""
 
     store: Any
+    catalogue: SessionTypes
 
     def __post_init__(self) -> None:
         self._weeks: dict[str, list[dict]] = {}
@@ -77,10 +105,15 @@ class Plans:
             self._weeks[week] = list(weekly_plan.active(plan)["sessions"]) if plan else []
         return self._weeks[week]
 
-    def session_on(self, workout: str, day: dt.date) -> dict | None:
-        """The session of `workout` planned on `day`, as the revision in force holds it."""
+    def follows(self, lineage: Lineage, session: dict) -> bool:
+        """Whether a planned session serves the lineage's intent."""
+        return (session.get("workout") == workout(lineage)
+                and intent_of(self.catalogue, session) == lineage.intent)
+
+    def session_on(self, lineage: Lineage, day: dt.date) -> dict | None:
+        """The session of the lineage planned on `day`, as the revision in force holds it."""
         return next((session for session in self.sessions(iso_week.of(day))
-                     if session["workout"] == workout and session["date"] == day.isoformat()
+                     if self.follows(lineage, session) and session["date"] == day.isoformat()
                      and session.get("status") != SessionStatus.CANCELLED), None)
 
 
@@ -112,13 +145,13 @@ def _over_range(history: expected_rpe.History | None, row: ledger.Row) -> float 
 def runs(store: Any, rows: Sequence[ledger.Row], lineage: Lineage, family: Family,
          plans: Plans, zones: Sequence[str],
          history: expected_rpe.History | None) -> list[tuple[dict, Exposure]]:
-    """The sessions of the lineage's workout run with a typed dose, oldest first, each
-    with the planned session it ran."""
+    """The sessions of the lineage's intent run at a typed level, oldest first, each with
+    the planned session it ran."""
     found = []
     for row in sorted(rows, key=lambda item: item.date):
-        if row.type != lineage.workout:
+        if row.type != workout(lineage):
             continue
-        session = plans.session_on(lineage.workout, row.date)
+        session = plans.session_on(lineage, row.date)
         dose = planned_dose(family, session) if session is not None else None
         if session is None or dose is None:
             continue
@@ -131,18 +164,18 @@ def runs(store: Any, rows: Sequence[ledger.Row], lineage: Lineage, family: Famil
 def exposures(store: Any, rows: Sequence[ledger.Row], lineage: Lineage, family: Family,
               plans: Plans, zones: Sequence[str],
               history: expected_rpe.History | None) -> list[Exposure]:
-    """The sessions of the lineage's workout run with a typed dose, oldest first."""
+    """The sessions of the lineage's intent run at a typed level, oldest first."""
     return [exposure for _, exposure in runs(store, rows, lineage, family, plans, zones,
                                              history)]
 
 
 def current_dose(family: Family, lineage: Lineage, plans: Plans, week: str) -> Dose | None:
-    """The latest typed dose the plans give the workout, the target week first."""
+    """The latest typed level the plans give the intent, the target week first."""
     for offset in range(9):
         sessions = sorted(plans.sessions(iso_week.shift(week, -offset)),
                           key=lambda session: session["date"], reverse=True)
         for session in sessions:
-            if session["workout"] == lineage.workout and (
+            if plans.follows(lineage, session) and (
                     dose := planned_dose(family, session)) is not None:
                 return dose
     return None
@@ -170,7 +203,8 @@ def vetoes(store: Any, book: rulebook.Rulebook, rows: Sequence[ledger.Row], week
 def proposals(store: Any, book: rulebook.Rulebook, today: dt.date,
               week: str | None = None) -> list[Proposal]:
     """One proposal per declared run lineage, in declaration order, for `week`."""
-    declared = [lineage for lineage in book.progression.lineages
+    types = catalogue()
+    declared = [leveled(lineage, types.levels) for lineage in book.progression.lineages
                 if lineage.family in RUN_FAMILIES]
     if not declared:
         return []
@@ -180,7 +214,7 @@ def proposals(store: Any, book: rulebook.Rulebook, today: dt.date,
     zones = ledger.pain_zones(store)
     config = expected_rpe.settings()
     history = expected_rpe.history(store, rows, config) if config is not None else None
-    plans = Plans(store)
+    plans = Plans(store, types)
     vetoed = vetoes(store, book, rows, week, today, zones)
     found = []
     for lineage in declared:
@@ -196,22 +230,27 @@ def proposals(store: Any, book: rulebook.Rulebook, today: dt.date,
 
 def _changed(session: dict, before: dict | None) -> bool:
     """A dose given by this revision, not carried unchanged from the previous one."""
-    names = (*prescription.DOSE_FIELDS, *prescription.OVERRIDE_FIELDS, "date")
+    names = (*prescription.DOSE_FIELDS, *prescription.OVERRIDE_FIELDS,
+             *prescription.TYPE_FIELDS, "date")
     return before is None or any(session.get(name) != before.get(name) for name in names)
 
 
 def override_errors(store: Any, book: rulebook.Rulebook, week: str, revision: dict,
                     previous: dict | None, today: dt.date) -> list[str]:
-    """The typed dose of each quality session a revision gives, against its lineage.
+    """The typed level of each quality session a revision gives, against its lineage.
 
     At or under the ceiling, no override is declared. One step above, the bounded
     override: no veto in force, a typed reason, an open prediction sealed on it, and never
     twice in a row on the lineage. Beyond one step, or under a veto, refused.
     """
-    lineages = {lineage.workout: lineage for lineage in book.progression.lineages
-                if lineage.family in RUN_FAMILIES}
+    types = catalogue()
+    lineages = {lineage.intent: leveled(lineage, types.levels)
+                for lineage in book.progression.lineages if lineage.family in RUN_FAMILIES}
+    plans = Plans(store, types)
     sessions = [session for session in revision.get("sessions") or []
-                if session.get("workout") in lineages and session.get("reps") is not None
+                if (intent := intent_of(types, session)) in lineages
+                and plans.follows(lineages[intent], session)
+                and session.get("level") is not None
                 and session.get("status") != SessionStatus.CANCELLED]
     before = {session["id"]: session for session in (previous or {}).get("sessions") or []}
     sessions = [session for session in sessions if _changed(session, before.get(session["id"]))]
@@ -222,11 +261,10 @@ def override_errors(store: Any, book: rulebook.Rulebook, week: str, revision: di
     vetoed = vetoes(store, book, rows, week, today, ledger.pain_zones(store))
     open_keys = {row["prediction_key"] for row in store.prediction_rows()
                  if row.get("status") == "open"}
-    plans = Plans(store)
     families = default()
     problems = []
     for session in sessions:
-        lineage = lineages[session["workout"]]
+        lineage = lineages[str(intent_of(types, session))]
         family, proposal = families[lineage.family], found[lineage.slug]
         where = f"{week} revision {revision.get('revision')}.{session['id']}"
         dose, ceiling = planned_dose(family, session), proposal.ceiling
@@ -257,18 +295,18 @@ def override_errors(store: Any, book: rulebook.Rulebook, week: str, revision: di
                             f"{session['override_prediction']}")
         last = _last_planned(plans, lineage, dt.date.fromisoformat(session["date"]), week)
         if last is not None and last.get("override_reason") is not None:
-            problems.append(f"{where}: the previous {lineage.workout} of {lineage.slug} "
+            problems.append(f"{where}: the previous {lineage.intent} of {lineage.slug} "
                             f"({last['date']}) was already an override; never twice in a row")
     return problems
 
 
 def _last_planned(plans: Plans, lineage: Lineage, before: dt.date, week: str) -> dict | None:
-    """The latest planned session of the lineage's workout with a typed dose before
+    """The latest planned session of the lineage's intent with a typed level before
     `before`, within the transition window's weeks."""
     for offset in range(6):
         candidates = sorted((session for session in plans.sessions(iso_week.shift(week, -offset))
-                             if session["workout"] == lineage.workout
-                             and session.get("reps") is not None
+                             if plans.follows(lineage, session)
+                             and session.get("level") is not None
                              and session.get("status") != SessionStatus.CANCELLED
                              and session["date"] < before.isoformat()),
                             key=lambda session: session["date"], reverse=True)
@@ -317,11 +355,13 @@ def reviews(store: Any, book: rulebook.Rulebook,
     families = default()
     ran: dict[str, list[tuple[dict, Exposure]]] = {}
     if declared:
+        types = catalogue()
+        declared = [leveled(lineage, types.levels) for lineage in declared]
         rows = ledger.parse_ledger(store)
         zones = [zone.slug for zone in ledger.pain_zones(store)]
         config = expected_rpe.settings()
         history = expected_rpe.history(store, rows, config) if config is not None else None
-        plans = Plans(store)
+        plans = Plans(store, types)
         ran = {lineage.slug: runs(store, rows, lineage, families[lineage.family], plans,
                                   zones, history) for lineage in declared}
     followed = [*strength, *((lineage, [exposure for _, exposure in ran[lineage.slug]])

@@ -5,12 +5,13 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 
-from redline.model import cycle_gate, cycle_templates, intensity
+from conftest import CATALOGUE
+
+from redline.model import cycle_gate, cycle_templates, intensity, session_types
 from redline.model import plan_generator as generator
 from redline.model.cycles import CycleVersion
 from redline.model.vocabulary import (
     CycleCause,
-    CycleKind,
     CycleVersionState,
     GeneralLevel,
     OverrideTarget,
@@ -33,13 +34,10 @@ def _version(trame) -> CycleVersion:
 
 
 def _general_frame(**kwargs) -> cycle_gate.Frame:
-    trame = generator.general(TEMPLATES.general_at(GeneralLevel.MAINTAIN), INPUTS)
+    trame = generator.general(TEMPLATES.general_at(GeneralLevel.MAINTAIN), INPUTS, CATALOGUE)
     version = _version(trame)
     week = version.week(WEEK)
-    return cycle_gate.Frame(version, week,
-                            TEMPLATES.key_sessions(CycleKind.GENERAL, trame.template,
-                                                   week.phase),
-                            REFS, frozenset({"p-step"}), **kwargs)
+    return cycle_gate.Frame(version, week, CATALOGUE, REFS, frozenset({"p-step"}), **kwargs)
 
 
 def _session(id_, workout="easy", **fields):
@@ -59,8 +57,11 @@ def _revision(volume_km, *sessions, overrides=()):
 
 
 def _threshold(**fields):
-    return _session("q-1", "threshold", **{"key_position": 1, "reps": 3, "rep_seconds": 480,
-                                           "recovery_seconds": 60, **fields})
+    """The general week's key session as the trame serves it: 2 x 10 min at level 0."""
+    return _session("q-1", "threshold", **{"key_position": 1, "reps": 2, "rep_seconds": 600,
+                                           "recovery_seconds": 60,
+                                           "session_type": "s1-repetitions", "level": 0,
+                                           **fields})
 
 
 def test_a_week_within_its_bounds_passes_and_a_plan_may_ask_less():
@@ -99,10 +100,10 @@ def test_an_override_nothing_goes_beyond_is_refused():
 def test_a_preparation_s_bounds_take_no_override():
     template = TEMPLATES.preparation_for(21.1, RaceTerrain.ROAD)
     trame = generator.candidates(template, generator.Goal(dt.date(2031, 3, 30), 21.1),
-                                 INPUTS)[1]
+                                 INPUTS, CATALOGUE)[1]
     version = _version(trame)
     week = trame.weeks[0]
-    frame = cycle_gate.Frame(version, week, {}, REFS, frozenset({"p-step"}))
+    frame = cycle_gate.Frame(version, week, CATALOGUE, REFS, frozenset({"p-step"}))
     revision = _revision(round(week.volume_km * 1.05, 1), overrides=[("volume", "")])
     [refused] = cycle_gate.errors(frame, revision, None)
     assert "for the general preparation only" in refused
@@ -111,11 +112,11 @@ def test_a_preparation_s_bounds_take_no_override():
 def test_a_taper_week_is_bounded_by_the_week_before_the_taper():
     template = TEMPLATES.preparation_for(21.1, RaceTerrain.ROAD)
     trame = generator.candidates(template, generator.Goal(dt.date(2031, 3, 30), 21.1),
-                                 INPUTS)[1]
+                                 INPUTS, CATALOGUE)[1]
     version = _version(trame)
     taper = next(week for week in trame.weeks if week.phase == PlanPhase.TAPER)
     before = trame.weeks[trame.weeks.index(taper) - 1]
-    frame = cycle_gate.Frame(version, taper, {}, REFS)
+    frame = cycle_gate.Frame(version, taper, CATALOGUE, REFS)
     assert taper.volume_km < before.volume_km
     assert cycle_gate.errors(frame, _revision(before.volume_km), None) == [], \
         "its cut is the taper band's"
@@ -132,20 +133,47 @@ def test_quality_sessions_keep_to_the_week_s_count_and_key_sessions():
     assert cycle_gate.errors(frame, held, held) == [], "what the week already held is carried"
 
 
-def test_a_session_runs_its_key_session_within_its_dose_one_step_beyond_with_an_override():
+def test_a_session_runs_its_key_session_within_its_level_one_beyond_with_an_override():
     frame = _general_frame()
     wrong = _session("q-1", "hills", key_position=1, reps=6, rep_seconds=60)
     assert any("runs the key session 1, a threshold, as a hills" in line
                for line in cycle_gate.errors(frame, _revision(20, wrong), None))
     assert "no key session at position 2" in cycle_gate.errors(
         frame, _revision(20, _session("q-1", "threshold", key_position=2)), None)[0]
-    step = _threshold(rep_seconds=600)
+    assert "name its session_type and level" in cycle_gate.errors(
+        frame, _revision(20, _threshold(session_type=None, level=None)), None)[0]
+    step = _threshold(level=2, reps=3)
     [refused] = cycle_gate.errors(frame, _revision(20, step), None)
-    assert "1800 s of work above the key session's 1440 s" in refused
-    assert cycle_gate.errors(frame, _revision(20, step, overrides=[("key_dose", "q-1")]),
+    assert "s1-repetitions at level 2 (1800 s of work) above the key session's level 0" \
+        in refused
+    one = _threshold(level=1)
+    assert cycle_gate.errors(frame, _revision(20, one, overrides=[("key_dose", "q-1")]),
                              None) == []
-    two = _threshold(rep_seconds=720)
-    assert cycle_gate.errors(frame, _revision(20, two, overrides=[("key_dose", "q-1")]), None)
+    assert cycle_gate.errors(frame, _revision(20, step, overrides=[("key_dose", "q-1")]), None)
+    assert cycle_gate.errors(frame, _revision(20, _threshold(reps=3)), None), \
+        "the work stays the type's at the level"
+
+
+def _threshold_week():
+    template = TEMPLATES.preparation_for(21.1, RaceTerrain.ROAD)
+    trame = generator.candidates(template, generator.Goal(dt.date(2031, 3, 30), 21.1),
+                                 INPUTS, CATALOGUE)[1]
+    key = next(key for key in trame.keys if key.intent == "threshold" and key.level)
+    version = _version(trame)
+    return cycle_gate.Frame(version, version.week(key.week), CATALOGUE, REFS), key
+
+
+def test_the_coach_swaps_the_type_for_another_of_its_intent_at_the_same_level():
+    frame, key = _threshold_week()
+    kind = CATALOGUE.named("threshold-5min")
+    size = session_types.size_at(kind, key.level, CATALOGUE.levels, frame.week.volume_km)
+    swapped = _session("q-1", "threshold", key_position=key.position, reps=size,
+                       rep_seconds=300, recovery_seconds=60, session_type="threshold-5min",
+                       level=key.level)
+    assert cycle_gate.errors(frame, _revision(20, swapped), None) == []
+    other = {**swapped, "session_type": "s1-repetitions"}
+    [refused] = cycle_gate.errors(frame, _revision(20, other), None)
+    assert "s1-repetitions is not a threshold type" in refused
 
 
 def test_a_key_session_s_pace_stays_in_its_band_or_takes_an_override():
@@ -157,7 +185,7 @@ def test_a_key_session_s_pace_stays_in_its_band_or_takes_an_override():
     assert "outside the key session's band (286-301 s/km)" in refused
     assert cycle_gate.errors(frame, _revision(20, fast, overrides=[("rep_pace", "q-1")]),
                              None) == []
-    uncalibrated = cycle_gate.Frame(frame.version, frame.week, frame.specs,
+    uncalibrated = cycle_gate.Frame(frame.version, frame.week, frame.catalogue,
                                     intensity.References())
     assert cycle_gate.errors(uncalibrated, _revision(20, fast), None) == [], \
         "no band without the reference"

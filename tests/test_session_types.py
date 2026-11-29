@@ -287,3 +287,49 @@ def test_fast_minutes_expand_to_exactly_their_minutes(kind):
     for level in range(ENGINE.levels + 1):
         size = session_types.size_at(kind, level, ENGINE.levels, 50)
         assert session_types.fast_seconds(session_types.expand(kind, size)) == size * 60
+
+
+def test_a_key_session_is_served_from_the_types_of_one_repeated_segment():
+    assert [kind.slug for kind in ENGINE.types if session_types.repeated(kind)
+            and kind.intent != SessionIntent.SPEED] == [
+        "s1-repetitions", "threshold-3min", "threshold-5min", "threshold-10min",
+        "goal-pace-3min", "goal-pace-10min", "goal-pace-15min", "hills-1min", "hills-10min",
+        "hills-5min"]
+    assert str(session_types.dose(ENGINE.named("threshold-5min"), 5)) == (
+        "reps=5, rep_seconds=300, recovery_seconds=60")
+    with pytest.raises(ValueError, match="not one repeated segment"):
+        session_types.dose(ENGINE.named("race-pace-blocks"), 5000)
+
+
+def slot(intent, phase, **values):
+    return session_types.Slot(intent, phase, values.pop("weekly_km", 50.0),
+                              values.pop("level", 3), **values)
+
+
+def served(found):
+    return [kind.slug for kind in session_types.eligible(ENGINE, found)]
+
+
+def test_the_types_eligible_for_a_slot_follow_its_phase_race_and_intent():
+    assert served(slot(SessionIntent.THRESHOLD, PlanPhase.GENERAL))[0] == "threshold-3min"
+    assert served(slot(SessionIntent.RACE_PACE, PlanPhase.SPECIFIC, days_to_race=40,
+                       race_km=21.1)) == ["goal-pace-10min"]
+    assert served(slot(SessionIntent.RACE_PACE, PlanPhase.TAPER, days_to_race=6,
+                       race_km=42.195)) == ["goal-pace-15min"]
+    assert served(slot(SessionIntent.RACE_PACE, PlanPhase.SPECIFIC, race_km=None)) == []
+    assert served(slot(SessionIntent.HILLS, PlanPhase.DEVELOPMENT, race_km=21.1)) == [
+        "hills-1min", "hills-5min"]
+    assert served(slot(SessionIntent.HILLS, PlanPhase.SPECIFIC, race_km=80)) == [
+        "hills-10min", "hills-5min"]
+
+
+def test_a_window_is_open_when_one_day_of_the_week_falls_in_it(tmp_path):
+    windowed = TEXT.replace('intent = "first_threshold"', 'intent = "first_threshold"\n'
+                            'window_days = [10, 14]\nrace_km = [16, 25]', 1)
+    windowed = windowed.replace('phases = ["general", "development"]',
+                                'phases = ["specific"]', 1)
+    catalogue = session_types.parse(windowed, SOURCE)
+    open_on = [days for days in range(30) if session_types.eligible(
+        catalogue, slot(SessionIntent.FIRST_THRESHOLD, PlanPhase.SPECIFIC, days_to_race=days,
+                        race_km=21.1))]
+    assert open_on == list(range(10, 21))

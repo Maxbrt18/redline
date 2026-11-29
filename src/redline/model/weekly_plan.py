@@ -117,6 +117,10 @@ SESSION_SCHEMA = Schema("planned session", [
                "override_prediction"),
     field("override_prediction", str, required=False, pattern=formats.KEY,
           note="the key of the open prediction sealed on that step"),
+    field("session_type", str, required=False, pattern=formats.SLUG,
+          note="the session type of the catalogue the dose is served from; with level"),
+    field("level", int, required=False, minimum=0, maximum=12,
+          note="the level of its intent the session type is served at"),
     field("key_position", int, required=False, minimum=0, maximum=9,
           note="the key session of the week's cycle version this session runs, by its "
                "position in the week (0: the test)"),

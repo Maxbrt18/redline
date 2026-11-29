@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from redline.analysis import cycle_inputs, cycle_report, cycle_review
-from redline.model import cycle_templates, cycles, iso_week
+from redline.model import cycle_templates, cycles, iso_week, session_types
 from redline.model import plan_generator as generator
 from redline.model.cycles import CycleVersion
 from redline.model.hypotheses import Review
@@ -52,6 +52,8 @@ PROBE_KM = 0.05
 PROBE_CEILING_KM = 400.0
 TEMPLATES = cycle_templates.parse(cycle_templates.DEFAULT.read_text(encoding="utf-8"),
                                   cycle_templates.DEFAULT)
+CATALOGUE = session_types.parse(session_types.DEFAULT.read_text(encoding="utf-8"),
+                                session_types.DEFAULT)
 
 
 class Store:
@@ -253,7 +255,7 @@ def window_start(first: str = FIRST_WEEK, race_on: dt.date = RACE_ON) -> str:
     levers = generator.candidate_levers(template)[TAKEN]
     blank = generator.Inputs(first, 0, 0, 0, 10, 10)
     trame = generator.preparation(template, _goal(HALF, race_on),
-                                  levers, blank)
+                                  levers, blank, CATALOGUE)
     return trame.weeks[0].label
 
 
@@ -269,7 +271,7 @@ def take(store: Store, week: str) -> CycleVersion:
     inputs = cycle_inputs.inputs(store, TEMPLATES, review_day(week))
     trame = generator.preparation(template, _goal(store.goal, store.race_on),
                                   generator.candidate_levers(template)[TAKEN], inputs,
-                                  candidate=TAKEN)
+                                  CATALOGUE, candidate=TAKEN)
     store.cycle = CycleVersion(uuid.uuid4(), uuid.uuid4(), 1, CycleVersionState.ACTIVE, trame,
                                CycleCause.CREATE, race_key="race",
                                created_on=review_day(week))
@@ -299,7 +301,7 @@ def simulate(*, start_km: float = 30, start_long_km: float = 14,
         shown = planner.shown(store, week)
         most = ceiling(planner, store, week, review_day(week))
         assert store.cycle is not None
-        review = cycle_review.review(store, TEMPLATES, store.cycle, review_day(week),
+        review = cycle_review.review(store, store.cycle, review_day(week),
                                      store.planned_low_weeks())
         run = 0.0 if index in missed or shown is None else min(shown.volume_km, most)
         run = round(run * (short or {}).get(index, 1.0), 1)

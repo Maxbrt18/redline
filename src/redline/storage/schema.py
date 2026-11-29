@@ -503,6 +503,9 @@ planned_sessions = sa.Table(
     sa.Column("rep_pace_s", sa.SmallInteger),
     sa.Column("override_reason", sa.Text),
     sa.Column("override_prediction", sa.Text),
+    #: The session type of the catalogue the dose is served from, and its intent's level.
+    sa.Column("session_type", sa.Text),
+    sa.Column("level", sa.SmallInteger),
     sa.Column("demanding", sa.Boolean, nullable=False),
     sa.Column("priority", sa.Text),
     # Typed guardrail: the kind that drops out of the last 30 days. NULL = known session.
@@ -595,6 +598,10 @@ planned_sessions = sa.Table(
         f"NULL OR (reps IS NOT NULL AND override_reason IN "
         f"({voc.sql_values(voc.OverrideReason)})))",
         name="ck_planned_sessions_override"),
+    sa.CheckConstraint(
+        "(session_type IS NULL) = (level IS NULL) AND (session_type IS NULL OR "
+        "(reps IS NOT NULL AND level >= 0))",
+        name="ck_planned_sessions_session_type"),
     sa.CheckConstraint(
         "strength_spec IS NULL OR jsonb_typeof(strength_spec) = 'object'",
         name="ck_planned_sessions_strength_spec"),
@@ -1057,6 +1064,12 @@ cycle_key_sessions = sa.Table(
     sa.Column("intensity_high", sa.Numeric(5, 1)),
     #: The transition kind a first time stands for; NULL for any other role.
     sa.Column("transition", sa.Text),
+    #: The session type served, at its intent's level and its size, all four or none:
+    #: none for a test, a first time, or a key session of a version generated from doses.
+    sa.Column("intent", sa.Text),
+    sa.Column("session_type", sa.Text),
+    sa.Column("level", sa.SmallInteger),
+    sa.Column("size", sa.Integer),
     sa.ForeignKeyConstraint(["cycle_version_id", "iso_week"],
                             ["redline.cycle_weeks.cycle_version_id",
                              "redline.cycle_weeks.iso_week"],
@@ -1072,6 +1085,13 @@ cycle_key_sessions = sa.Table(
     sa.CheckConstraint(
         f"intensity_ref IS NULL OR intensity_ref IN ({voc.sql_values(voc.IntensityRef)})",
         name="ck_cycle_key_sessions_intensity_ref"),
+    sa.CheckConstraint(
+        "(intent IS NULL) = (session_type IS NULL) AND (session_type IS NULL) = "
+        "(level IS NULL) AND (level IS NULL) = (size IS NULL) AND (level IS NULL OR "
+        "level >= 0)",
+        name="ck_cycle_key_sessions_session_type"),
+    sa.CheckConstraint(f"intent IS NULL OR intent IN ({voc.sql_values(voc.SessionIntent)})",
+                       name="ck_cycle_key_sessions_intent"),
     sa.UniqueConstraint("cycle_version_id", "iso_week", "position",
                         name="uq_cycle_key_sessions_position"),
 )

@@ -727,6 +727,8 @@ class SessionIntent(StrEnum):
     SPEED = "speed"
     #: 5 km to 3 km efforts, sparingly.
     VO2 = "vo2"
+    #: Repetitions uphill, run by their effort: their pace is the grade's.
+    HILLS = "hills"
 
 
 class FatigueClass(StrEnum):
