@@ -302,7 +302,7 @@ def test_a_key_session_is_served_from_the_types_of_one_repeated_segment():
 
 
 def slot(intent, phase, **values):
-    return session_types.Slot(intent, phase, values.pop("weekly_km", 50.0),
+    return session_types.Serving(intent, phase, values.pop("weekly_km", 50.0),
                               values.pop("level", 3), **values)
 
 

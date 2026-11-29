@@ -22,18 +22,28 @@ block, taper (the weeks before the window are the general preparation):
   lower peak may be chosen, never a higher one;
 - the taper cuts progressively, from the bottom of its band to the top, so its mean drop
   stays within the band;
-- each phase's key sessions alternate when a week carries fewer quality sessions than the
-  phase has; a key session serves an intent, at its level: what progresses is the
-  intent's level, never a session (`redline.model.session_types`). The level starts where
-  the intent's lineage stands, else at 0, belongs to the intent across the phases, and
-  climbs one step per exposure in a week that holds its volume to climb the doses, never
-  in a deload, in a week whose volume rises or adds a quality session, and never past the
-  catalogue's top; each taper week serves one level less than the week before;
-- a key session is the first type of the catalogue eligible for its week (`eligible`),
-  its size the type's at the level (`size_at`), its dose the size rendered; a type the
-  athlete has not run yet is served one level below (rule n8), the intent's level going
-  on unchanged; a week no type is eligible for carries no key session there, a risk; the
-  last exposures named `flagship` are the block's flagship sessions;
+- the week follows the runs the athlete's habits leave open (`WeekRule`): its quality
+  sessions, within the phase's slots, the hard one first, the second from the candidate's
+  phase on; under the method's domain of runs, a risk; one reminder a week on an easy
+  run (strides or short hills, at the bottom of their range), never a quality; the long
+  run within the minutes its runs a week allow, where the template caps them;
+- a phase climbs the volume (build weeks alternate between the volume and the levels) or
+  the quality (the volume holds, every build week climbs the levels);
+- a key session serves its slot's first intent a type serves, at its level: what
+  progresses is the intent's level, never a session (`redline.model.session_types`). The
+  level starts where the intent's lineage stands, else at 0, belongs to the intent across
+  the phases and slots, and climbs one step per exposure in a week that climbs the
+  levels, never in a deload, in a week whose volume rises or adds a quality session, and
+  never past the catalogue's top; each taper week serves one level less than the week
+  before; up to the runs of one quality, a week whose long run carries a segment serves
+  its hard session a level lower (the active long run is half a quality);
+- a slot serves the eligible type (`eligible`) served least recently, the catalogue's
+  order between equals, a heavy one only on the weeks its quota and spacing leave, the
+  last of its phase outside the deloads (`heavy_weeks`); its size is the
+  type's at the level (`size_at`), its dose the size rendered; a type the athlete has not
+  run yet is served one level below (rule n8), the intent's level going on unchanged; a
+  week no type is eligible for carries no key session there, a risk; a type the
+  catalogue declares flagship is a flagship session;
 - a test opens the window when the calibration is missing, provisional or stale;
 - no week carries more quality sessions than the rulebook allows (rule n1);
 - each first time the race requires (`Goal.firsts`) is a key session of its own, on the
@@ -41,9 +51,9 @@ block, taper (the weeks before the window are the general preparation):
   adding a quality session, never a deload), at most `transitions_max` a week (rule n8):
   it rides on that week's long run; a first time no week can hold is a risk.
 
-The general preparation is a block of `block_weeks` within its level's volume band, one
-key session a week, its level climbing each week whose volume does not rise; its deloads
-are triggered by signals, outside the trame. A recovery
+The general preparation is a block of `block_weeks` within its level's volume band, its
+slots served as a preparation's, the levels climbing each week whose volume does not
+rise; its deloads are triggered by signals, outside the trame. A recovery
 comes back within its band after a race; a rebuild climbs from its floor to the volume
 held.
 """
@@ -51,23 +61,35 @@ held.
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field, replace
+import math
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 from . import iso_week, session_kinds, session_types
 from .cycle_templates import (
+    WEEK_DAYS,
     General,
     Intensity,
-    KeySession,
+    KeySlot,
     Preparation,
     Range,
     Rebuild,
     Recovery,
+    WeekRule,
 )
 from .progression import Dose
-from .session_types import SessionTypes, Slot
-from .vocabulary import CycleKind, KeyRole, PlanPhase, RaceTerrain, SessionIntent
+from .session_types import Serving, SessionTypes
+from .vocabulary import (
+    Climbs,
+    CycleKind,
+    FatigueClass,
+    KeyRole,
+    PlanPhase,
+    RaceTerrain,
+    SessionIntent,
+    SlotRole,
+)
 
 #: A trame's figures are rounded to 0.1 km.
 ROUND_KM = 1
@@ -94,6 +116,8 @@ class TrameRisk(StrEnum):
     FIRST_UNPLACED = "first_unplaced"
     #: The highest volume held is under the template's domain.
     BELOW_DOMAIN = "below_domain"
+    #: Fewer runs a week than the method's domain (`WeekRule.domain_runs_min`).
+    FEW_RUNS = "few_runs"
 
 
 @dataclass(frozen=True)
@@ -150,6 +174,8 @@ class Inputs:
     transitions_max: int = 1
     #: The session types the athlete has run: a type not among them is new (rule n8).
     types_run: tuple[str, ...] = ()
+    #: The days a week the athlete's habits leave open to a run; None: every day.
+    runs_per_week: int | None = None
 
     def lineage(self, intent: str) -> int | None:
         return dict(self.lineages).get(intent)
@@ -208,6 +234,10 @@ class Key:
     session_type: str | None = None
     level: int | None = None
     size: int | None = None
+    #: What the key session is to its week: its hard quality, its easier threshold, or
+    #: the reminder an easy run carries; None for a test, a first time or a version
+    #: generated before the roles.
+    slot_role: SlotRole | None = None
 
 
 @dataclass(frozen=True)
@@ -318,92 +348,176 @@ def _taper_cuts(template: Preparation) -> list[float]:
     return [(low + (high - low) * index / (weeks - 1)) / 100 for index in range(weeks)]
 
 
-def _qualities(template: Preparation, levers: Levers, phase: PlanPhase) -> int:
+def _qualities(template: Preparation, levers: Levers, phase: PlanPhase,
+               runs: int | None) -> int:
+    """The quality sessions of a week of the phase: what the athlete's runs a week give,
+    within the phase's slots, the second one from the candidate's phase on."""
     spec = template.phase(phase)
-    qualities = spec.qualities if spec else 0
+    qualities = min(template.week.qualities(runs), len(spec.slots) if spec else 0)
     if (levers.second_quality == PlanPhase.SPECIFIC and phase == PlanPhase.DEVELOPMENT):
         qualities = min(qualities, 1)
     return qualities
 
 
+#: A slot's role, in the order a week serves them.
+ROLE_ORDER = (SlotRole.HARD, SlotRole.MODERATE)
+
+
+def _ordered(slots: Sequence[KeySlot]) -> list[KeySlot]:
+    return sorted(slots, key=lambda slot: ROLE_ORDER.index(slot.role))
+
+
 @dataclass
 class _Server:
     """What serves a trame's key sessions, week after week: the level each intent stands
-    at, the week it was last served, the types the athlete has run."""
+    at and the week it was last served, when each type was last served, the heavy sessions
+    each slot served, the types the athlete has run."""
 
     catalogue: SessionTypes
     inputs: Inputs
     goal: Goal | None = None
     levels: dict[SessionIntent, int] = field(default_factory=dict)
     served_on: dict[SessionIntent, str] = field(default_factory=dict)
+    #: The order each type was last served in, the trame's first key session at 0; `served`
+    #: counts them.
+    last: dict[str, int] = field(default_factory=dict)
+    #: The weeks a slot of each phase may serve a heavy type in, by phase and role.
+    heavy: dict[tuple[PlanPhase, SlotRole], frozenset[str]] = field(default_factory=dict)
     run: set[str] = field(default_factory=set)
+    served: int = 0
     risks: list[Risk] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.run = set(self.inputs.types_run)
 
-    def serve(self, spec: KeySession, week: Week, position: int, *, climbs: bool,
-              cut: int = 0) -> Key | None:
-        """The key session `spec` asks of `week`, at its intent's level: one step up when
-        the week climbs and the intent was served before, `cut` levels down; None when
-        no type is eligible, a risk."""
-        intent, top = spec.intent, self.catalogue.levels
-        if intent not in self.levels:
-            level = min(self.inputs.lineage(intent) or 0, top)
-        elif climbs and self.served_on[intent] != week.label:
-            level = min(self.levels[intent] + 1, top)
-        else:
-            level = self.levels[intent]
-        days = (None if self.goal is None
-                else (self.goal.on - iso_week.monday(week.label)).days)
-        slot = Slot(intent, week.phase, week.volume_km, max(level - cut, 0), days,
-                    self.goal.distance_km if self.goal is not None else None)
-        eligible = session_types.eligible(self.catalogue, slot)
-        if not eligible:
-            if not any(risk.kind == TrameRisk.NO_SESSION_TYPE and risk.intent == intent
-                       and risk.phase == week.phase for risk in self.risks):
-                self.risks.append(Risk(TrameRisk.NO_SESSION_TYPE, float(slot.level), 0.0,
-                                       spec.workout, week.phase, str(intent)))
-            return None
-        kind = eligible[0]
-        served = slot.level if kind.slug in self.run else max(slot.level - 1, 0)
-        self.levels[intent], self.served_on[intent] = level, week.label
+    def _days(self, week: Week) -> int | None:
+        return None if self.goal is None else (self.goal.on - iso_week.monday(week.label)).days
+
+    def _recency(self, slug: str) -> int:
+        """How recently a type was served: never before the oldest."""
+        return self.last.get(slug, -1 if slug in self.run else -2)
+
+    def _heavy_ok(self, kind: session_types.SessionType, slot: KeySlot, week: Week) -> bool:
+        if kind.fatigue != FatigueClass.HEAVY or slot.heavy_max is None:
+            return True
+        return week.label in self.heavy.get((week.phase, slot.role), frozenset())
+
+    def _pick(self, eligible: Sequence[session_types.SessionType]) -> session_types.SessionType:
+        """The type served least recently, the catalogue's order between equals."""
+        return min(enumerate(eligible), key=lambda pair: (self._recency(pair[1].slug),
+                                                          pair[0]))[1]
+
+    def _record(self, kind: session_types.SessionType) -> None:
+        self.last[kind.slug] = self.served
+        self.served += 1
         self.run.add(kind.slug)
-        size = session_types.size_at(kind, served, top, week.volume_km)
+
+    def serve(self, slot: KeySlot, week: Week, position: int, *, climbs: bool, cut: int = 0,
+              taken: Collection[SessionIntent] = ()) -> Key | None:
+        """The key session the slot asks of `week`: its first intent a type serves, at the
+        intent's level, one step up when the week climbs and the intent was served before,
+        `cut` levels down; None when no intent finds a type, a risk."""
+        top = self.catalogue.levels
+        for serve in slot.serve:
+            intent = serve.intent
+            if intent in taken or intent not in session_kinds.KEY_WORKOUTS:
+                continue
+            if intent not in self.levels:
+                level = min(self.inputs.lineage(intent) or 0, top)
+            elif climbs and self.served_on[intent] != week.label:
+                level = min(self.levels[intent] + 1, top)
+            else:
+                level = self.levels[intent]
+            serving = Serving(intent, week.phase, week.volume_km, max(level - cut, 0),
+                              self._days(week),
+                              self.goal.distance_km if self.goal is not None else None)
+            eligible = [kind for kind in session_types.eligible(self.catalogue, serving)
+                        if self._heavy_ok(kind, slot, week)]
+            if not eligible:
+                continue
+            kind = self._pick(eligible)
+            served = (serving.level if kind.slug in self.run
+                      else max(serving.level - 1, 0))
+            self.levels[intent], self.served_on[intent] = level, week.label
+            self._record(kind)
+            size = session_types.size_at(kind, served, top, week.volume_km)
+            assert size is not None
+            return Key(week.label, position, session_kinds.KEY_WORKOUTS[intent],
+                       KeyRole.FLAGSHIP if kind.flagship else KeyRole.KEY,
+                       session_types.dose(kind, size), serve.intensity, intent=intent,
+                       session_type=kind.slug, level=served, size=size, slot_role=slot.role)
+        first = slot.serve[0].intent
+        if not any(risk.kind == TrameRisk.NO_SESSION_TYPE and risk.intent == first
+                   and risk.phase == week.phase for risk in self.risks):
+            self.risks.append(Risk(TrameRisk.NO_SESSION_TYPE, 0.0, 0.0, "", week.phase,
+                                   str(first)))
+        return None
+
+    def remind(self, week: Week, position: int) -> Key | None:
+        """The week's neuromuscular reminder, on an easy run: a speed type at the bottom of
+        its range, never a progression, the one served least recently."""
+        serving = Serving(SessionIntent.SPEED, week.phase, week.volume_km, 0,
+                          self._days(week),
+                          self.goal.distance_km if self.goal is not None else None)
+        eligible = session_types.eligible(self.catalogue, serving)
+        if not eligible:
+            return None
+        kind = self._pick(eligible)
+        self._record(kind)
+        size = session_types.size_at(kind, 0, self.catalogue.levels, week.volume_km)
         assert size is not None
-        return Key(week.label, position, spec.workout, KeyRole.KEY,
-                   session_types.dose(kind, size), spec.intensity, intent=intent,
-                   session_type=kind.slug, level=served, size=size)
+        return Key(week.label, position, session_kinds.STRIDES, KeyRole.KEY,
+                   session_types.dose(kind, size), intent=SessionIntent.SPEED,
+                   session_type=kind.slug, level=0, size=size, slot_role=SlotRole.REMINDER)
+
+
+def serve_week(server: _Server, slots: Sequence[KeySlot], week: Week, *, climbs: bool,
+               cut: int = 0, lighter: bool = False) -> list[Key]:
+    """The week's key sessions: its qualities in their slots' order, never one intent
+    twice, then its reminder. `lighter` serves the hard one a level lower."""
+    keys: list[Key] = []
+    for slot in _ordered(slots)[:week.qualities]:
+        key = server.serve(slot, week, len(keys) + 1, climbs=climbs,
+                           cut=cut + (lighter and slot.role == SlotRole.HARD),
+                           taken={key.intent for key in keys if key.intent is not None})
+        if key is not None:
+            keys.append(key)
+    reminder = server.remind(week, len(keys) + 1)
+    return [*keys, reminder] if reminder is not None else keys
+
+
+def heavy_weeks(slot: KeySlot, weeks: Sequence[Week]) -> frozenset[str]:
+    """The weeks of a phase a slot may serve a heavy type in: its last weeks outside the
+    deloads, counted back from the end, `heavy_spacing_days` apart at least, `heavy_max`
+    of them, so the heaviest sessions come nearest the race."""
+    taken: list[Week] = []
+    for week in reversed(weeks):
+        if len(taken) >= (slot.heavy_max or 0):
+            break
+        if week.deload:
+            continue
+        if not taken or (iso_week.monday(taken[-1].label) - iso_week.monday(week.label)).days \
+                >= (slot.heavy_spacing_days or 0):
+            taken.append(week)
+    return frozenset(week.label for week in taken)
 
 
 def _keys(template: Preparation, weeks: Sequence[Week], server: _Server,
           climbing: Mapping[str, bool]) -> list[Key]:
+    for spec in template.phases:
+        own = [week for week in weeks if week.phase == spec.name]
+        server.heavy |= {(spec.name, slot.role): heavy_weeks(slot, own)
+                         for slot in spec.slots if slot.heavy_max is not None}
     keys: list[Key] = []
     tapered = 0
-    for spec in template.phases:
-        phase_weeks = [week for week in weeks if week.phase == spec.name]
-        if not spec.keys or not phase_weeks:
+    one_quality = template.week.qualities(server.inputs.runs_per_week) <= 1
+    for week in weeks:
+        phase = template.phase(week.phase)
+        if phase is None:
             continue
-        exposures: list[list[int]] = [[] for _ in spec.keys]
-        turn = 0
-        for week in phase_weeks:
-            tapered += week.phase == PlanPhase.TAPER
-            count = min(week.qualities, len(spec.keys))
-            position = 0
-            for offset in range(count):
-                index = (turn + offset) % len(spec.keys)
-                key = server.serve(spec.keys[index], week, position + 1,
-                                   climbs=climbing[week.label], cut=tapered)
-                if key is None:
-                    continue
-                position += 1
-                if not week.deload:
-                    exposures[index].append(len(keys))
-                keys.append(key)
-            turn += max(count, 1)
-        for key_spec, loaded in zip(spec.keys, exposures, strict=True):
-            for index in loaded[-key_spec.flagship:] if key_spec.flagship else []:
-                keys[index] = replace(keys[index], role=KeyRole.FLAGSHIP)
+        tapered += week.phase == PlanPhase.TAPER
+        keys += serve_week(server, phase.slots, week, climbs=climbing[week.label], cut=tapered,
+                           lighter=one_quality and week.segment is not None)
     return keys
 
 
@@ -432,9 +546,10 @@ class _Turn(StrEnum):
     TAPER = "taper"
 
 
-def _turns(phases: Sequence[PlanPhase], deloads: set[int],
-           qualities: Sequence[int]) -> list[_Turn]:
-    """Each week's turn: build weeks alternate between the volume and the doses."""
+def _turns(phases: Sequence[PlanPhase], deloads: set[int], qualities: Sequence[int],
+           climbs: Mapping[PlanPhase, Climbs | None]) -> list[_Turn]:
+    """Each week's turn: build weeks alternate between the volume and the levels in a
+    phase that climbs the volume, climb the levels in one that climbs the quality."""
     turns: list[_Turn] = []
     held, volume_next = 0, True
     for index, phase in enumerate(phases):
@@ -448,10 +563,29 @@ def _turns(phases: Sequence[PlanPhase], deloads: set[int],
         elif qualities[index] > held:
             turns.append(_Turn.QUALITY)
             held = qualities[index]
+        elif climbs.get(phase) == Climbs.QUALITY:
+            turns.append(_Turn.DOSES)
         else:
             turns.append(_Turn.VOLUME if volume_next else _Turn.DOSES)
             volume_next = not volume_next
     return turns
+
+
+def _long_max(km_max: float, caps: Sequence[tuple[int, int]], inputs: Inputs) -> float:
+    """The longest long run: the template's, and the minutes its runs a week allow at the
+    easy pace, the smallest cap under the first number of runs it names."""
+    if not caps or not inputs.easy_pace_s:
+        return km_max
+    runs = WEEK_DAYS if inputs.runs_per_week is None else inputs.runs_per_week
+    minutes = max((cap for start, cap in caps if runs >= start), default=caps[0][1])
+    return min(km_max, minutes * 60 / inputs.easy_pace_s)
+
+
+def _few_runs(week: WeekRule, inputs: Inputs) -> list[Risk]:
+    runs = inputs.runs_per_week
+    if runs is None or runs >= week.domain_runs_min:
+        return []
+    return [Risk(TrameRisk.FEW_RUNS, float(runs), float(week.domain_runs_min))]
 
 
 def preparation(template: Preparation, goal: Goal, levers: Levers, inputs: Inputs,
@@ -465,12 +599,13 @@ def preparation(template: Preparation, goal: Goal, levers: Levers, inputs: Input
     deloads = _deloads(phases, levers.deload_every)
     qualities: list[int] = []
     for index, phase in enumerate(phases):
-        quality = _qualities(template, levers, phase)
+        quality = _qualities(template, levers, phase, inputs.runs_per_week)
         if inputs.qualities_max is not None:
             quality = min(quality, inputs.qualities_max)
         qualities.append(min(quality, qualities[-1]) if index in deloads and qualities
                          else quality)
-    turns = _turns(phases, deloads, qualities)
+    turns = _turns(phases, deloads, qualities,
+                   {spec.name: spec.climbs for spec in template.phases})
     climbs = turns.count(_Turn.VOLUME)
     peak, peak_risks = _peak(template, inputs, climbs)
     if levers.peak_km is not None:
@@ -478,7 +613,9 @@ def preparation(template: Preparation, goal: Goal, levers: Levers, inputs: Input
     risks += peak_risks
     if inputs.held_km < template.min_held_km:
         risks.append(Risk(TrameRisk.BELOW_DOMAIN, inputs.held_km, template.min_held_km))
-    long_peak = min(template.long_run_km_max, peak * max(
+    risks += _few_runs(template.week, inputs)
+    long_max = _long_max(template.long_run_km_max, template.long_run_minutes_by_runs, inputs)
+    long_peak = min(long_max, peak * max(
         (spec.long_run_share_max or 0) for spec in template.phases))
     cut = (template.deload.cut_pct or 0) / 100
     tapers = iter(_taper_cuts(template))
@@ -505,8 +642,7 @@ def preparation(template: Preparation, goal: Goal, levers: Levers, inputs: Input
             week_volume = volume
             # The long run climbs from the one the athlete last ran, never from a value its
             # phase's share held back.
-            week_long = min(long_run, template.long_run_km_max,
-                            volume * share if share else long_run)
+            week_long = min(long_run, long_max, volume * share if share else long_run)
             long_run = built_long = week_long
         segment = None
         if spec and spec.segments and turn != _Turn.DELOAD and week_long:
@@ -616,8 +752,10 @@ def general(template: General, inputs: Inputs, catalogue: SessionTypes) -> Trame
     weeks: list[Week] = []
     keys: list[Key] = []
     server = _Server(catalogue, inputs)
-    qualities = (template.qualities if inputs.qualities_max is None
-                 else min(template.qualities, inputs.qualities_max))
+    qualities = min(template.week.qualities(inputs.runs_per_week), len(template.slots))
+    if inputs.qualities_max is not None:
+        qualities = min(qualities, inputs.qualities_max)
+    long_max = _long_max(math.inf, template.long_run_minutes_by_runs, inputs)
     for index, label in enumerate(_labels(inputs.origin, template.block_weeks)):
         # The progress level climbs to the top of its band; the others hold within it,
         # climbing to its bottom at the ramp, coming down to its top at once.
@@ -625,17 +763,13 @@ def general(template: General, inputs: Inputs, catalogue: SessionTypes) -> Trame
                   else min(max(volume, band.low), band.high))
         volume = min(target, volume * (1 + ramp / 100)) if target > volume else target
         long_run = min(inputs.start_long_km * (1 + inputs.long_step_max_pct / 100) ** index,
-                       volume * template.long_run_share_max)
+                       volume * template.long_run_share_max, long_max)
         week = Week(label, PlanPhase.GENERAL, False, _km(volume), _km(long_run), qualities)
         held = bool(weeks) and week.volume_km <= weeks[-1].volume_km
         weeks.append(week)
-        for spec in template.keys[:qualities]:
-            position = sum(1 for key in keys if key.week == label) + 1
-            key = server.serve(spec, week, position, climbs=held)
-            if key is not None:
-                keys.append(key)
+        keys += serve_week(server, template.slots, week, climbs=held)
     return Trame(CycleKind.GENERAL, str(template.level), "", tuple(weeks), tuple(keys),
-                 tuple(server.risks), inputs)
+                 tuple(server.risks + _few_runs(template.week, inputs)), inputs)
 
 
 def recovery(template: Recovery, inputs: Inputs) -> Trame:

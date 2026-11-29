@@ -458,7 +458,7 @@ def dose(kind: SessionType, size: int) -> Dose:
 
 
 @dataclass(frozen=True)
-class Slot:
+class Serving:
     """Where a key session is served: its intent, its phase, its week's volume, the level
     it is served at, and for a preparation the race and the week's distance to it."""
 
@@ -471,7 +471,7 @@ class Slot:
     race_km: float | None = None
 
 
-def eligible(catalogue: SessionTypes, slot: Slot) -> tuple[SessionType, ...]:
+def eligible(catalogue: SessionTypes, slot: Serving) -> tuple[SessionType, ...]:
     """The types that may serve the slot, in declaration order: its intent, served as a
     key session, its phase, a window that one day of the week falls in, the race it
     serves, the weekly volume it needs, and the level it is served from."""
@@ -482,7 +482,7 @@ def eligible(catalogue: SessionTypes, slot: Slot) -> tuple[SessionType, ...]:
                  and slot.level >= (kind.entry_level or 0))
 
 
-def _in_window(kind: SessionType, slot: Slot) -> bool:
+def _in_window(kind: SessionType, slot: Serving) -> bool:
     window = kind.window_days
     if window is None:
         return True
@@ -490,7 +490,7 @@ def _in_window(kind: SessionType, slot: Slot) -> bool:
     return days is not None and days - (WEEK_DAYS - 1) <= window.high and days >= window.low
 
 
-def _serves_race(kind: SessionType, slot: Slot) -> bool:
+def _serves_race(kind: SessionType, slot: Serving) -> bool:
     return kind.race_km is None or (slot.race_km is not None
                                     and kind.race_km.low <= slot.race_km <= kind.race_km.high)
 
