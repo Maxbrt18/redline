@@ -11,3 +11,5 @@ item about one instance (a goal time, a race to declare) belongs in that instanc
 
 - Warn when a trail goal is declared without `firsts`: the generator then places no
   reconnaissance before the race.
+- Make the coach write more naturally in Messenger: its messages read stiff and odd today.
+  Review the prompts and wording under `src/redline/coach/fr/` for tone.
