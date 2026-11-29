@@ -3,9 +3,12 @@
 The version that holds a week bounds it (`Frame`):
 - its volume, its long run and its number of quality sessions, each quality session of a
   workout among the week's key sessions;
-- a session that runs a key session (`key_position`) keeps its workout, its dose's work
-  stays at or under the key session's, and its `rep_pace_s` within the pace band rendered
-  from the calibration in force.
+- a session that runs a key session (`key_position`) keeps its workout; it is served from
+  a session type of the key session's intent the phase allows, its own or another, freely
+  (`session_type`), at most at the key session's level, its dose's work at most that
+  type's at the level; its `rep_pace_s` stays within the pace band rendered from the
+  calibration in force. A key session of a version generated from doses bounds the work
+  by its dose alone.
 
 A taper week is bounded by the last week before the taper, never by its own figures: its
 cut is the taper band's (`redline.analysis.taper`), which bounds the taper's mean drop and
@@ -16,20 +19,19 @@ carried, not judged again. One step beyond is the bounded override (`cycle_overr
 for a dose above its lineage's ceiling: a typed reason, an open prediction sealed on it,
 never on the same target the week before, never declared without being used. The volume
 and the long run take it in the general preparation only, at most one ramp step above the
-week; a key session's dose at most its template's next step; a repetition's pace has no
-step but its band. Beyond, the version is changed instead.
+week; a key session served from a type, one level above its own; a repetition's pace has
+no step but its band. Beyond, the version is changed instead.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 
-from . import intensity, session_kinds
-from .cycle_templates import KeySession
+from . import intensity, session_kinds, session_types
 from .cycles import CycleVersion
-from .plan_generator import Key, Week, next_dose, work
+from .plan_generator import Key, Week, work
 from .progression import Dose
+from .session_types import SessionTypes
 from .vocabulary import CycleKind, OverrideTarget, PlanPhase, SessionStatus
 
 #: A trame's figures are rounded to 0.1 km: a bound is met within this.
@@ -42,13 +44,13 @@ DOSE_VARIABLES = ("reps", "rep_seconds", "recovery_seconds")
 
 @dataclass(frozen=True)
 class Frame:
-    """What a week is held to: its version and week, the template's key sessions by
-    workout (for their step), today's references, the open predictions and what the week
-    before overrode, by target and workout."""
+    """What a week is held to: its version and week, the catalogue of session types,
+    today's references, the open predictions and what the week before overrode, by target
+    and workout."""
 
     version: CycleVersion
     week: Week
-    specs: Mapping[str, KeySession]
+    catalogue: SessionTypes
     refs: intensity.References
     open_predictions: frozenset[str] = frozenset()
     overridden_before: frozenset[tuple[OverrideTarget, str]] = frozenset()
@@ -181,19 +183,10 @@ def _key_errors(frame: Frame, session: dict, before: dict | None, overrides: _Ov
         return [f"{at}: runs the key session {position}, a {key.workout}, as a "
                 f"{session.get('workout')}" + tail]
     problems: list[str] = []
-    dose = _dose(session)
-    if (key.dose is not None and dose is not None
-            and _changed(session, before, ("key_position", *DOSE_VARIABLES))
-            and work(dose) > work(key.dose) + EPSILON_S):
-        spec = frame.specs.get(key.workout)
-        step = work(next_dose(key.dose, spec)) if spec is not None else work(key.dose)
-        found = overrides.take(OverrideTarget.KEY_DOSE, session["id"])
-        if found is not None and work(dose) <= step + EPSILON_S:
-            problems += _override_errors(frame, found, OverrideTarget.KEY_DOSE, key.workout,
-                                         at)
-        else:
-            problems.append(f"{at}: {work(dose):g} s of work above the key session's "
-                            f"{work(key.dose):g} s" + tail)
+    if _changed(session, before, ("key_position", *DOSE_VARIABLES, "session_type", "level")):
+        problems += (_dose_errors(key, session, at, tail)
+                     if key.session_type is None else
+                     _level_errors(frame, key, session, overrides, at, tail))
     pace = session.get("rep_pace_s")
     band = (intensity.render(key.intensity.ref, key.intensity.band, frame.refs).pace_s
             if key.intensity is not None else None)
@@ -210,6 +203,49 @@ def _key_errors(frame: Frame, session: dict, before: dict | None, overrides: _Ov
                             f"({min(band.low, band.high):.0f}-{max(band.low, band.high):.0f} "
                             "s/km)" + tail)
     return problems
+
+
+def _dose_errors(key: Key, session: dict, at: str, tail: str) -> list[str]:
+    """A key session of a version generated from doses: the work at most its dose's."""
+    dose = _dose(session)
+    if key.dose is None or dose is None or work(dose) <= work(key.dose) + EPSILON_S:
+        return []
+    return [f"{at}: {work(dose):g} s of work above the key session's {work(key.dose):g} s"
+            + tail]
+
+
+def _level_errors(frame: Frame, key: Key, session: dict, overrides: _Overrides, at: str,
+                  tail: str) -> list[str]:
+    """A key session served from a type: a type of its intent the phase allows, at most
+    its level, the work at most the type's there; one level above with an override."""
+    slug = session.get("session_type")
+    if slug is None:
+        return [f"{at}: runs a key session served from {key.session_type}; name its "
+                "session_type and level" + tail]
+    kind = frame.catalogue.named(slug)
+    if (kind is None or kind.intent != key.intent or frame.week.phase not in kind.phases
+            or not session_types.repeated(kind)):
+        return [f"{at}: session_type {slug} is not a {key.intent} type of the "
+                f"{frame.week.phase} ({key.session_type} at level {key.level})" + tail]
+    assert key.level is not None
+    level, dose = int(session["level"]), _dose(session)
+
+    def within(ceiling: int) -> bool:
+        if level > ceiling or ceiling > frame.catalogue.levels:
+            return False
+        size = session_types.size_at(kind, ceiling, frame.catalogue.levels,
+                                     frame.week.volume_km)
+        return (dose is None or size is None
+                or work(dose) <= work(session_types.dose(kind, size)) + EPSILON_S)
+
+    if within(key.level):
+        return []
+    found = overrides.take(OverrideTarget.KEY_DOSE, session["id"])
+    if found is not None and within(key.level + 1):
+        return _override_errors(frame, found, OverrideTarget.KEY_DOSE, key.workout, at)
+    return [f"{at}: {slug} at level {level}"
+            + (f" ({work(dose):g} s of work)" if dose is not None else "")
+            + f" above the key session's level {key.level}" + tail]
 
 
 def _override_errors(frame: Frame, override: dict, target: OverrideTarget, workout: str,
