@@ -14,7 +14,7 @@ from unittest.mock import MagicMock
 
 import contract
 import pytest
-from conftest import TEST_VAULT, connect_device, reset_database
+from conftest import CATALOGUE, TEST_VAULT, connect_device, reset_database
 from notebook_payloads import SCREENS
 from test_notebook_board import PARIS, Repo, ef, seed_week
 from test_notebook_board import WEEK as SEEDED_WEEK
@@ -337,7 +337,7 @@ def test_the_plan_shows_the_cycle_in_force_and_the_athlete_takes_the_proposal(st
     from redline.model.vocabulary import CycleCause, GeneralLevel
     templates = cycle_templates.load(TEST_VAULT)
     inputs = generator.Inputs("2026-W41", 30, 12, 40, 10, 10)
-    general = generator.general(templates.general_at(GeneralLevel.MAINTAIN), inputs)
+    general = generator.general(templates.general_at(GeneralLevel.MAINTAIN), inputs, CATALOGUE)
     seed_race_tab(store)
     client, _, _ = connect(dt.datetime(2026, 10, 7, 8, 0, tzinfo=PARIS))
     with store.database.transaction() as connection:
@@ -355,7 +355,8 @@ def test_the_plan_shows_the_cycle_in_force_and_the_athlete_takes_the_proposal(st
     assert client.get("/notebook-api/plan/proposal").status_code == 404
     template = templates.preparation_for(21.1, "road")
     trame = generator.candidates(template, generator.Goal(dt.date(2026, 11, 26), 21.1),
-                                 generator.Inputs("2026-W42", 30, 12, 40, 10, 10))[0]
+                                 generator.Inputs("2026-W42", 30, 12, 40, 10, 10),
+                                 CATALOGUE)[0]
     with store.database.transaction() as connection:
         proposal = store.propose_cycle_in(
             connection, trame, {"by": "judgment", "alternatives": [

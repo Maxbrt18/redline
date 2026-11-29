@@ -31,6 +31,7 @@ from redline.model import (
     local_time,
     paths,
     rulebook,
+    session_types,
 )
 from redline.model import efforts as effort_model
 from redline.model import race as race_model
@@ -890,7 +891,8 @@ class PostgresStateStore(StateStore):
             today, templates, first=not store.has_cycle_in(connection))
         if transition is not None:
             trame = cycle_transitions.trame(transition, templates,
-                                            cycle_inputs.inputs(store, templates, today))
+                                            cycle_inputs.inputs(store, templates, today),
+                                            session_types.load(paths.vault_root()))
             version = store.apply_transition_in(
                 connection, trame, transition.cause, level=transition.level,
                 race_key=transition.race.key if transition.race is not None else None,
@@ -946,7 +948,7 @@ class PostgresStateStore(StateStore):
         remembers each set asked, as finished jobs are purged: a replan left untaken is
         never asked again for the same set."""
         key = hypotheses.review_key(active.id, cycle_review.review(
-            store, templates, active, today, planned_low))
+            store, active, today, planned_low))
         if key is None:
             return 0
         running = connection.execute(sa.select(sa.exists().where(

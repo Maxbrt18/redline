@@ -23,12 +23,17 @@ block, taper (the weeks before the window are the general preparation):
 - the taper cuts progressively, from the bottom of its band to the top, so its mean drop
   stays within the band;
 - each phase's key sessions alternate when a week carries fewer quality sessions than the
-  phase has; a key session's dose moves from its start (the lineage's position for the
-  first phase it appears in, else the template's) towards its arrival, one variable by
-  one step per exposure (a repetition taken away goes with the lengthening that holds the
-  work), never in a deload nor in a week whose volume rises, never away from the
-  arrival's work and never beyond the larger of the two doses' work; an arrival out of
-  reach is a risk, not a steeper slope; the last exposures named `flagship` are the block's flagship sessions;
+  phase has; a key session serves an intent, at its level: what progresses is the
+  intent's level, never a session (`redline.model.session_types`). The level starts where
+  the intent's lineage stands, else at 0, belongs to the intent across the phases, and
+  climbs one step per exposure in a week that holds its volume to climb the doses, never
+  in a deload, in a week whose volume rises or adds a quality session, and never past the
+  catalogue's top; each taper week serves one level less than the week before;
+- a key session is the first type of the catalogue eligible for its week (`eligible`),
+  its size the type's at the level (`size_at`), its dose the size rendered; a type the
+  athlete has not run yet is served one level below (rule n8), the intent's level going
+  on unchanged; a week no type is eligible for carries no key session there, a risk; the
+  last exposures named `flagship` are the block's flagship sessions;
 - a test opens the window when the calibration is missing, provisional or stale;
 - no week carries more quality sessions than the rulebook allows (rule n1);
 - each first time the race requires (`Goal.firsts`) is a key session of its own, on the
@@ -37,7 +42,8 @@ block, taper (the weeks before the window are the general preparation):
   it rides on that week's long run; a first time no week can hold is a risk.
 
 The general preparation is a block of `block_weeks` within its level's volume band, one
-key session a week; its deloads are triggered by signals, outside the trame. A recovery
+key session a week, its level climbing each week whose volume does not rise; its deloads
+are triggered by signals, outside the trame. A recovery
 comes back within its band after a race; a rebuild climbs from its floor to the volume
 held.
 """
@@ -45,12 +51,11 @@ held.
 from __future__ import annotations
 
 import datetime as dt
-import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
-from . import iso_week, session_kinds
+from . import iso_week, session_kinds, session_types
 from .cycle_templates import (
     General,
     Intensity,
@@ -61,7 +66,8 @@ from .cycle_templates import (
     Recovery,
 )
 from .progression import Dose
-from .vocabulary import CycleKind, KeyRole, PlanPhase, RaceTerrain
+from .session_types import SessionTypes, Slot
+from .vocabulary import CycleKind, KeyRole, PlanPhase, RaceTerrain, SessionIntent
 
 #: A trame's figures are rounded to 0.1 km.
 ROUND_KM = 1
@@ -69,8 +75,6 @@ ROUND_KM = 1
 BUILD_PHASES = (PlanPhase.DEVELOPMENT, PlanPhase.SPECIFIC)
 #: The longest rebuild a trame lays out, in weeks.
 REBUILD_WEEKS_MAX = 16
-#: A repetition lengthened to hold the work is rounded up to this many seconds.
-RESHAPE_ROUND_S = 15
 
 
 class TrameRisk(StrEnum):
@@ -82,8 +86,10 @@ class TrameRisk(StrEnum):
     SPECIFIC_SHORT = "specific_short"
     #: The athlete's available time caps the peak below what the ramp would reach.
     TIME_BOUND = "time_bound"
-    #: A key session cannot reach its arrival at one step per exposure.
+    #: A key session of a version generated from doses could not reach its arrival.
     ARRIVAL_UNREACHED = "arrival_unreached"
+    #: No session type of the catalogue is eligible for a key session's week.
+    NO_SESSION_TYPE = "no_session_type"
     #: A first time the race requires finds no build week to hold it.
     FIRST_UNPLACED = "first_unplaced"
     #: The highest volume held is under the template's domain.
@@ -98,6 +104,8 @@ class Risk:
     #: The key session's workout and phase, for a risk of one key session.
     workout: str = ""
     phase: PlanPhase | None = None
+    #: The intent of the key session; empty for a risk of a version generated from doses.
+    intent: str = ""
 
 
 @dataclass(frozen=True)
@@ -134,15 +142,17 @@ class Inputs:
     calibrated: bool = False
     #: The day of the calibration in force, None without one.
     calibration_on: dt.date | None = None
-    #: The dose each run lineage stands at, by the workout it follows.
-    lineages: tuple[tuple[str, Dose], ...] = ()
+    #: The level each run lineage stands at, by the intent it follows.
+    lineages: tuple[tuple[str, int], ...] = ()
     #: The most quality sessions a week the rulebook allows (rule n1); None: the template's.
     qualities_max: int | None = None
     #: The most transitions a week the rulebook allows (rule n8).
     transitions_max: int = 1
+    #: The session types the athlete has run: a type not among them is new (rule n8).
+    types_run: tuple[str, ...] = ()
 
-    def lineage(self, workout: str) -> Dose | None:
-        return dict(self.lineages).get(workout)
+    def lineage(self, intent: str) -> int | None:
+        return dict(self.lineages).get(intent)
 
 
 @dataclass(frozen=True)
@@ -181,7 +191,9 @@ class Week:
 
 @dataclass(frozen=True)
 class Key:
-    """A key session of the trame, in its week."""
+    """A key session of the trame, in its week: a session type served at its intent's
+    level, the dose its size gives. A key session of a version generated from doses has a
+    dose and no type."""
 
     week: str
     position: int
@@ -192,6 +204,10 @@ class Key:
     intensity: Intensity | None = None
     #: The transition kind a first time stands for.
     transition: str | None = None
+    intent: SessionIntent | None = None
+    session_type: str | None = None
+    level: int | None = None
+    size: int | None = None
 
 
 @dataclass(frozen=True)
@@ -225,73 +241,6 @@ def _labels(origin: str, count: int) -> list[str]:
 
 def work(dose: Dose) -> float:
     return (dose.get("reps") or 1) * (dose.get("rep_seconds") or 0)
-
-
-def _towards(current: float, target: float, step: float) -> float:
-    return min(current + step, target) if target > current else max(current - step, target)
-
-
-def next_dose(dose: Dose, key: KeySession) -> Dose:
-    """One step towards the arrival, the gentlest: of the moves that keep the work within
-    the larger of the start's and the arrival's and never move it away from the
-    arrival's, the one that changes the work least, then the variable with the most steps
-    left. A repetition taken away while the work climbs goes with the lengthening that
-    holds the work (`_reshaped`): fewer, longer repetitions before longer ones."""
-    ceiling = max(work(key.start), work(key.arrival), work(dose))
-    climbing = work(key.arrival) >= work(key.start)
-    moves = []
-    for name, value in dose.values:
-        target, step = key.arrival.get(name), key.step.get(name)
-        if target is None or step is None or value == target:
-            continue
-        moved = dose.with_value(name, _towards(value, target, step))
-        if name == "reps" and climbing and work(moved) < work(dose):
-            moved = _reshaped(dose, moved, key)
-        held = work(moved) >= work(dose) if climbing else work(moved) <= work(dose)
-        if moved != dose and held and work(moved) <= ceiling:
-            moves.append((abs(work(moved) - work(dose)), -abs(target - value) / step, moved))
-    return min(moves, key=lambda move: move[:2])[2] if moves else dose
-
-
-def _reshaped(dose: Dose, fewer: Dose, key: KeySession) -> Dose:
-    """`fewer` with its repetitions lengthened to hold `dose`'s work, rounded up to
-    `RESHAPE_ROUND_S`, within one step and never past the arrival's length; `dose` itself
-    when no such length exists."""
-    length, target = dose.get("rep_seconds"), key.arrival.get("rep_seconds")
-    step, reps = key.step.get("rep_seconds"), fewer.get("reps")
-    if length is None or target is None or step is None or not reps or target <= length:
-        return dose
-    wanted = math.ceil(work(dose) / reps / RESHAPE_ROUND_S) * RESHAPE_ROUND_S
-    if wanted > length + step or wanted > target:
-        return dose
-    return fewer.with_value("rep_seconds", wanted)
-
-
-def exposures_to(dose: Dose, target: Dose, key: KeySession) -> int | None:
-    """The exposures `next_dose` takes from `dose` until every variable stands at or
-    past `target` in the direction the template moves it; None when it stalls first."""
-    count = 0
-    while not _reached(dose, target, key):
-        moved = next_dose(dose, key)
-        if moved == dose:
-            return None
-        dose, count = moved, count + 1
-    return count
-
-
-def _reached(dose: Dose, target: Dose, key: KeySession) -> bool:
-    for name, wanted in target.values:
-        now, start, arrival = dose.get(name), key.start.get(name), key.arrival.get(name)
-        if now is None or start is None or arrival is None or start == arrival:
-            continue
-        if (now < wanted) if arrival > start else (now > wanted):
-            return False
-    return True
-
-
-def _steps_left(dose: Dose, key: KeySession) -> float:
-    return sum(abs((key.arrival.get(name) or value) - value) / (key.step.get(name) or 1)
-               for name, value in dose.values)
 
 
 # ------------------------------------------------------------------ preparation
@@ -378,54 +327,84 @@ def _qualities(template: Preparation, levers: Levers, phase: PlanPhase) -> int:
 
 
 @dataclass
-class _Lineage:
-    """A key session's dose, carried from one exposure to the next within a phase."""
+class _Server:
+    """What serves a trame's key sessions, week after week: the level each intent stands
+    at, the week it was last served, the types the athlete has run."""
 
-    key: KeySession
-    dose: Dose
-    exposures: int = 0
+    catalogue: SessionTypes
+    inputs: Inputs
+    goal: Goal | None = None
+    levels: dict[SessionIntent, int] = field(default_factory=dict)
+    served_on: dict[SessionIntent, str] = field(default_factory=dict)
+    run: set[str] = field(default_factory=set)
+    risks: list[Risk] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.run = set(self.inputs.types_run)
+
+    def serve(self, spec: KeySession, week: Week, position: int, *, climbs: bool,
+              cut: int = 0) -> Key | None:
+        """The key session `spec` asks of `week`, at its intent's level: one step up when
+        the week climbs and the intent was served before, `cut` levels down; None when
+        no type is eligible, a risk."""
+        intent, top = spec.intent, self.catalogue.levels
+        if intent not in self.levels:
+            level = min(self.inputs.lineage(intent) or 0, top)
+        elif climbs and self.served_on[intent] != week.label:
+            level = min(self.levels[intent] + 1, top)
+        else:
+            level = self.levels[intent]
+        days = (None if self.goal is None
+                else (self.goal.on - iso_week.monday(week.label)).days)
+        slot = Slot(intent, week.phase, week.volume_km, max(level - cut, 0), days,
+                    self.goal.distance_km if self.goal is not None else None)
+        eligible = session_types.eligible(self.catalogue, slot)
+        if not eligible:
+            if not any(risk.kind == TrameRisk.NO_SESSION_TYPE and risk.intent == intent
+                       and risk.phase == week.phase for risk in self.risks):
+                self.risks.append(Risk(TrameRisk.NO_SESSION_TYPE, float(slot.level), 0.0,
+                                       spec.workout, week.phase, str(intent)))
+            return None
+        kind = eligible[0]
+        served = slot.level if kind.slug in self.run else max(slot.level - 1, 0)
+        self.levels[intent], self.served_on[intent] = level, week.label
+        self.run.add(kind.slug)
+        size = session_types.size_at(kind, served, top, week.volume_km)
+        assert size is not None
+        return Key(week.label, position, spec.workout, KeyRole.KEY,
+                   session_types.dose(kind, size), spec.intensity, intent=intent,
+                   session_type=kind.slug, level=served, size=size)
 
 
-def _keys(template: Preparation, weeks: Sequence[Week], inputs: Inputs,
-          progress: Mapping[str, bool]) -> tuple[list[Key], list[Risk]]:
+def _keys(template: Preparation, weeks: Sequence[Week], server: _Server,
+          climbing: Mapping[str, bool]) -> list[Key]:
     keys: list[Key] = []
-    risks: list[Risk] = []
-    seen: set[str] = set()
-    deloads = {week.label: week.deload for week in weeks}
+    tapered = 0
     for spec in template.phases:
         phase_weeks = [week for week in weeks if week.phase == spec.name]
         if not spec.keys or not phase_weeks:
             continue
-        doses = {}
-        for key in spec.keys:
-            start = inputs.lineage(key.workout) if key.workout not in seen else None
-            doses[key.workout] = _Lineage(key, start or key.start)
-            seen.add(key.workout)
-        exposures: dict[str, list[int]] = {key.workout: [] for key in spec.keys}
+        exposures: list[list[int]] = [[] for _ in spec.keys]
         turn = 0
         for week in phase_weeks:
+            tapered += week.phase == PlanPhase.TAPER
             count = min(week.qualities, len(spec.keys))
-            for position in range(count):
-                key = spec.keys[(turn + position) % len(spec.keys)]
-                state = doses[key.workout]
-                if state.exposures and progress[week.label]:
-                    state.dose = next_dose(state.dose, key)
-                state.exposures += 1
-                exposures[key.workout].append(len(keys))
-                keys.append(Key(week.label, position + 1, key.workout, KeyRole.KEY, state.dose,
-                                key.intensity))
+            position = 0
+            for offset in range(count):
+                index = (turn + offset) % len(spec.keys)
+                key = server.serve(spec.keys[index], week, position + 1,
+                                   climbs=climbing[week.label], cut=tapered)
+                if key is None:
+                    continue
+                position += 1
+                if not week.deload:
+                    exposures[index].append(len(keys))
+                keys.append(key)
             turn += max(count, 1)
-        for key in spec.keys:
-            state = doses[key.workout]
-            left = _steps_left(state.dose, key)
-            if left > 0:
-                risks.append(Risk(TrameRisk.ARRIVAL_UNREACHED, round(left, 1), 0.0, key.workout,
-                                  spec.name))
-            loaded = [index for index in exposures[key.workout]
-                      if not deloads.get(keys[index].week, False)]
-            for index in loaded[-key.flagship:] if key.flagship else []:
+        for key_spec, loaded in zip(spec.keys, exposures, strict=True):
+            for index in loaded[-key_spec.flagship:] if key_spec.flagship else []:
                 keys[index] = replace(keys[index], role=KeyRole.FLAGSHIP)
-    return keys, risks
+    return keys
 
 
 def _longest(template: Preparation, levers: Levers) -> int:
@@ -443,11 +422,11 @@ class _Turn(StrEnum):
 
     #: The first build week: where the athlete stands.
     START = "start"
-    #: The volume and the long run climb; the doses hold.
+    #: The volume and the long run climb; the levels hold.
     VOLUME = "volume"
-    #: The doses climb; the volume holds.
+    #: The levels climb; the volume holds.
     DOSES = "doses"
-    #: A quality session is added; the volume and the doses hold.
+    #: A quality session is added; the volume and the levels hold.
     QUALITY = "quality"
     DELOAD = "deload"
     TAPER = "taper"
@@ -475,8 +454,8 @@ def _turns(phases: Sequence[PlanPhase], deloads: set[int],
     return turns
 
 
-def preparation(template: Preparation, goal: Goal, levers: Levers, inputs: Inputs, *,
-                candidate: str = "") -> Trame:
+def preparation(template: Preparation, goal: Goal, levers: Levers, inputs: Inputs,
+                catalogue: SessionTypes, *, candidate: str = "") -> Trame:
     """The trame of a preparation to the race week, from the window's first week, never
     before `inputs.origin`: the weeks before the window are the general preparation."""
     race_week = iso_week.of(goal.on)
@@ -538,16 +517,16 @@ def preparation(template: Preparation, goal: Goal, levers: Levers, inputs: Input
                                               * position)), spec.segments.intensity)
         weeks.append(Week(label, phase, turn == _Turn.DELOAD, _km(week_volume), _km(week_long),
                           qualities[index], segment))
-    progress = {label: turn in (_Turn.DOSES, _Turn.TAPER)
-                for label, turn in zip(labels, turns, strict=True)}
-    keys, key_risks = _keys(template, weeks, inputs, progress)
+    climbing = {label: turn == _Turn.DOSES for label, turn in zip(labels, turns, strict=True)}
+    server = _Server(catalogue, inputs, goal)
+    keys = _keys(template, weeks, server, climbing)
     if not inputs.calibrated and weeks:
         keys = [Key(weeks[0].label, 0, "test", KeyRole.TEST),
                 *(key for key in keys if not (key.week == weeks[0].label and key.position == 1))]
     firsts, first_risks = _firsts(goal, labels, turns, keys, inputs.transitions_max)
     return Trame(CycleKind.PREPARATION, template.slug, candidate, tuple(weeks),
                  tuple(sorted((*keys, *firsts), key=lambda key: (key.week, key.position))),
-                 tuple(risks + key_risks + first_risks), inputs, levers, goal)
+                 tuple(risks + server.risks + first_risks), inputs, levers, goal)
 
 
 #: The turns of a week that changes nothing but its volume or its doses.
@@ -612,9 +591,10 @@ def window_start(template: Preparation, race_on: dt.date) -> str:
     return min(candidate_starts(template, race_on).values())
 
 
-def candidates(template: Preparation, goal: Goal, inputs: Inputs) -> list[Trame]:
+def candidates(template: Preparation, goal: Goal, inputs: Inputs,
+               catalogue: SessionTypes) -> list[Trame]:
     """The engine's candidates for the race: cautious, balanced, specific."""
-    return [preparation(template, goal, levers, inputs, candidate=slug)
+    return [preparation(template, goal, levers, inputs, catalogue, candidate=slug)
             for slug, levers in candidate_levers(template).items()]
 
 
@@ -627,14 +607,15 @@ def _band(template_pct: Range, held_km: float, band_from_km: float | None = None
     return Range(held_km * template_pct.low / 100, held_km * template_pct.high / 100)
 
 
-def general(template: General, inputs: Inputs) -> Trame:
+def general(template: General, inputs: Inputs, catalogue: SessionTypes) -> Trame:
     """A block of the general preparation at the template's level."""
     held = max(inputs.held_km, inputs.start_km)
     band = _band(template.volume_pct, held, template.band_from_km)
     ramp = template.ramp_max_pct if template.ramp_max_pct is not None else inputs.ramp_max_pct
     volume = inputs.start_km
-    weeks, keys = [], []
-    dose = {key.workout: inputs.lineage(key.workout) or key.start for key in template.keys}
+    weeks: list[Week] = []
+    keys: list[Key] = []
+    server = _Server(catalogue, inputs)
     qualities = (template.qualities if inputs.qualities_max is None
                  else min(template.qualities, inputs.qualities_max))
     for index, label in enumerate(_labels(inputs.origin, template.block_weeks)):
@@ -645,15 +626,16 @@ def general(template: General, inputs: Inputs) -> Trame:
         volume = min(target, volume * (1 + ramp / 100)) if target > volume else target
         long_run = min(inputs.start_long_km * (1 + inputs.long_step_max_pct / 100) ** index,
                        volume * template.long_run_share_max)
-        weeks.append(Week(label, PlanPhase.GENERAL, False, _km(volume), _km(long_run),
-                          qualities))
-        for position, key in enumerate(template.keys[:qualities], start=1):
-            if index:
-                dose[key.workout] = next_dose(dose[key.workout], key)
-            keys.append(Key(label, position, key.workout, KeyRole.KEY, dose[key.workout],
-                            key.intensity))
-    return Trame(CycleKind.GENERAL, str(template.level), "", tuple(weeks), tuple(keys), (),
-                 inputs)
+        week = Week(label, PlanPhase.GENERAL, False, _km(volume), _km(long_run), qualities)
+        held = bool(weeks) and week.volume_km <= weeks[-1].volume_km
+        weeks.append(week)
+        for spec in template.keys[:qualities]:
+            position = sum(1 for key in keys if key.week == label) + 1
+            key = server.serve(spec, week, position, climbs=held)
+            if key is not None:
+                keys.append(key)
+    return Trame(CycleKind.GENERAL, str(template.level), "", tuple(weeks), tuple(keys),
+                 tuple(server.risks), inputs)
 
 
 def recovery(template: Recovery, inputs: Inputs) -> Trame:

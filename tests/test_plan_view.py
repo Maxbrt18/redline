@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 
 import pytest
-from conftest import TEST_VAULT
+from conftest import CATALOGUE, TEST_VAULT
 
 from redline.model import cycle_templates
 from redline.model import plan_generator as generator
@@ -20,7 +20,8 @@ def half():
     templates = cycle_templates.load(TEST_VAULT)
     return generator.candidates(templates.preparation_for(21.1, "road"),
                                 generator.Goal(dt.date(2026, 11, 26), 21.1),
-                                generator.Inputs("2026-W42", 30, 12, 40, 10, 10))[0]
+                                generator.Inputs("2026-W42", 30, 12, 40, 10, 10),
+                                CATALOGUE)[0]
 
 
 @pytest.mark.parametrize(("week", "phase", "rank", "count"), [
@@ -30,7 +31,7 @@ def half():
 ])
 def test_a_key_session_is_ranked_among_its_workout_in_its_phase(half, week, phase, rank, count):
     key, found, place, total = plan_view.key_place(half, week, 1)
-    assert (key.workout, found, place, total) == ("threshold", phase, rank, count)
+    assert (key.workout, found, place, total) == ("race-pace", phase, rank, count)
 
 
 def test_a_session_whose_key_the_trame_lacks_has_no_place(half):

@@ -8,6 +8,7 @@ import uuid
 
 import pytest
 import trajectory
+from conftest import CATALOGUE
 
 from redline.analysis import cycle_choice
 from redline.model import cycle_transitions, iso_week
@@ -44,7 +45,8 @@ def _store(general_level: GeneralLevel | None = None) -> trajectory.Store:
         trajectory.run_week(store, iso_week.shift(STARTS["balanced"], -back), 30, 14)
     if general_level is not None:
         trame = generator.general(TEMPLATES.general_at(general_level),
-                                  generator.Inputs(trajectory.FIRST_WEEK, 30, 14, 34, 10, 10))
+                                  generator.Inputs(trajectory.FIRST_WEEK, 30, 14, 34, 10, 10),
+                                  CATALOGUE)
         store.cycle = CycleVersion(uuid.uuid4(), uuid.uuid4(), 1, CycleVersionState.ACTIVE,
                                    trame, CycleCause.MIGRATION, level=general_level)
     return store

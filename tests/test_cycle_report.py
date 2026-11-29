@@ -8,6 +8,7 @@ import uuid
 
 import pytest
 import trajectory
+from conftest import CATALOGUE
 
 from redline.analysis import cycle_report, cycle_review, weekly_dossier
 from redline.coach.fr import cycle as text
@@ -29,7 +30,7 @@ def _store(cycle: CycleVersion | None = None) -> trajectory.Store:
 
 def _general(origin: str = trajectory.FIRST_WEEK) -> CycleVersion:
     trame = generator.general(TEMPLATES.general_at(GeneralLevel.MAINTAIN),
-                              generator.Inputs(origin, 30, 14, 34, 10, 10))
+                              generator.Inputs(origin, 30, 14, 34, 10, 10), CATALOGUE)
     return CycleVersion(uuid.uuid4(), uuid.uuid4(), 2, CycleVersionState.ACTIVE, trame,
                         CycleCause.BLOCK_END, level=GeneralLevel.MAINTAIN)
 
@@ -99,6 +100,7 @@ def test_the_dossier_carries_the_engine_s_draft_of_the_week_it_prepares():
     head = next(line for line in lines if line.startswith("BROUILLON DU MOTEUR"))
     assert iso_week.shift(week, 1) in head
     assert any("[1]" in line for line in lines), "the key session carries its number"
+    assert any(" niveau " in line for line in lines), "and its type at its level"
 
 
 def test_the_review_reads_whether_the_preparation_s_hypotheses_hold():

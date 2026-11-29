@@ -26,6 +26,7 @@ import sqlalchemy as sa
 
 from redline import cli
 from redline.model import instance as instance_model
+from redline.model import session_types
 from redline.service.agent import RunResult, RunSpec, Triage
 from redline.service.config import Config
 from redline.service.messenger import DeliveryResult
@@ -41,6 +42,9 @@ AGENT_CLI_DIR = ENGINE_ROOT / "deploy" / "agent-cli"
 # decision log. Nobody real: it exists so that tests reading vault content run in this
 # repository, which ships only the engine.
 TEST_VAULT = TESTS_DIR / "fixtures" / "vault"
+#: The engine's catalogue of session types, which the test vault does not replace.
+CATALOGUE = session_types.parse(session_types.DEFAULT.read_text(encoding="utf-8"),
+                                session_types.DEFAULT)
 # The suite runs like the service: the engine on one side, the vault on the other,
 # designated by `VAULT_PATH`. A COPY, so a test writing into the vault does not dirty the
 # versioned fixture; it is made before any import that would read `VAULT_PATH`.

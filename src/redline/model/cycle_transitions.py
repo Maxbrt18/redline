@@ -42,6 +42,7 @@ from .efforts import Break
 from .errors import ConfigError
 from .plan_generator import Inputs, Trame
 from .race import RECOVERED_FROM, Race
+from .session_types import SessionTypes
 from .vocabulary import CycleCause, CycleKind, GeneralLevel, RacePriority, RaceState
 
 #: The race states that end a preparation without a race run.
@@ -160,7 +161,8 @@ def review_week(active: CycleVersion | None, goal: Race | None, templates: Cycle
     return upcoming if upcoming in starts or not reviewed or returned else None
 
 
-def trame(transition: Transition, templates: CycleTemplates, inputs: Inputs) -> Trame:
+def trame(transition: Transition, templates: CycleTemplates, inputs: Inputs,
+          catalogue: SessionTypes) -> Trame:
     """The trame the transition starts: the general block at its level, the recovery of the
     race's distance, or the rebuild."""
     if transition.kind == CycleKind.GENERAL:
@@ -168,7 +170,7 @@ def trame(transition: Transition, templates: CycleTemplates, inputs: Inputs) -> 
         general = templates.general_at(level)
         if general is None:
             raise ConfigError(f"no general template at the level {level}")
-        return generator.general(general, inputs)
+        return generator.general(general, inputs, catalogue)
     if transition.kind == CycleKind.RECOVERY:
         race = transition.race
         distance = race.distance_km if race is not None else None

@@ -19,7 +19,15 @@ from typing import Any
 
 from redline.coach.fr import cycle as text
 from redline.model import calibration as calibration_model
-from redline.model import cycle_templates, instance, intensity, iso_week, paths, transitions
+from redline.model import (
+    cycle_templates,
+    instance,
+    intensity,
+    iso_week,
+    paths,
+    session_types,
+    transitions,
+)
 from redline.model import plan_generator as generator
 from redline.model import race as race_model
 from redline.model.cycle_templates import CycleTemplates, Intensity
@@ -70,7 +78,10 @@ def _key(key: Key, refs: intensity.References) -> str:
                                  label=transitions.label(key.transition or ""))
     return text.KEY.format(position=key.position,
                            role=text.FLAGSHIP if key.role == KeyRole.FLAGSHIP else "",
-                           workout=key.workout, dose=_dose(key.dose),
+                           workout=key.workout if key.session_type is None else
+                           text.TYPED.format(workout=key.workout, type=key.session_type,
+                                             level=key.level),
+                           dose=_dose(key.dose),
                            intensity=_intensity(key.intensity, refs)).strip()
 
 
@@ -177,12 +188,13 @@ def candidates(store: Any, today: dt.date, kind: CycleKind | None,
         if template is None:
             raise ConfigError(f"no cycle template serves {goal.distance_km:g} km on "
                               f"{goal.terrain}")
-        trames = generator.candidates(template, cycle_inputs.goal(race), inputs)
+        trames = generator.candidates(template, cycle_inputs.goal(race), inputs,
+                                      session_types.load(paths.vault_root()))
     elif kind == CycleKind.GENERAL:
         general = templates.general_at(level or templates.default_level)
         if general is None:
             raise ConfigError(f"no general template at the level {level}")
-        trames = [generator.general(general, inputs)]
+        trames = [generator.general(general, inputs, session_types.load(paths.vault_root()))]
     elif kind == CycleKind.RECOVERY:
         recovery = templates.recovery_after(_last_race_km(store))
         if recovery is None:

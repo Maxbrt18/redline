@@ -15,7 +15,7 @@ import datetime as dt
 from dataclasses import replace
 from typing import Any
 
-from redline.model import cycle_templates, iso_week, paths
+from redline.model import cycle_templates, iso_week, paths, session_types
 from redline.model import plan_generator as generator
 from redline.model import race as race_model
 from redline.model.errors import ConfigError, InputError
@@ -42,7 +42,8 @@ def proposal(store: Any, today: dt.date, candidate: str,
         raise InputError(f"no candidate {candidate} (candidates: {', '.join(options)})")
     inputs = cycle_inputs.inputs(store, templates, today)
     goal = cycle_inputs.goal(race)
-    trame = generator.preparation(template, goal, options[candidate], inputs,
+    catalogue = session_types.load(paths.vault_root())
+    trame = generator.preparation(template, goal, options[candidate], inputs, catalogue,
                                   candidate=candidate)
     starts = trame.weeks[0].label
     if starts != inputs.origin:
@@ -55,7 +56,7 @@ def proposal(store: Any, today: dt.date, candidate: str,
                              "lower peak may be chosen, never a higher one")
         trame = generator.preparation(template, goal,
                                       replace(options[candidate], peak_km=peak_km), inputs,
-                                      candidate=candidate)
+                                      catalogue, candidate=candidate)
     return trame, race
 
 
@@ -65,8 +66,7 @@ def fallen(store: Any, today: dt.date, race: race_model.Race) -> tuple[Hypothesi
     active = store.active_cycle()
     if active is None or active.kind != CycleKind.PREPARATION or active.race_key != race.key:
         return ()
-    return cycle_review.review(store, cycle_templates.load(paths.vault_root()), active, today,
-                               store.planned_low_weeks()).replanning
+    return cycle_review.review(store, active, today, store.planned_low_weeks()).replanning
 
 
 def level(store: Any, today: dt.date, wanted: GeneralLevel) -> Trame:
@@ -81,6 +81,7 @@ def level(store: Any, today: dt.date, wanted: GeneralLevel) -> Trame:
     general = templates.general_at(wanted)
     if general is None:
         raise ConfigError(f"no general template at the level {wanted}")
-    trame = generator.general(general, cycle_inputs.inputs(store, templates, today))
+    trame = generator.general(general, cycle_inputs.inputs(store, templates, today),
+                              session_types.load(paths.vault_root()))
     assert trame.weeks[0].label == iso_week.shift(iso_week.of(today), 1)
     return trame
