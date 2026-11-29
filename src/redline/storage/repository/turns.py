@@ -152,6 +152,7 @@ class TurnCommands(StravaIntake, Strength, Proposals, Days, Cycles):
     def _handlers(self) -> dict[str, Callable[[Connection, dict, str], object]]:
         return {
             commands.OBSERVATION_ADD: self._apply_observation,
+            commands.OBSERVATION_REMOVE: self._apply_observation_remove,
             commands.ACTIVITY_LINK: self._apply_activity_link,
             commands.MEASUREMENT_COMPLETE: self._apply_measurement,
             commands.HR_DOUBT: self._apply_hr_doubt,
@@ -230,6 +231,11 @@ class TurnCommands(StravaIntake, Strength, Proposals, Days, Cycles):
         if isinstance(payload.get("started_at"), str):
             payload["started_at"] = dt.datetime.fromisoformat(payload["started_at"])
         return self.add_observation_in(connection, payload, actor=actor)
+
+    def _apply_observation_remove(self, connection: Connection, payload: dict,
+                                  actor: str) -> uuid.UUID:
+        return self.remove_observation_in(connection, payload["idempotency_key"],
+                                          payload["reason"], actor=actor)
 
     def _apply_activity_link(self, connection: Connection, payload: dict,
                              actor: str) -> object:

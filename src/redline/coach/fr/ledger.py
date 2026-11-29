@@ -169,6 +169,10 @@ HR_DOUBT_STAGED = "{key} : FC douteuse ({hr_doubt}) préparée pour le tour."
 
 HR_DOUBT_RECORDED = "{key} : FC moyenne déclarée douteuse ({hr_doubt})."
 
+REMOVAL_STAGED = "{key} : suppression préparée pour le tour."
+
+REMOVAL_RECORDED = "{key} : observation supprimée."
+
 MEASUREMENT_STAGED = "{key} : {metric} préparée pour le tour."
 
 MEASUREMENT_RECORDED = "{key} : {what} complétée."

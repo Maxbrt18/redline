@@ -6,6 +6,8 @@ import hashlib
 import json
 
 OBSERVATION_ADD = "observation.add"
+#: An observation that should not exist (a duplicate, an activity deleted on Strava).
+OBSERVATION_REMOVE = "observation.remove"
 ACTIVITY_LINK = "activity.link"
 MEASUREMENT_COMPLETE = "measurement.complete"
 #: Average heart rate declared doubtful (no armband, or a non-fatigue context).
@@ -38,7 +40,7 @@ CYCLE_PROPOSE = "cycle.propose"
 CYCLE_LEVEL = "cycle.level"
 
 ACTIVE = (
-    OBSERVATION_ADD, ACTIVITY_LINK, MEASUREMENT_COMPLETE, HR_DOUBT, EXPOSURE_UPSERT, PLAN_REVISE,
+    OBSERVATION_ADD, OBSERVATION_REMOVE, ACTIVITY_LINK, MEASUREMENT_COMPLETE, HR_DOUBT, EXPOSURE_UPSERT, PLAN_REVISE,
     DAILY_UPSERT, CAPABILITY_EVALUATE,
     THREAD_UPSERT, QUESTION_REVIEW, QUESTION_ASK, DEADLINE_UPSERT,
     SESSION_START, SESSION_MATCH,
