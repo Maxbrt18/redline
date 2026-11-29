@@ -1,7 +1,7 @@
 ---
 type: episode
-source_type: podcast          # podcast / article / book / video
-podcast: <RunWise / Koopcast / Extramilest Show…>   # pour un article/livre : remplacer par `author: <nom>`
+source_type: article          # article / book / video / audio
+author: <nom>
 aliases: [Ep – <titre lisible>]
 guest: <nom>
 role: <ex. chercheur physio / coach élite>
@@ -10,9 +10,9 @@ distances: [<semi, marathon...>]
 source: inbox/<fichier>.txt   # ou l'URL/référence pour un article/livre sans transcript
 ---
 <!-- Nom de fichier selon la provenance (CLAUDE.md « Convention de nommage ») :
-     ep-<slug> (RunWise) · ep-koop-<slug> (Koopcast) · ep-<podcast>-<slug> (autre podcast)
-     · src-<auteur>-<slug> (article/livre). Toutes les notes-source vivent dans episodes/,
-     aucune hiérarchie entre sources — la provenance est portée par CE frontmatter. -->
+     ep-<slug> (source enregistrée, avec transcript) · src-<auteur>-<slug> (article/livre).
+     Toutes les notes-source vivent dans episodes/, aucune hiérarchie entre sources — la
+     provenance est portée par CE frontmatter. -->
 
 
 ## Résumé
