@@ -21,9 +21,11 @@ engine's as a whole; `version` says which format it follows.
 
 from __future__ import annotations
 
+import math
 import tomllib
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Final, Literal
@@ -368,6 +370,63 @@ class SessionTypes:
     def serving(self, intent: SessionIntent) -> tuple[SessionType, ...]:
         """The types of an intent, in declaration order."""
         return tuple(kind for kind in self.types if kind.intent == intent)
+
+
+# ------------------------------------------------------------------ the rendering
+
+
+def largest_size(kind: SessionType, weekly_km: float) -> int | None:
+    """The largest size a weekly volume allows the type; None for a fixed form."""
+    size = kind.size
+    if size.high is None:
+        return None
+    allowed = [largest for volume, largest in size.max_by_weekly_km if weekly_km >= volume]
+    caps = allowed or [largest for _, largest in size.max_by_weekly_km[:1]]
+    return min(size.high, caps[-1]) if caps else size.high
+
+
+def size_at(kind: SessionType, level: int, levels: int, weekly_km: float) -> int | None:
+    """The type's size at an intent's level, from 0 to `levels`: its minimum at 0, the
+    largest the weekly volume allows at the top, by whole steps from the minimum, half
+    up. The scale narrows under a lower volume rather than stopping short, so the size
+    never falls as the level rises. None for a fixed form, served whole."""
+    if not 0 <= level <= levels:
+        raise ValueError(f"level {level} outside 0 to {levels}")
+    top = largest_size(kind, weekly_km)
+    low, step = kind.size.low, kind.size.step
+    if top is None or low is None:
+        return None
+    steps = math.floor(Fraction((top - low) * level, levels * step) + Fraction(1, 2))
+    return low + steps * step
+
+
+def expand(kind: SessionType, size: int | None) -> tuple[Block, ...]:
+    """The type's blocks at a size, every `"size"` replaced: the repetitions of a reps
+    size, the metres of a metres size, the repetitions that give the fast minutes."""
+    unit = kind.size.unit
+    if (unit == SizeUnit.FIXED) != (size is None):
+        raise ValueError(f"{kind.slug}: a {unit} type takes "
+                         f"{'no' if unit == SizeUnit.FIXED else 'a'} size")
+    if size is None:
+        return kind.blocks
+    count = size
+    if unit == SizeUnit.FAST_MINUTES:
+        fixed, per_rep = _fast_parts([(block.repeat, [segment.seconds
+                                                      for segment in block.segments])
+                                      for block in kind.blocks])
+        count = (size * 60 - fixed) // per_rep
+    return tuple(replace(block, repeat=count if block.repeat == SIZE else block.repeat,
+                         segments=tuple(replace(segment, metres=size)
+                                        if segment.metres == SIZE else segment
+                                        for segment in block.segments))
+                 for block in kind.blocks)
+
+
+def fast_seconds(blocks: Sequence[Block]) -> int:
+    """The seconds of fast volume of expanded blocks given in seconds: their segments,
+    without their recoveries."""
+    return sum(int(block.repeat) * sum(segment.seconds or 0 for segment in block.segments)
+               for block in blocks)
 
 
 def _optional_range(values: Sequence[float] | None) -> Range | None:

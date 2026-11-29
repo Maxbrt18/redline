@@ -223,3 +223,67 @@ def test_the_engine_catalogue_loads_and_serves_every_intent(tmp_path):
     assert found.named("alternation-1k").size.max_by_weekly_km[-1] == (100.0, 8)
     assert [kind.slug for kind in found.types if kind.flagship] == [
         "race-pace-blocks", "marathon-10-8"]
+
+
+ENGINE = session_types.parse(session_types.DEFAULT.read_text(encoding="utf-8"),
+                             session_types.DEFAULT)
+SIZED = [kind for kind in ENGINE.types if kind.size.unit != SizeUnit.FIXED]
+
+
+@pytest.mark.parametrize("kind", SIZED, ids=lambda kind: kind.slug)
+@pytest.mark.parametrize("weekly_km", [30, 55, 80, 120])
+def test_a_size_never_falls_as_the_level_rises(kind, weekly_km):
+    sizes = [session_types.size_at(kind, level, ENGINE.levels, weekly_km)
+             for level in range(ENGINE.levels + 1)]
+    assert sizes == sorted(sizes), sizes
+    assert sizes[0] == kind.size.low
+    assert sizes[-1] == session_types.largest_size(kind, weekly_km)
+    assert all((size - kind.size.low) % kind.size.step == 0 for size in sizes)
+
+
+def test_the_top_level_is_the_largest_size_the_volume_allows():
+    alternation = ENGINE.named("alternation-1k")
+    assert [session_types.size_at(alternation, 6, 6, km) for km in (45, 50, 69, 70, 150)] == [
+        5, 6, 6, 7, 8]
+    assert [session_types.size_at(alternation, level, 6, 60) for level in range(7)] == [
+        5, 5, 5, 6, 6, 6, 6], "under a lower volume the scale narrows, it never stops"
+
+
+def test_a_size_moves_by_whole_steps_half_up():
+    blocks = ENGINE.named("race-pace-blocks")
+    assert [session_types.size_at(blocks, level, 6, 60) for level in range(7)] == [
+        5000, 5000, 5500, 5500, 5500, 6000, 6000]
+    ladder = ENGINE.named("mixed-ladder")
+    assert [session_types.size_at(ladder, level, 6, 40) for level in range(7)] == [
+        18, 19, 20, 22, 23, 24, 25]
+
+
+def test_a_level_outside_the_scale_is_a_programming_error():
+    with pytest.raises(ValueError, match="level 7 outside 0 to 6"):
+        session_types.size_at(ENGINE.named("strides"), 7, 6, 40)
+
+
+def test_a_fixed_form_has_no_size_and_is_served_whole():
+    fixed = ENGINE.named("descending-30-20-10")
+    assert session_types.size_at(fixed, 6, 6, 60) is None
+    assert session_types.expand(fixed, None) == fixed.blocks
+    with pytest.raises(ValueError, match="a fixed type takes no size"):
+        session_types.expand(fixed, 3)
+
+
+def test_expanding_a_type_puts_its_size_where_it_is_written():
+    [block] = session_types.expand(ENGINE.named("s1-repetitions"), 3)
+    assert block.repeat == 3
+    [block] = session_types.expand(ENGINE.named("race-pace-blocks"), 5500)
+    assert (block.repeat, block.segments[0].metres) == (2, 5500)
+    ladder = session_types.expand(ENGINE.named("mixed-ladder"), 22)
+    assert [block.repeat for block in ladder] == [1, 3, 5]
+
+
+@pytest.mark.parametrize("kind", [kind for kind in ENGINE.types
+                                  if kind.size.unit == SizeUnit.FAST_MINUTES],
+                         ids=lambda kind: kind.slug)
+def test_fast_minutes_expand_to_exactly_their_minutes(kind):
+    for level in range(ENGINE.levels + 1):
+        size = session_types.size_at(kind, level, ENGINE.levels, 50)
+        assert session_types.fast_seconds(session_types.expand(kind, size)) == size * 60
