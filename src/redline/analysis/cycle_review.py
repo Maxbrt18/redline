@@ -22,7 +22,7 @@ from redline.model import race as race_model
 from redline.model.cycle_templates import CycleTemplates
 from redline.model.cycles import CycleVersion
 from redline.model.hypotheses import Fallen, Observed, Review
-from redline.model.vocabulary import CycleKind
+from redline.model.vocabulary import CycleKind, HypothesisKind
 
 from . import cycle_inputs
 
@@ -55,6 +55,8 @@ def review(store: Any, templates: CycleTemplates, version: CycleVersion, today: 
 def _fallen(found: Fallen) -> str:
     if found.field:
         return text.FALLEN_GOAL[found.field]
+    if found.kind == HypothesisKind.LINEAGE_POSITION and found.value is None:
+        return text.LINEAGE_STALLED.format(workout=found.workout)
     return text.FALLEN_TEXT[found.kind].format(
         value=text.number(found.value) if found.value is not None else text.NO_LIMIT,
         reference=text.number(found.reference) if found.reference is not None

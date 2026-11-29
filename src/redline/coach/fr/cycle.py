@@ -84,8 +84,8 @@ FALLEN_TEXT = {
                    "pour un pic de {reference} km/sem",
     "long_run_held": "sortie longue : depuis la plus longue récente, le pas n'atteint que "
                      "{value} km pour une SL de {reference} km",
-    "lineage_position": "{workout} : {value} cran(s) de retard sur sa dernière dose, pour "
-                        "{reference} exposition(s) qui progressent encore",
+    "lineage_position": "{workout} : {value} exposition(s) pour rejoindre sa dernière dose, "
+                        "pour {reference} qui progressent encore",
     "firsts": "premières fois : {value} restent à faire pour {reference} place(s) sur les "
               "semaines de construction",
     "availability": "temps disponible : {value} min/sem au lieu de {reference}, une semaine "
@@ -98,6 +98,8 @@ FALLEN_GOAL = {"on": "la date de la course a changé",
                "terrain": "le terrain de la course a changé",
                "firsts": "les premières fois que la course exige ont changé"}
 NO_LIMIT = "sans limite"
+#: A key session whose dose can no longer progress towards its last planned dose.
+LINEAGE_STALLED = "{workout} : sa dose ne progresse plus vers sa dernière dose planifiée"
 NOTE_HEADER = ("# Plan en cours\n\n"
                "Projection de la version du cycle en cours, régénérée depuis PostgreSQL : ne "
                "pas l'éditer. `redline cycle show` en donne les allures du jour.\n")

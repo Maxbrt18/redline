@@ -172,6 +172,46 @@ def test_a_key_session_moves_one_variable_by_one_step_and_holds_in_a_deload():
             assert moved == []
 
 
+def test_a_key_session_s_work_never_moves_away_from_its_arrival_s(generated):
+    template, trame = generated
+    for spec in template.phases:
+        for key in spec.keys:
+            doses = [found.dose for found in trame.keys
+                     if found.workout == key.workout and found.dose is not None
+                     and trame.week(found.week).phase == spec.name]
+            climbing = generator.work(key.arrival) >= generator.work(key.start)
+            for before, after in itertools.pairwise(doses):
+                moved = generator.work(after) - generator.work(before)
+                assert (moved >= 0) if climbing else (moved <= 0), \
+                    (spec.name, key.workout, before, after)
+
+
+def test_a_repetition_taken_away_goes_with_the_lengthening_that_holds_the_work():
+    race_pace = HALF.phase(PlanPhase.SPECIFIC).keys[0]
+    assert race_pace.start == Dose.of(reps=3, rep_seconds=600, recovery_seconds=120)
+    fewer = generator.next_dose(race_pace.start, race_pace)
+    assert fewer == Dose.of(reps=2, rep_seconds=900, recovery_seconds=120), \
+        "3x10' becomes 2x15', the same 30 minutes"
+    assert generator.next_dose(fewer, race_pace) == Dose.of(reps=2, rep_seconds=1350,
+                                                            recovery_seconds=120)
+
+
+def test_the_gentlest_step_comes_first():
+    marathon = TEMPLATES.preparation_for(42.2, RaceTerrain.ROAD)
+    race_pace = marathon.phase(PlanPhase.SPECIFIC).keys[0]
+    assert generator.next_dose(race_pace.start, race_pace).get("reps") == 2, \
+        "3x15' becomes 2x22'30 before 3x30' doubles the work"
+
+
+def test_the_exposures_to_a_dose_follow_the_steps_the_generator_takes():
+    race_pace = HALF.phase(PlanPhase.SPECIFIC).keys[0]
+    assert generator.exposures_to(race_pace.start, race_pace.arrival, race_pace) == 3
+    assert generator.exposures_to(race_pace.arrival, race_pace.arrival, race_pace) == 0
+    stuck = Dose.of(reps=9, rep_seconds=1500, recovery_seconds=120)
+    assert generator.exposures_to(stuck, race_pace.arrival, race_pace) is None, \
+        "fewer repetitions cannot hold the work at the arrival's length"
+
+
 def test_a_lineage_s_position_starts_the_first_phase_of_its_workout():
     held = Dose.of(reps=4, rep_seconds=540, recovery_seconds=90)
     trame = _balanced(dataclasses.replace(INPUTS, lineages=(("threshold", held),)))
