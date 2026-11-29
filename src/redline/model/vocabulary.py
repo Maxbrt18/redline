@@ -709,6 +709,73 @@ class DeloadMode(StrEnum):
     TRIGGERED = "triggered"
 
 
+class SessionIntent(StrEnum):
+    """What a quality session develops (`redline.model.session_types`): what progresses
+    by level, and what a type of session serves. The same format may serve two intents
+    under two types."""
+
+    #: Around the first threshold, never above half-marathon effort: minutes accumulated.
+    FIRST_THRESHOLD = "first_threshold"
+    #: Between the two thresholds, up to the second: short to medium repetitions.
+    THRESHOLD = "threshold"
+    #: 95 to 105 % of the goal race's pace: kilometres at that pace.
+    RACE_PACE = "race_pace"
+    #: From marathon to 5 km effort in one session, each segment's effort set by its
+    #: duration: minutes of fast volume.
+    MIXED = "mixed"
+    #: A short neuromuscular contact (strides, short hills): a reminder, not a progression.
+    SPEED = "speed"
+    #: 5 km to 3 km efforts, sparingly.
+    VO2 = "vo2"
+
+
+class FatigueClass(StrEnum):
+    """What a session type costs to absorb: a heavy one is spaced and counted."""
+
+    LIGHT = "light"
+    MODERATE = "moderate"
+    HEAVY = "heavy"
+
+
+class PaceDomain(StrEnum):
+    """The effort a segment of a session type is run at: an effort, never a pace, rendered
+    from the athlete's calibration."""
+
+    #: The end of the easy paces, near 75 % of the speed at VO2max.
+    STEADY = "steady"
+    FIRST_THRESHOLD = "first_threshold"
+    EFFORT_MARATHON = "effort_marathon"
+    EFFORT_HALF = "effort_half"
+    EFFORT_10K = "effort_10k"
+    EFFORT_5K = "effort_5k"
+    EFFORT_3K = "effort_3k"
+    #: The goal race's pace: only in a preparation.
+    GOAL_PACE = "goal_pace"
+    #: The effort the segment's duration calls for: the longer, the slower.
+    BY_DURATION = "by_duration"
+    #: 90 to 95 % of top speed, relaxed.
+    SPRINT = "sprint"
+
+
+class RecoveryKind(StrEnum):
+    """How a segment of a session type is recovered from: jogged, walked, or floated at a
+    domain without stopping."""
+
+    JOG = "jog"
+    WALK = "walk"
+    FLOAT = "float"
+
+
+class SizeUnit(StrEnum):
+    """What a session type's one free parameter counts: the repetitions of a block, the
+    metres of a segment, the minutes of fast volume, or nothing for a fixed form."""
+
+    REPS = "reps"
+    METRES = "metres"
+    FAST_MINUTES = "fast_minutes"
+    FIXED = "fixed"
+
+
 class DeadlineKind(StrEnum):
     """What a deadline is about (`deadlines.kind`)."""
 
