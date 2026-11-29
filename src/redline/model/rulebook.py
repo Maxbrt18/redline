@@ -196,6 +196,9 @@ RULEBOOK_SCHEMA = Schema("rulebook.toml", [
         # Optional: absent, no cycle trame is generated (`redline.analysis.cycle_inputs`).
         field("cycle_held_weeks", int, required=False, minimum=4, maximum=104,
               note="weeks back the highest weekly volume held is read"),
+        # Optional: absent, no cycle trame is generated (`redline.analysis.cycle_inputs`).
+        field("cycle_start_weeks", int, required=False, minimum=1, maximum=12,
+              note="closed weeks whose mean volume is a cycle's starting volume"),
         # Optional: absent, a week's first revision may cut its draft on evidence alone.
         field("cycle_floor_pct", int, required=False, minimum=50, maximum=100,
               note="the share of a week's volume under which cutting its draft needs a "
@@ -347,6 +350,7 @@ class Parameters:
     critical_speed_threshold_low_pct: float | None = None
     critical_speed_threshold_high_pct: float | None = None
     cycle_held_weeks: int | None = None
+    cycle_start_weeks: int | None = None
     cycle_proposal_days: int | None = None
     cycle_floor_pct: int | None = None
     cycle_week_tolerance_pct: int | None = None

@@ -161,6 +161,8 @@ calibration_fresh_weeks = 12
 # The highest weekly volume an athlete held is read over this many closed weeks: the
 # reference of a trame's volume bands and of its peak.
 cycle_held_weeks = 26
+# A cycle starts from the mean weekly volume of this many closed weeks before it.
+cycle_start_weeks = 3
 # A proposed cycle version stays open this many days for the athlete to take; past it,
 # it expires and nothing changes.
 cycle_proposal_days = 7

@@ -2,7 +2,8 @@
 
 The only reader of the store for the plan generator (`redline.model.plan_generator`): it
 gathers, for a cycle starting the week after `today`,
-- where the athlete stands: the mean weekly running volume of the closed weeks before,
+- where the athlete stands: the mean weekly running volume of the `cycle_start_weeks`
+  closed weeks before,
   the weeks a cycle planned low left out (all of them when every one was), raised to the
   rebuild's floor, and the longest
   run of the last 30 days;
@@ -36,8 +37,6 @@ from redline.model.vocabulary import CalibrationConfidence, DayKind, SessionStat
 
 from . import ledger, progression_runs
 
-#: The closed weeks the starting volume is the mean of.
-START_WEEKS = 3
 #: The closed weeks the easy pace is read over.
 EASY_PACE_WEEKS = 6
 #: Habits that leave no running that day.
@@ -107,6 +106,7 @@ def declared() -> bool:
     """Whether the rulebook declares what a trame is generated with."""
     parameters = rulebook.current().parameters
     return (parameters.cycle_held_weeks is not None
+            and parameters.cycle_start_weeks is not None
             and parameters.skeleton_ramp_max_pct is not None
             and parameters.skeleton_long_step_max_pct is not None)
 
@@ -115,14 +115,16 @@ def _parameters() -> rulebook.Parameters:
     parameters = rulebook.current().parameters
     if not declared():
         raise ConfigError("rulebook.toml declares no cycle thresholds (cycle_held_weeks, "
-                          "skeleton_ramp_max_pct, skeleton_long_step_max_pct)")
+                          "cycle_start_weeks, skeleton_ramp_max_pct, skeleton_long_step_max_pct)")
     return parameters
 
 
-def _closed(today: dt.date) -> list[str]:
+def _closed(today: dt.date, parameters: rulebook.Parameters) -> list[str]:
     """The closed weeks the start reads."""
     current = iso_week.of(today)
-    return [iso_week.shift(current, -offset) for offset in range(1, START_WEEKS + 1)]
+    assert parameters.cycle_start_weeks is not None
+    return [iso_week.shift(current, -offset)
+            for offset in range(1, parameters.cycle_start_weeks + 1)]
 
 
 def _held(rows: list[ledger.Row], today: dt.date, parameters: rulebook.Parameters) -> float:
@@ -142,7 +144,7 @@ def standing(store: Any, templates: CycleTemplates, today: dt.date,
     """Where the athlete stands on `today`; `planned_low`: the weeks a cycle planned low."""
     parameters = _parameters()
     rows = ledger.parse_ledger(store)
-    closed = _closed(today)
+    closed = _closed(today, parameters)
     floor = _held(rows, today, parameters) * templates.rebuild.floor_pct / 100
     return Standing(round(_mean(rows, closed) or 0.0, 1),
                     _round(_mean(rows, [week for week in closed if week not in planned_low])),
@@ -179,7 +181,7 @@ def inputs(store: Any, templates: CycleTemplates, today: dt.date) -> Inputs:
     rows = ledger.parse_ledger(store)
     current = iso_week.of(today)
     held = _held(rows, today, parameters)
-    closed = _closed(today)
+    closed = _closed(today, parameters)
     planned_low = store.planned_low_weeks()
     start = max(_mean(rows, [week for week in closed if week not in planned_low] or closed)
                 or 0.0, held * templates.rebuild.floor_pct / 100)

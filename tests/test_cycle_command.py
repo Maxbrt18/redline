@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 
 import pytest
@@ -63,6 +64,26 @@ def test_a_start_under_the_floor_is_raised_to_it():
     found = cycle_inputs.inputs(store(weeks=((60, 20), (10, 5), (10, 5), (10, 5))), TEMPLATES,
                                 TODAY)
     assert found.start_km == 30, "half of the 60 km held"
+
+
+def test_the_start_reads_as_many_closed_weeks_as_the_rulebook_declares(monkeypatch):
+    class Book:
+        parameters = dataclasses.replace(cycle_inputs.rulebook.current().parameters,
+                                         cycle_start_weeks=2)
+        progression = cycle_inputs.rulebook.current().progression
+
+    monkeypatch.setattr(cycle_inputs.rulebook, "current", lambda: Book())
+    found = cycle_inputs.inputs(store(), TEMPLATES, TODAY)
+    assert found.start_km == pytest.approx((34 + 28) / 2, abs=0.1), "the two weeks before"
+
+
+def test_without_a_start_window_no_trame_is_generated(monkeypatch):
+    class Book:
+        parameters = dataclasses.replace(cycle_inputs.rulebook.current().parameters,
+                                         cycle_start_weeks=None)
+
+    monkeypatch.setattr(cycle_inputs.rulebook, "current", lambda: Book())
+    assert cycle_inputs.declared() is False
 
 
 def test_the_habits_give_the_minutes_left_for_running_when_every_day_states_them():
