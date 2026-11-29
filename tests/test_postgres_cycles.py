@@ -196,7 +196,7 @@ def test_a_week_is_held_by_the_version_whose_trame_has_it(store):
 def test_a_session_keeps_the_key_session_it_runs_and_a_revision_its_overrides(store):
     from test_weekly_plan import revision, session
     found = _apply(store, _general(), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
-    [key] = [key for key in found.trame.keys if key.week == "2030-W12"]
+    key = next(key for key in found.trame.keys if key.week == "2030-W12" and key.position == 1)
     overrides = [{"target": "key_dose", "session": "w12-q", "reason": "athlete_choice",
                   "prediction": "p-step"}]
     written = store.append_plan_revision("2030-W12", revision(

@@ -80,7 +80,8 @@ def _key(key: Key, refs: intensity.References) -> str:
                            role=text.FLAGSHIP if key.role == KeyRole.FLAGSHIP else "",
                            workout=key.workout if key.session_type is None else
                            text.TYPED.format(workout=key.workout, type=key.session_type,
-                                             level=key.level),
+                                             level=key.level,
+                                             slot=text.SLOT_ROLES.get(str(key.slot_role), "")),
                            dose=_dose(key.dose),
                            intensity=_intensity(key.intensity, refs)).strip()
 

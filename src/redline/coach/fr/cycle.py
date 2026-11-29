@@ -43,8 +43,9 @@ SEGMENT = " dont {km:g} km {intensity}"
 KEYS = " ; {keys}"
 KEY = "[{position}] {role}{workout} {dose} {intensity}"
 FLAGSHIP = "★ "
-#: A key session served from a session type, at its intent's level.
-TYPED = "{workout} {type} niveau {level}"
+#: A key session served from a session type, at its intent's level, and its role.
+TYPED = "{workout} {type} niveau {level}{slot}"
+SLOT_ROLES = {"hard": " (dure)", "moderate": " (seuil)", "reminder": " (rappel, sur un footing)"}
 TEST = "[0] test 1 200 m puis 3 600 m à fond (calibration)"
 FIRST = "[{position}] 1re fois : {label}, sur la SL"
 DOSE = "{reps} × {duration}, récup {recovery}"
@@ -92,6 +93,8 @@ FALLEN_TEXT = {
               "semaines de construction",
     "availability": "temps disponible : {value} min/sem au lieu de {reference}, une semaine "
                     "restante n'y tient plus ou le pic plafonné pourrait monter",
+    "runs_per_week": "jours de course : {value} par semaine au lieu de {reference}, les "
+                     "semaines de la trame ne tiennent plus",
     "goal_time": "chrono objectif changé",
     "calibration": "nouvelle calibration en vigueur",
 }

@@ -5,12 +5,13 @@ and holds as long as the rest of its trame stays reachable by the rules it was g
 with. There is no tolerance in percent: a hypothesis falls when what is left of the trame
 can no longer be reached from where the athlete stands.
 
-- Volume held: the peak ahead is reached from what a closed week ran, climbing at most
-  `ramp_max_pct` a build week that is not a deload. Each of the last two closed weeks of
-  the version is read alone, the weeks planned low left out as the generator's start
-  leaves them; the hypothesis falls only when both fall short, so one poor week never
-  does (a mean over several weeks would carry it for as many). Once the peak week has
-  passed, nothing is checked.
+- Volume held: the highest volume planned on the build weeks ahead is reached, by the
+  last of them that plans it, from what a closed week ran, climbing at most
+  `ramp_max_pct` a build week that is not a deload. Each
+  of the last two closed weeks of the version is read alone, the weeks planned low left
+  out as the generator's start leaves them; the hypothesis falls only when both fall
+  short, so one poor week never does (a mean over several weeks would carry it for as
+  many). Once no build week is left, nothing is checked.
 - Long run held: the same reading for the trame's longest long run, from the longest
   run of each of those weeks, climbing at most `long_step_max_pct` a build week.
 - Lineage position: each intent reaches the level of its last key session before the
@@ -24,6 +25,8 @@ can no longer be reached from where the athlete stands.
   falls.
 - Availability: the minutes the habits leave for a week changed, and a week ahead no
   longer fits them at the frozen easy pace, or a peak the time capped could now climb.
+- Runs a week: the days a week the habits leave open to a run changed; they shape every
+  week of the trame (`cycle_templates.WeekRule`).
   The days stated for one week are the draft's, never a hypothesis.
 - Goal: the race's day, distance, terrain or first times changed.
 - Goal time, calibration: changed, they render the paces again; the trame holds.
@@ -53,7 +56,8 @@ from .vocabulary import CycleKind, HypothesisKind, HypothesisOutcome, KeyRole, P
 #: The fallen hypotheses that call for a new version.
 REPLANNING = frozenset({HypothesisKind.VOLUME_HELD, HypothesisKind.LONG_RUN_HELD,
                         HypothesisKind.LINEAGE_POSITION, HypothesisKind.FIRSTS,
-                        HypothesisKind.AVAILABILITY, HypothesisKind.GOAL})
+                        HypothesisKind.AVAILABILITY, HypothesisKind.RUNS_PER_WEEK,
+                        HypothesisKind.GOAL})
 #: A trame's volumes are rounded to 0.1 km: a reach within half of it reaches.
 ROUNDING_KM = 0.05
 #: The closed weeks a fallen volume persists over.
@@ -88,6 +92,9 @@ class Observed:
     goal: Goal | None
     #: The transition kinds already run.
     firsts_done: frozenset[str] = frozenset()
+    #: The days a week the habits leave open to a run, for the week after `today`; None:
+    #: not read.
+    runs_per_week: int | None = None
 
 
 @dataclass(frozen=True)
@@ -136,13 +143,14 @@ def _reach(trame: Trame, observed: Observed, kind: HypothesisKind,
     of the last two closed weeks ran, climbing at most `step_pct` a build week."""
     current = iso_week.of(observed.today)
     builds = [week for week in trame.weeks if _build(week)]
-    if not builds:
+    ahead = [week for week in builds if week.label >= current]
+    if not ahead:
         return None
-    peak = max(planned(week) for week in builds)
-    peak_week = next(week.label for week in builds if planned(week) == peak)
+    peak = max(planned(week) for week in ahead)
+    peak_week = [week.label for week in ahead if planned(week) == peak][-1]
     read = [week for week in observed.weeks
             if week.label < current and trame.week(week.label) is not None][:VOLUME_READINGS]
-    if peak_week < current or len(read) < VOLUME_READINGS:
+    if len(read) < VOLUME_READINGS:
         return None
     step = 1 + step_pct / 100
     reaches = []
@@ -204,6 +212,15 @@ def _capacity_km(minutes: int | None, pace_s: float) -> float | None:
     return None if minutes is None else minutes * 60 / pace_s
 
 
+def _runs(trame: Trame, observed: Observed) -> Fallen | None:
+    """The runs a week the habits leave changed: the week the trame was shaped on no
+    longer holds."""
+    frozen, now = trame.hypotheses.runs_per_week, observed.runs_per_week
+    if frozen is None or now is None or now == frozen:
+        return None
+    return Fallen(HypothesisKind.RUNS_PER_WEEK, float(now), float(frozen))
+
+
 def _availability(trame: Trame, observed: Observed) -> Fallen | None:
     inputs = trame.hypotheses
     if observed.minutes_per_week == inputs.minutes_per_week or not inputs.easy_pace_s:
@@ -251,7 +268,8 @@ def check(trame: Trame, observed: Observed) -> Review:
         return HOLDS
     fallen: list[Fallen] = []
     for found in (_volume(trame, observed), _long_run(trame, observed),
-                  _firsts(trame, observed), _availability(trame, observed)):
+                  _firsts(trame, observed), _availability(trame, observed),
+                  _runs(trame, observed)):
         if found is not None:
             fallen.append(found)
     fallen += _lineages(trame, observed)

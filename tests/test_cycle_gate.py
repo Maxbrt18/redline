@@ -22,7 +22,7 @@ from redline.model.vocabulary import (
 TEMPLATES = cycle_templates.parse(cycle_templates.DEFAULT.read_text(encoding="utf-8"),
                                   cycle_templates.DEFAULT)
 WEEK = "2030-W49"
-INPUTS = generator.Inputs(WEEK, 40, 14, 50, 10, 10)
+INPUTS = generator.Inputs(WEEK, 40, 14, 50, 10, 10, runs_per_week=4)
 #: The first threshold at 3.5 m/s: the general key session's band, 95 to 100 % of it.
 REFS = intensity.References(first_threshold_mps=3.5)
 FAST, SLOW = 1000 / 3.5, 1000 / (3.5 * 0.95)
@@ -138,8 +138,8 @@ def test_a_session_runs_its_key_session_within_its_level_one_beyond_with_an_over
     wrong = _session("q-1", "hills", key_position=1, reps=6, rep_seconds=60)
     assert any("runs the key session 1, a threshold, as a hills" in line
                for line in cycle_gate.errors(frame, _revision(20, wrong), None))
-    assert "no key session at position 2" in cycle_gate.errors(
-        frame, _revision(20, _session("q-1", "threshold", key_position=2)), None)[0]
+    assert "no key session at position 5" in cycle_gate.errors(
+        frame, _revision(20, _session("q-1", "threshold", key_position=5)), None)[0]
     assert "name its session_type and level" in cycle_gate.errors(
         frame, _revision(20, _threshold(session_type=None, level=None)), None)[0]
     step = _threshold(level=2, reps=3)
@@ -189,3 +189,18 @@ def test_a_key_session_s_pace_stays_in_its_band_or_takes_an_override():
                                     intensity.References())
     assert cycle_gate.errors(uncalibrated, _revision(20, fast), None) == [], \
         "no band without the reference"
+
+
+def test_the_week_s_reminder_rides_on_an_easy_run_at_its_level_never_as_a_quality():
+    frame = _general_frame()
+    reminder = next(key for key in frame.keys if key.slot_role == "reminder")
+    strides = _session("e-1", "strides", key_position=reminder.position, reps=reminder.size,
+                       rep_seconds=reminder.dose.get("rep_seconds"),
+                       recovery_seconds=reminder.dose.get("recovery_seconds"),
+                       session_type=reminder.session_type, level=0)
+    assert cycle_gate.errors(frame, _revision(20, _threshold(), strides), None) == [], \
+        "one quality and its reminder"
+    harder = {**strides, "level": 1}
+    assert "above the key session's level 0" in cycle_gate.errors(
+        frame, _revision(20, _threshold(), harder), None)[0]
+

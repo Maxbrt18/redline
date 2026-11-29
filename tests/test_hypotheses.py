@@ -29,8 +29,8 @@ INPUTS = generator.Inputs("2031-W02", 40, 14, 50, 10, 10, minutes_per_week=360,
                           lineages=(("threshold", 1),), types_run=("threshold-3min",))
 #: A Wednesday of the specific block, two build weeks before the peak (2031-W12).
 SPECIFIC_DAY = dt.date(2031, 3, 5)
-#: The threshold level the trame plans in 2031-W10.
-PLANNED_THRESHOLD = 4
+#: The threshold's last level before the taper, in the deload of 2031-W11.
+PLANNED_THRESHOLD = 3
 
 
 def _trame(inputs: generator.Inputs = INPUTS, goal: generator.Goal = GOAL) -> generator.Trame:
@@ -83,12 +83,13 @@ def test_one_short_week_never_drops_the_volume():
 
 def test_two_short_weeks_from_which_the_ramp_misses_the_peak_drop_the_volume():
     trame = _trame()
-    weeks = _weeks(("2031-W09", 40.0, 16.0), ("2031-W08", 40.0, 14.5))
+    weeks = _weeks(("2031-W09", 38.0, 16.0), ("2031-W08", 36.0, 14.5))
     review = hypotheses.check(trame, _observed(trame, weeks=weeks))
     assert review.outcome == HypothesisOutcome.REPLAN
-    # From 2031-W09, two build weeks climb to the peak of 2031-W12, the deload aside.
-    assert review.fallen == (Fallen(HypothesisKind.VOLUME_HELD, round(40 * 1.1 ** 2, 1),
-                                    58.6),)
+    # From 2031-W09, two build weeks climb to the last week of the plateau, 2031-W12, the
+    # deload aside.
+    assert review.fallen == (Fallen(HypothesisKind.VOLUME_HELD, round(38 * 1.1 ** 2, 1),
+                                    48.4),)
 
 
 def test_two_short_weeks_the_ramp_still_lifts_to_the_peak_hold():
@@ -116,12 +117,12 @@ def test_once_the_peak_has_passed_the_volume_is_not_checked():
 
 def test_two_weeks_whose_long_runs_the_step_cannot_lift_drop_the_long_run():
     trame = _trame()
-    short = _weeks(("2031-W09", 53.2, 12.0), ("2031-W08", 48.4, 11.0))
+    short = _weeks(("2031-W09", 48.4, 11.0), ("2031-W08", 48.4, 10.0))
     review = hypotheses.check(trame, _observed(trame, weeks=short))
-    # From 2031-W09, two build weeks lift the long run to the 17.6 km of 2031-W12.
-    assert review.fallen == (Fallen(HypothesisKind.LONG_RUN_HELD, round(12 * 1.1 ** 2, 1),
-                                    17.6),)
-    one = _weeks(("2031-W09", 53.2, 12.0), ("2031-W08", 48.4, 14.5))
+    # From 2031-W09, two build weeks lift the long run to the 14.5 km of 2031-W12.
+    assert review.fallen == (Fallen(HypothesisKind.LONG_RUN_HELD, round(11 * 1.1 ** 2, 1),
+                                    14.5),)
+    one = _weeks(("2031-W09", 48.4, 12.0), ("2031-W08", 48.4, 14.5))
     assert hypotheses.check(trame, _observed(trame, weeks=one)) == hypotheses.HOLDS
 
 
@@ -129,15 +130,17 @@ def test_a_lineage_too_many_levels_behind_its_last_planned_one_drops_its_positio
     trame = _trame()
     review = hypotheses.check(trame, _observed(trame, lineages=(("threshold", 2),)))
     assert review.outcome == HypothesisOutcome.REPLAN
-    # 2031-W10 and 2031-W12 are left, one climb between them: level 2 reaches 3, not the
-    # 4 planned.
-    assert review.fallen == (Fallen(HypothesisKind.LINEAGE_POSITION, 2.0, 1.0, "threshold"),)
+    # The threshold's last key session before the taper is the deload of 2031-W11, at
+    # level 3: from 2031-W10, no exposure outside the deloads is left to climb from 2.
+    assert review.fallen == (Fallen(HypothesisKind.LINEAGE_POSITION, 1.0, 0.0, "threshold"),)
 
 
 def test_a_lineage_one_level_behind_with_one_exposure_to_climb_holds():
     trame = _trame()
-    review = hypotheses.check(trame, _observed(trame, lineages=(("threshold", 3),)))
-    assert review == hypotheses.HOLDS
+    day = dt.date(2031, 2, 5)
+    review = hypotheses.check(trame, _observed(trame, day, lineages=(("threshold", 2),)))
+    assert HypothesisKind.LINEAGE_POSITION not in _kinds(review), \
+        "2031-W06 and 2031-W08 are left: one climb from 2 reaches the 3 planned"
 
 
 def test_a_lineage_ahead_of_its_trame_holds():
@@ -157,9 +160,9 @@ def test_a_version_generated_from_doses_has_no_level_to_read():
 
 def test_fewer_minutes_a_week_ahead_no_longer_fits_drop_the_availability():
     trame = _trame()
-    review = hypotheses.check(trame, _observed(trame, minutes_per_week=300))
+    review = hypotheses.check(trame, _observed(trame, minutes_per_week=250))
     assert review.outcome == HypothesisOutcome.REPLAN
-    assert review.fallen == (Fallen(HypothesisKind.AVAILABILITY, 300.0, 360.0),)
+    assert review.fallen == (Fallen(HypothesisKind.AVAILABILITY, 250.0, 360.0),)
 
 
 def test_other_minutes_every_week_ahead_still_fits_hold():
@@ -205,7 +208,7 @@ def test_two_causes_found_the_same_day_ask_for_one_review():
     trame = _trame()
     version = uuid.uuid4()
     review = hypotheses.check(trame, _observed(
-        trame, minutes_per_week=300, goal=dataclasses.replace(GOAL, on=dt.date(2031, 4, 13)),
+        trame, minutes_per_week=250, goal=dataclasses.replace(GOAL, on=dt.date(2031, 4, 13)),
         calibration_on=dt.date(2031, 3, 1)))
     assert review.replanning == (HypothesisKind.AVAILABILITY, HypothesisKind.GOAL)
     assert hypotheses.review_key(version, review) == f"plan-review:{version}:availability+goal"
@@ -229,3 +232,13 @@ def test_first_times_left_with_no_room_on_the_build_weeks_left_replan():
         == hypotheses.HOLDS, "build weeks are left: the first slides"
     changed = hypotheses.check(trame, _observed(trame, goal=GOAL))
     assert changed.fallen == (Fallen(HypothesisKind.GOAL, field="firsts"),)
+
+
+def test_other_days_a_week_to_run_drop_the_runs_a_week():
+    trame = _trame(dataclasses.replace(INPUTS, runs_per_week=5))
+    assert hypotheses.check(trame, _observed(trame, runs_per_week=5)) == hypotheses.HOLDS
+    review = hypotheses.check(trame, _observed(trame, runs_per_week=4))
+    assert review.outcome == HypothesisOutcome.REPLAN
+    assert review.fallen == (Fallen(HypothesisKind.RUNS_PER_WEEK, 4.0, 5.0),)
+    assert hypotheses.check(_trame(), _observed(_trame(), runs_per_week=4)) == \
+        hypotheses.HOLDS, "a version that froze no runs a week compares none"
