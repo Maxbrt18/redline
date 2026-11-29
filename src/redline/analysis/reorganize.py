@@ -23,6 +23,16 @@ Preferences (bent, the variant stays, ranked after, and says so):
   - the long run off its weekdays, unless the athlete pinned it;
   - a group run left without a session, when it was not required;
   - a session on a day the plan kept for rest.
+The shape of the week, when its sessions say what they are to it (`Item.role`), ranks
+after the long run's days and the group, before the moves, after the method's week:
+  - no run on the eve of the long run when the week rests before it
+    (`Rules.rest_before_long`), else no quality there;
+  - the reminder neither on the eve of the long run nor the day after the hard session;
+  - an easy run between the hard session and the easier threshold;
+  - the hard session as far before the long run as the days allow, the easier threshold
+    as far from it, the reminder as far from the long run;
+  - the runs spread over the week: the longest gap between two running days, the next
+    week's first included, as short as the days allow.
 """
 
 from __future__ import annotations
@@ -35,7 +45,7 @@ from enum import StrEnum
 
 from redline.model import session_kinds
 from redline.model.program import Program
-from redline.model.vocabulary import DayKind, GroupPace, SessionPriority
+from redline.model.vocabulary import DayKind, GroupPace, SessionPriority, SlotRole
 from redline.model.week_days import Request
 
 #: A session fits a group when it runs this close to the group's duration.
@@ -72,6 +82,8 @@ class Item:
     impact: bool
     gaps: tuple[tuple[str, int], ...]
     held_until: dt.date | None
+    #: What the session is to its week's shape; None: the shape does not read it.
+    role: SlotRole | None = None
 
     @property
     def long(self) -> bool:
@@ -90,6 +102,8 @@ class Rules:
     load_margin_pct: int | None = None
     long_run_weekdays: tuple[int, ...] = ()
     pain_signal: bool = False
+    #: The week rests the day before its long run; else only no quality goes there.
+    rest_before_long: bool = False
 
 
 @dataclass(frozen=True)
@@ -144,7 +158,8 @@ Effort = Callable[[dict], float | None]
 
 
 def items(sessions: list[dict], gates: list[dict], program: Program | None,
-          effort: Effort | None = None) -> list[Item]:
+          effort: Effort | None = None,
+          roles: dict[str, SlotRole] | None = None) -> list[Item]:
     """The sessions a search works with; a rest day is a day, not a session.
 
     A session's load is its minutes times its expected RPE (`effort`); a session without
@@ -174,7 +189,7 @@ def items(sessions: list[dict], gates: list[dict], program: Program | None,
             strength=session["kind"] == session_kinds.STRENGTH,
             impact=bool(note and program and routine and program.impact(routine, drop)),
             gaps=tuple(sorted((note.get("min_gap_h") or {}).items())) if note else (),
-            held_until=held.get(session["id"])))
+            held_until=held.get(session["id"]), role=(roles or {}).get(session["id"])))
     return out
 
 
@@ -335,6 +350,44 @@ def _load_peak(placed: dict[str, dt.date], by_id: dict[str, Item], week: _Week) 
                for start in range(len(loads) - LOAD_WINDOW_DAYS + 1))
 
 
+def _days(later: dt.date, earlier: dt.date) -> int:
+    """The days from `earlier` to the next `later` of its weekday, within a week."""
+    return (later - earlier).days % 7 or 7
+
+
+def _shape(placed: dict[str, dt.date], by_id: dict[str, Item], week: _Week) -> tuple:
+    """How far the placement stands from the method's week, a rank: the rules it bends,
+    then the distances it shortens; nothing when no session says its role."""
+    roles = {by_id[item_id].role: date for item_id, date in placed.items()
+             if by_id[item_id].role is not None}
+    if not roles:
+        return ()
+    runs = {item_id: date for item_id, date in placed.items() if not by_id[item_id].strength}
+    long_day = next((date for item_id, date in runs.items() if by_id[item_id].long), None)
+    hard, moderate = roles.get(SlotRole.HARD), roles.get(SlotRole.MODERATE)
+    reminder = roles.get(SlotRole.REMINDER)
+    bent = 0
+    if long_day is not None:
+        eve = long_day - dt.timedelta(days=1)
+        on_eve = [item_id for item_id, date in runs.items() if date == eve]
+        bent += any(week.rules.rest_before_long or by_id[item_id].role
+                    in (SlotRole.HARD, SlotRole.MODERATE) for item_id in on_eve)
+        bent += reminder == eve
+    if hard is not None:
+        bent += reminder == hard + dt.timedelta(days=1)
+    if hard is not None and moderate is not None:
+        between = sorted((hard, moderate))
+        bent += not any(between[0] < date < between[1] and not by_id[item_id].demanding
+                        for item_id, date in runs.items())
+    far = (-_days(long_day, hard) if long_day and hard else 0,
+           -abs((moderate - hard).days) if hard and moderate else 0,
+           -_days(long_day, reminder) if long_day and reminder else 0)
+    days = sorted(set(runs.values()))
+    gap = max(((b - a).days for a, b in itertools.pairwise([*days, days[0] + dt.timedelta(7)])),
+              default=0) if days else 0
+    return (bent, *far, gap)
+
+
 def _assess(placed: dict[str, dt.date], dropped: tuple[Item, ...], by_id: dict[str, Item],
             week: _Week, pins: dict[str, dt.date], plan_peak: float) -> tuple[tuple, Variant] | None:
     notes: list[Note] = []
@@ -376,7 +429,8 @@ def _assess(placed: dict[str, dt.date], dropped: tuple[Item, ...], by_id: dict[s
     moves = tuple(Move(i, by_id[i].home, date) for i, date in sorted(placed.items(), key=lambda p: (p[1], p[0]))
                   if date != by_id[i].home)
     rank = (len(dropped), tuple(sorted((_WEIGHT[item.priority] for item in dropped), reverse=True)),
-            sum(item.load for item in dropped), long_off, uncarried, key_moved, bent, -key_on_more, len(moves),
+            sum(item.load for item in dropped), long_off, uncarried,
+            _shape(placed, by_id, week), key_moved, bent, -key_on_more, len(moves),
             tuple(sorted((date, i) for i, date in placed.items())))
     return rank, Variant(moves=moves, dropped=tuple(item.id for item in dropped),
                          notes=tuple(notes), carried=carried, around_min=around,

@@ -9,11 +9,15 @@ The draft is a whole revision (`weekly_plan.REVISION_SCHEMA`), from arguments on
   generated from doses keeps its dose;
 - the long run at the week's long run; the race itself in the race's week; the first
   times the week carries (`cycles.firsts_due`) on its long run, then on its easy runs;
-- easy runs that bring the week to its volume, as many as the week before had;
+- easy runs that bring the week to its volume: as many as the runs a week the version was
+  shaped on leave beside its key sessions and its long run (as many as the week before had
+  for a version that does not say them), one of them the short jog its runs ask for; the
+  week's reminder rides on one of them;
 - the strength sessions of the week before, on the same weekdays;
 - every session placed on the athlete's days by the reorganisation's search
-  (`redline.analysis.reorganize`): the same filters, the same ranking. A session the days
-  cannot hold is left out, an easy run first.
+  (`redline.analysis.reorganize`): the same filters, the same ranking, the shape of the
+  week read from each key session's role. A session the days cannot hold is left out, an
+  easy run first.
 
 A key session's distance is estimated: its work and recoveries at the easy pace, plus a
 warm-up and a cool-down. The draft carries no decision: the coach's revision says what
@@ -29,8 +33,16 @@ from typing import Any
 
 from redline.coach.fr import plan as text
 from redline.coach.fr import session_labels
+from redline.model import (
+    cycle_templates,
+    iso_week,
+    paths,
+    rulebook,
+    session_kinds,
+    session_types,
+    week_days,
+)
 from redline.model import cycles as cycle_model
-from redline.model import iso_week, paths, rulebook, session_kinds, session_types, week_days
 from redline.model import program as strength_program
 from redline.model import race as race_model
 from redline.model.notes import NoteError
@@ -38,7 +50,7 @@ from redline.model.plan_generator import Key, Week
 from redline.model.program import Program
 from redline.model.progression import Dose
 from redline.model.session_types import SessionTypes
-from redline.model.vocabulary import KeyRole, SessionPriority, SessionStatus
+from redline.model.vocabulary import KeyRole, SessionPriority, SessionStatus, SlotRole
 from redline.model.week_days import Request
 from redline.model.weekly_plan import active
 
@@ -69,7 +81,8 @@ class Frame:
     lineages: Mapping[str, int]
     catalogue: SessionTypes
     easy_pace_s: float | None
-    #: The easy runs the week before had: the draft writes as many.
+    #: The easy runs the week before had: the draft writes as many when the version
+    #: does not say the runs a week.
     easy_runs: int
     #: The strength sessions of the week before, as written.
     strength: tuple[dict, ...]
@@ -80,6 +93,10 @@ class Frame:
     race: tuple[dt.date, float, str] | None = None
     #: The transition kinds of the first times the week carries.
     firsts: tuple[str, ...] = ()
+    #: The runs a week the version was shaped on; None: the week before's easy runs.
+    runs: int | None = None
+    #: The short easy run a week of that many runs adds, in km; None: none.
+    short_jog_km: float | None = None
 
 
 def _served(key: Key, frame: Frame) -> tuple[Dose | None, int | None]:
@@ -116,11 +133,29 @@ def _run(identifier: str, title: str, workout: str, date: str, km: float, *,
             "demanding": demanding, "priority": priority, "sources": list(SOURCES)}
 
 
+def _typed(session: dict, key: Key, frame: Frame, pace: float,
+           km: float | None = None) -> dict:
+    """A run that serves a key session: its link, its dose and level, its distance, the
+    key session's estimated unless the run it rides on has one."""
+    dose, level = _served(key, frame)
+    typed = {**session, "key_position": key.position,
+             "distance_target_km": km if km is not None else _key_km(dose, pace)}
+    if dose is not None:
+        for name in ("reps", "rep_seconds", "recovery_seconds"):
+            if dose.get(name) is not None:
+                typed[name] = _int(dose.get(name))
+    if key.session_type is not None and level is not None:
+        typed["session_type"], typed["level"] = key.session_type, level
+    return typed
+
+
 def _sessions(frame: Frame) -> list[dict]:
     prefix = frame.week.lower()
     pace = frame.easy_pace_s or DEFAULT_PACE_S
     sessions: list[dict] = []
-    keys = [key for key in frame.keys if key.role != KeyRole.FIRST]
+    keys = [key for key in frame.keys
+            if key.role != KeyRole.FIRST and key.slot_role != SlotRole.REMINDER]
+    reminder = next((key for key in frame.keys if key.slot_role == SlotRole.REMINDER), None)
     for index, key in enumerate(keys):
         day = _day(frame.week, KEY_DAYS[index % len(KEY_DAYS)])
         if key.role == KeyRole.TEST:
@@ -129,18 +164,9 @@ def _sessions(frame: Frame) -> list[dict]:
                                     priority=SessionPriority.KEY),
                              "key_position": key.position})
             continue
-        dose, level = _served(key, frame)
         session = _run(f"{prefix}-key-{key.position}", session_labels.name(key.workout),
-                       key.workout, day, _key_km(dose, pace), demanding=True,
-                       priority=SessionPriority.KEY)
-        session["key_position"] = key.position
-        if dose is not None:
-            for name in ("reps", "rep_seconds", "recovery_seconds"):
-                if dose.get(name) is not None:
-                    session[name] = _int(dose.get(name))
-        if key.session_type is not None and level is not None:
-            session["session_type"], session["level"] = key.session_type, level
-        sessions.append(session)
+                       key.workout, day, 0.0, demanding=True, priority=SessionPriority.KEY)
+        sessions.append(_typed(session, key, frame, pace))
     if frame.race is not None:
         on, km, name = frame.race
         sessions.append(_run(f"{prefix}-race", name, session_kinds.RACE, on.isoformat(), km,
@@ -152,15 +178,33 @@ def _sessions(frame: Frame) -> list[dict]:
                              priority=SessionPriority.KEY))
     left = frame.bound.volume_km - sum(session["distance_target_km"] for session in sessions
                                        if session["date"] <= _day(frame.week, 6))
-    count = min(max(frame.easy_runs, 1), len(EASY_DAYS))
+    if frame.runs is None:
+        count = min(max(frame.easy_runs, 1), len(EASY_DAYS))
+    else:
+        count = min(max(frame.runs - len(sessions), 0), len(EASY_DAYS))
+    short = frame.short_jog_km if count > 1 else None
+    if short is not None:
+        left -= short
+        count -= 1
     while count > 1 and left / count < EASY_MIN_KM:
         count -= 1
-    if left >= EASY_MIN_KM:
+    easy: list[dict] = []
+    if count and left >= EASY_MIN_KM:
         each = round(left / count * 2) / 2
-        for index in range(count):
-            sessions.append(_run(f"{prefix}-easy-{index + 1}", session_labels.name(session_kinds.EASY),
-                                 session_kinds.EASY, _day(frame.week, EASY_DAYS[index]), each,
-                                 demanding=False, priority=SessionPriority.SUPPORT))
+        easy = [_run(f"{prefix}-easy-{index + 1}", session_labels.name(session_kinds.EASY),
+                     session_kinds.EASY, _day(frame.week, EASY_DAYS[index]), each,
+                     demanding=False, priority=SessionPriority.SUPPORT)
+                for index in range(count)]
+        if short is not None:
+            easy.append(_run(f"{prefix}-easy-{count + 1}", session_labels.name(session_kinds.EASY),
+                             session_kinds.EASY, _day(frame.week, EASY_DAYS[count]), short,
+                             demanding=False, priority=SessionPriority.SUPPORT))
+    if reminder is not None and easy:
+        carrier = easy[0]
+        easy[0] = _typed({**carrier, "title": session_labels.name(session_kinds.STRIDES),
+                          "workout": session_kinds.STRIDES}, reminder, frame, pace,
+                         km=carrier["distance_target_km"])
+    sessions += easy
     carriers = [session for workout in (session_kinds.LONG, session_kinds.EASY)
                 for session in sessions if session["workout"] == workout]
     for session, transition in zip(carriers, frame.firsts, strict=False):
@@ -177,7 +221,11 @@ def _sessions(frame: Frame) -> list[dict]:
 def _placed(frame: Frame, sessions: list[dict]) -> list[dict]:
     """The sessions on the athlete's days, as the reorganisation's best variant puts
     them; the ones it leaves out are dropped."""
-    found = reorganize.reorganise(reorganize.items(sessions, [], frame.program),
+    roles = {key.position: key.slot_role for key in frame.keys if key.slot_role is not None}
+    found = reorganize.reorganise(reorganize.items(
+        sessions, [], frame.program,
+        roles={session["id"]: roles[session["key_position"]] for session in sessions
+               if session.get("key_position") in roles}),
                                   iso_week.dates(frame.week), iso_week.monday(frame.week),
                                   frame.request, frame.rules)
     if not found.variants:
@@ -241,6 +289,8 @@ def frame(store: Any, week: str, today: dt.date) -> Frame | None:
     request = week_days.effective(week, store.habits(dates[0], dates[-1]),
                                   store.stated_days(dates[0], dates[-1]),
                                   week_days.Request({}, {}))
+    runs = version.trame.hypotheses.runs_per_week
+    rule = cycle_templates.load(paths.vault_root()).week
     goal = race_model.active_goal(store)
     race = None
     if goal is not None and iso_week.of(goal.on) == week:
@@ -256,6 +306,8 @@ def frame(store: Any, week: str, today: dt.date) -> Frame | None:
         reorganize.Rules(runs_per_day=parameters.runs_per_day,
                          sessions_per_day=parameters.sessions_per_day,
                          load_margin_pct=parameters.reorganize_load_margin_pct,
-                         long_run_weekdays=parameters.long_run_weekdays),
+                         long_run_weekdays=parameters.long_run_weekdays,
+                         rest_before_long=runs is not None and rule.qualities(runs) <= 1),
         _program(), race,
-        cycle_model.firsts_due(version.trame, week, cycle_inputs.firsts_done(store)))
+        cycle_model.firsts_due(version.trame, week, cycle_inputs.firsts_done(store)), runs,
+        rule.short_jog_km(runs, version.trame.hypotheses.easy_pace_s))

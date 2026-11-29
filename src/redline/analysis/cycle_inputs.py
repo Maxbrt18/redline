@@ -11,7 +11,8 @@ gathers, for a cycle starting the week after `today`,
 - the minutes the athlete's weekly habits leave for running, when every running day
   states them, and their easy pace over the recent weeks;
 - the calibration in force, and whether it is measured and recent;
-- the level each run lineage allows next, and the session types already run.
+- the level each run lineage allows next, and the session types already run;
+- the days a week the habits leave open to a run.
 
 And where the athlete stands for the transitions (`standing`): the same start before its
 floor, without the weeks a cycle planned low.
@@ -65,6 +66,20 @@ def minutes(store: Any, first: dt.date) -> int | None:
             return None
         total += int(habit["minutes"])
     return total
+
+
+def runs_per_week(store: Any, first: dt.date) -> int:
+    """The days of the week from `first` the habits leave open to a run: not off, nor
+    taken by another sport that leaves no run."""
+    days = [first + dt.timedelta(days=offset) for offset in range(7)]
+    habits = store.habits(days[0], days[-1])
+    closed = 0
+    for day in days:
+        habit = week_days.habit_on(habits, day)
+        if habit is not None and (habit["kind"] in NO_RUN or (
+                habit["kind"] == DayKind.OTHER_SPORT and not habit.get("run_too"))):
+            closed += 1
+    return len(days) - closed
 
 
 def _easy_pace(rows: list[ledger.Row], today: dt.date) -> float | None:
@@ -205,4 +220,5 @@ def inputs(store: Any, templates: CycleTemplates, today: dt.date) -> Inputs:
                   minutes(store, iso_week.monday(origin)), _easy_pace(rows, today),
                   calibrated, found.adopted_on if found else None,
                   lineages(store, book, today), parameters.quality_sessions_per_week,
-                  parameters.transitions_per_week, types_run(store))
+                  parameters.transitions_per_week, types_run(store),
+                  runs_per_week(store, iso_week.monday(origin)))

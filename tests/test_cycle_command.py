@@ -86,6 +86,13 @@ def test_without_a_start_window_no_trame_is_generated(monkeypatch):
     assert cycle_inputs.declared() is False
 
 
+def test_the_habits_give_the_days_a_week_left_open_to_a_run():
+    assert cycle_inputs.inputs(store(), TEMPLATES, TODAY).runs_per_week == 7
+    week = [_habit(1, "off"), _habit(3, "other_sport"), _habit(5, "other_sport", run_too=True),
+            _habit(6, "easy", minutes=50)]
+    assert cycle_inputs.inputs(store(habits=week), TEMPLATES, TODAY).runs_per_week == 5
+
+
 def test_the_habits_give_the_minutes_left_for_running_when_every_day_states_them():
     week = [_habit(1, "off"), _habit(2, minutes=45), _habit(3, "other_sport"),
             _habit(4, minutes=60), _habit(5, "off"), _habit(6, "easy", minutes=50),

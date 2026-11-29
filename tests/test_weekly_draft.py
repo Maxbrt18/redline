@@ -10,8 +10,11 @@ import pytest
 import trajectory
 from conftest import CATALOGUE
 
-from redline.analysis import weekly_draft
+from redline.analysis import reorganize, weekly_draft
 from redline.model import iso_week, session_types
+from redline.model.plan_generator import Key
+from redline.model.vocabulary import DayKind, KeyRole, SessionIntent, SlotRole
+from redline.model.week_days import Day, Request
 from redline.model.weekly_plan import draft_change_errors
 from redline.service import plan_revision
 
@@ -82,13 +85,19 @@ def test_a_key_session_is_linked_at_the_trame_s_level_or_its_lineage_s_when_lowe
 def test_the_long_run_the_easy_runs_and_the_volume_come_from_the_week():
     _, found = _frame()
     for runs in (1, 3):
-        drafted = weekly_draft.draft(dataclasses.replace(found, easy_runs=runs), STAMP)
+        drafted = weekly_draft.draft(dataclasses.replace(found, easy_runs=runs, runs=None),
+                                     STAMP)
         sessions = drafted["sessions"]
         [long_run] = [session for session in sessions if session["workout"] == "long"]
         assert long_run["distance_target_km"] == found.bound.long_run_km
-        easy = [session for session in sessions if session["workout"] == "easy"]
-        assert 1 <= len(easy) <= runs
+        easy = [session for session in sessions if session["workout"] in ("easy", "strides")]
+        assert 1 <= len(easy) <= runs, "a version without its runs: the week before's"
         assert drafted["volume_target_km"] <= found.bound.volume_km
+    for runs in (4, 6):
+        drafted = weekly_draft.draft(dataclasses.replace(found, runs=runs), STAMP)
+        assert len([session for session in drafted["sessions"]
+                    if session["kind"] in ("run", "test")]) == runs, \
+            "the runs a week it was shaped on, the calibration test among them"
 
 
 def test_the_strength_of_the_week_before_is_carried_and_the_race_week_runs_the_race():
@@ -166,3 +175,60 @@ def test_the_week_of_a_first_time_carries_it_on_its_long_run():
     drafted = weekly_draft.draft(found, STAMP)
     assert [(session["workout"], session["transition"]) for session in drafted["sessions"]
             if session.get("transition")] == [("long", "reconnaissance")]
+
+
+# ------------------------------------------------------------------ the method's four weeks
+
+
+def _key(week, position, workout, slug, role, intent):
+    kind = CATALOGUE.named(slug)
+    size = session_types.size_at(kind, 0, CATALOGUE.levels, 50)
+    return Key(week, position, workout, KeyRole.KEY, session_types.dose(kind, size),
+               intent=intent, session_type=slug, level=0, size=size, slot_role=role)
+
+
+def _shaped(runs, open_days):
+    """The draft of a week of `runs` runs on the ISO weekdays `open_days`, the others off:
+    a hard session, the easier threshold from five runs, the reminder, the long run; each
+    run's role by its weekday."""
+    _, found = _frame()
+    week = found.week
+    keys = [_key(week, 1, "threshold", "threshold-5min", SlotRole.HARD,
+                 SessionIntent.THRESHOLD)]
+    if runs >= 5:
+        keys.append(_key(week, 2, "threshold", "s1-repetitions", SlotRole.MODERATE,
+                         SessionIntent.FIRST_THRESHOLD))
+    keys.append(_key(week, len(keys) + 1, "strides", "strides", SlotRole.REMINDER,
+                     SessionIntent.SPEED))
+    dates = iso_week.dates(week)
+    request = Request({date: Day(date, DayKind.OFF) for date in dates
+                       if date.isoweekday() not in open_days}, {})
+    frame = dataclasses.replace(
+        found, keys=tuple(keys), runs=runs, short_jog_km=None, strength=(), firsts=(),
+        request=request, race=None,
+        bound=dataclasses.replace(found.bound, volume_km=60.0, long_run_km=18.0),
+        rules=reorganize.Rules(long_run_weekdays=(6, 7), rest_before_long=runs <= 4))
+    roles = {key.position: str(key.slot_role) for key in keys}
+    placed = {}
+    for session in weekly_draft.draft(frame, STAMP)["sessions"]:
+        role = (roles.get(session.get("key_position"))
+                or ("long" if session["workout"] == "long" else "easy"))
+        placed[dt.date.fromisoformat(session["date"]).isoweekday()] = role
+    return placed
+
+
+@pytest.mark.parametrize(("runs", "open_days", "week"), [
+    (4, (2, 4, 5, 7), {2: "hard", 4: "reminder", 5: "easy", 7: "long"}),
+    (5, (2, 4, 5, 6, 7), {2: "hard", 4: "reminder", 5: "moderate", 6: "easy", 7: "long"}),
+    (6, (2, 3, 4, 5, 6, 7), {2: "hard", 3: "easy", 4: "reminder", 5: "moderate", 6: "easy",
+                             7: "long"}),
+])
+def test_the_declared_days_give_the_method_s_week(runs, open_days, week):
+    assert _shaped(runs, open_days) == week
+
+
+def test_three_runs_rest_the_eve_of_the_long_run_and_space_the_two_others():
+    placed = _shaped(3, (2, 4, 6))
+    assert placed[6] == "long" and 5 not in placed
+    assert {placed[2], placed[4]} == {"hard", "reminder"}
+
