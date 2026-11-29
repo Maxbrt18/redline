@@ -41,6 +41,7 @@ from .vocabulary import (
     KeyRole,
     PlanPhase,
     RaceTerrain,
+    SessionIntent,
 )
 
 #: The kinds of cycle whose every week is planned low.
@@ -98,7 +99,8 @@ def hypotheses_of(inputs: Inputs) -> dict:
     data = {spec.name: getattr(inputs, spec.name) for spec in fields(Inputs)}
     data["calibration_on"] = (inputs.calibration_on.isoformat()
                               if inputs.calibration_on is not None else None)
-    data["lineages"] = [[workout, _dose(dose)] for workout, dose in inputs.lineages]
+    data["lineages"] = [[intent, level] for intent, level in inputs.lineages]
+    data["types_run"] = list(inputs.types_run)
     return data
 
 
@@ -117,7 +119,8 @@ def version_values(trame: Trame) -> dict:
             "firsts": list(trame.goal.firsts)},
         "hypotheses": hypotheses_of(trame.hypotheses),
         "risks": [{"kind": str(risk.kind), "value": risk.value, "reference": risk.reference,
-                   "workout": risk.workout, "phase": str(risk.phase) if risk.phase else None}
+                   "workout": risk.workout, "phase": str(risk.phase) if risk.phase else None,
+                   "intent": risk.intent}
                   for risk in trame.risks],
     }
 
@@ -145,7 +148,9 @@ def key_values(trame: Trame) -> list[dict]:
              "intensity_ref": str(key.intensity.ref) if key.intensity else None,
              "intensity_low": key.intensity.band.low if key.intensity else None,
              "intensity_high": key.intensity.band.high if key.intensity else None,
-             "transition": key.transition}
+             "transition": key.transition,
+             "intent": str(key.intent) if key.intent is not None else None,
+             "session_type": key.session_type, "level": key.level, "size": key.size}
             for key in trame.keys]
 
 
@@ -173,12 +178,11 @@ def inputs_of(data: dict) -> Inputs:
                               if spec.name in data}
     values["calibration_on"] = (dt.date.fromisoformat(data["calibration_on"])
                                 if data.get("calibration_on") else None)
-    lineages = []
-    for workout, dose in data.get("lineages") or []:
-        read = _read_dose(dose)
-        if read is not None:
-            lineages.append((str(workout), read))
-    values["lineages"] = tuple(lineages)
+    # A version generated from doses froze each lineage's dose, a list: no level to read.
+    values["lineages"] = tuple((str(intent), int(level))
+                               for intent, level in data.get("lineages") or []
+                               if isinstance(level, int))
+    values["types_run"] = tuple(str(slug) for slug in data.get("types_run") or ())
     return Inputs(**values)
 
 
@@ -197,7 +201,14 @@ def _key(row: dict) -> Key:
                _read_dose(row.get("dose")),
                _intensity(row.get("intensity_ref"), row.get("intensity_low"),
                           row.get("intensity_high")),
-               row.get("transition"))
+               row.get("transition"),
+               SessionIntent(row["intent"]) if row.get("intent") else None,
+               row.get("session_type"), _optional_int(row.get("level")),
+               _optional_int(row.get("size")))
+
+
+def _optional_int(value: Any) -> int | None:
+    return None if value is None else int(value)
 
 
 def trame_of(version: dict, weeks: list[dict], keys: list[dict]) -> Trame:
@@ -206,7 +217,8 @@ def trame_of(version: dict, weeks: list[dict], keys: list[dict]) -> Trame:
     goal = version.get("goal")
     risks = tuple(Risk(TrameRisk(risk["kind"]), float(risk["value"]), float(risk["reference"]),
                        risk.get("workout") or "",
-                       PlanPhase(risk["phase"]) if risk.get("phase") else None)
+                       PlanPhase(risk["phase"]) if risk.get("phase") else None,
+                       risk.get("intent") or "")
                   for risk in version.get("risks") or [])
     ordered_keys = sorted(keys, key=lambda row: (row["iso_week"], row["position"]))
     return Trame(

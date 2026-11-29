@@ -7,10 +7,10 @@ import json
 import uuid
 
 import pytest
+from conftest import CATALOGUE
 
 from redline.model import cycle_templates, cycles, iso_week
 from redline.model import plan_generator as generator
-from redline.model.progression import Dose
 from redline.model.vocabulary import (
     CycleCause,
     CycleVersionState,
@@ -24,8 +24,7 @@ TEMPLATES = cycle_templates.parse(cycle_templates.DEFAULT.read_text(encoding="ut
 INPUTS = generator.Inputs("2030-W49", 42.3, 15.2, 55.0, 10, 10, minutes_per_week=300,
                           easy_pace_s=331.5, calibrated=False,
                           calibration_on=dt.date(2030, 9, 1),
-                          lineages=(("threshold", Dose.of(reps=4, rep_seconds=540,
-                                                          recovery_seconds=60)),))
+                          lineages=(("threshold", 4),), types_run=("threshold-5min",))
 
 
 def _trames():
@@ -33,8 +32,9 @@ def _trames():
     goal = generator.Goal(dt.date(2031, 4, 13), 42.2, RaceTerrain.ROAD, 12600,
                           ("night",))
     return {
-        "preparation": generator.candidates(template, goal, INPUTS)[1],
-        "general": generator.general(TEMPLATES.general_at(GeneralLevel.PROGRESS), INPUTS),
+        "preparation": generator.candidates(template, goal, INPUTS, CATALOGUE)[1],
+        "general": generator.general(TEMPLATES.general_at(GeneralLevel.PROGRESS), INPUTS,
+                                     CATALOGUE),
         "recovery": generator.recovery(TEMPLATES.recovery_after(42.2), INPUTS),
         "rebuild": generator.rebuild(TEMPLATES.rebuild, INPUTS),
     }
@@ -62,14 +62,33 @@ def test_a_trame_read_back_from_its_rows_is_the_same_trame(kind):
     assert found.last_week == trame.weeks[-1].label
 
 
+def test_a_version_generated_from_doses_reads_back_its_doses_without_a_level():
+    trame = _trames()["preparation"]
+    values = cycles.version_values(trame)
+    values["hypotheses"] = {**values["hypotheses"], "types_run": None,
+                            "lineages": [["threshold", [["reps", 4], ["rep_seconds", 540]]]]}
+    values["risks"] = [{"kind": "arrival_unreached", "value": 1.0, "reference": 0.0,
+                        "workout": "threshold", "phase": "specific"}]
+    keys = [{**row, "intent": None, "session_type": None, "level": None, "size": None}
+            for row in cycles.key_values(trame)]
+    row = {**_stored(values), "starts_on": values["starts_on"], "ends_on": values["ends_on"],
+           "id": uuid.uuid4(), "cycle_key": uuid.uuid4(), "version": 1, "state": "active",
+           "cause": {"kind": "transition"}, "race_key": None, "level": None}
+    found = cycles.from_rows(row, _stored(cycles.week_values(trame)), _stored(keys)).trame
+    assert found.hypotheses.lineages == () and found.hypotheses.types_run == ()
+    assert [risk.kind for risk in found.risks] == [generator.TrameRisk.ARRIVAL_UNREACHED]
+    key = next(key for key in found.keys if key.dose is not None)
+    assert (key.session_type, key.level) == (None, None) and key.dose.get("reps")
+
+
 def test_a_version_spans_whole_weeks():
     trame = _trames()["general"]
     values = cycles.version_values(trame)
     assert values["starts_on"] == iso_week.monday("2030-W49")
     assert values["ends_on"].isoweekday() == 7
     assert values["hypotheses"]["calibration_on"] == "2030-09-01"
-    assert values["hypotheses"]["lineages"] == [
-        ["threshold", [["reps", 4], ["rep_seconds", 540], ["recovery_seconds", 60]]]]
+    assert values["hypotheses"]["lineages"] == [["threshold", 4]]
+    assert values["hypotheses"]["types_run"] == ["threshold-5min"]
 
 
 def test_a_week_carries_its_own_first_times_then_the_ones_missed_while_it_has_room():
