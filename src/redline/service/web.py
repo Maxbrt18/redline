@@ -23,9 +23,10 @@ from typing import Any
 
 from flask import Flask, jsonify, request
 
+from redline.coach.fr import ledger as ledger_text
+from redline.model import commands, paths, strength_log
 from redline.model import notebook_views as views
-from redline.model import paths, strength_log
-from redline.storage.database import expected_schema_revision
+from redline.storage.database import StorageError, expected_schema_revision
 from redline.storage.repository import OperationalStore
 
 from . import clock, persona, strength
@@ -45,6 +46,9 @@ REQUEST_MAX_BYTES = 1024 * 1024
 _CHALLENGE = re.compile(r"[A-Za-z0-9_-]{1,128}")
 
 log = logging.getLogger("redline")
+
+#: Who removes an observation whose activity the athlete deleted on Strava.
+STRAVA_DELETION_ACTOR = "strava-webhook"
 
 
 def _token_matches(expected: str, given: str | None) -> bool:
@@ -211,6 +215,53 @@ def create_app(config: Config, bot: TurnWorker, state: Any,
         if state.proactive.hasten_job(f"strava:{activity_id}", time.time()):
             log.info("Strava activity %s: debrief brought forward (%s)", activity_id, why)
             wake()
+
+    def forget_activity(activity_id: int) -> None:
+        """The athlete deleted the activity on Strava: it leaves the queue and the ledger.
+
+        The removal goes through even when the row carries the athlete's answers: the row
+        would otherwise keep its planned session and its load, the very fault the deletion
+        corrects. The audit keeps the answers and the coach is told, so that they can be
+        carried over to the session that remains. A row the store refuses to remove stays,
+        and the coach is told to settle it.
+        """
+        if state.proactive.drop_job(f"strava:{activity_id}", "activity deleted on Strava"):
+            log.info("Strava activity %s deleted: pending debrief dropped", activity_id)
+        if operational_store is None:
+            return
+        found = operational_store.strava_observation(activity_id)
+        if found is None:
+            log.info("Strava activity %s deleted: no observation to remove", activity_id)
+            return
+        key = found["idempotency_key"]
+        details = {"activity_id": activity_id, "kind": found["kind"],
+                   "day": found["occurred_on"], "key": key}
+        try:
+            operational_store.submit(
+                commands.OBSERVATION_REMOVE,
+                {"idempotency_key": key, "reason": ledger_text.REMOVED_ON_STRAVA},
+                command_key=f"observation-remove:{key}", turn_id="",
+                actor=STRAVA_DELETION_ACTOR)
+        except StorageError as exc:
+            log.warning("Strava activity %s deleted, observation %s kept: %s",
+                        activity_id, key, exc)
+            tell_coach(ledger_text.STRAVA_DELETED_KEPT.format(**details), activity_id)
+            return
+        log.info("Strava activity %s deleted: observation %s removed", activity_id, key)
+        if found["answers"]:
+            tell_coach(ledger_text.STRAVA_DELETED_ANSWERS.format(
+                answers=", ".join(found["answers"]), **details), activity_id)
+
+    def tell_coach(text: str, activity_id: int) -> None:
+        # The ledger is already settled: a failure here must not answer 500, or Strava's
+        # retry would find nothing left to remove and the coach would never hear of it.
+        if not config.allowed_psid:
+            return
+        try:
+            bot.submit_event(config.allowed_psid, "postback", text,
+                             message_id=f"strava:deleted:{activity_id}")
+        except Exception:
+            log.exception("Strava deletion of %s not passed to the coach", activity_id)
     if notebook is not None:
         # A rating that crosses a ceiling does not stay in the notebook: the coach
         # receives it as a message, exactly like a strength report.
@@ -289,7 +340,7 @@ def create_app(config: Config, bot: TurnWorker, state: Any,
         if not isinstance(event, dict):
             return "ok", 200
         aspect = event.get("aspect_type")
-        if event.get("object_type") != "activity" or aspect not in {"create", "update"}:
+        if event.get("object_type") != "activity" or aspect not in {"create", "update", "delete"}:
             return "ok", 200
         # The secret path authenticates the sender; this filter still drops events
         # from another athlete who may have authorized the application.
@@ -310,6 +361,8 @@ def create_app(config: Config, bot: TurnWorker, state: Any,
             log.info("Strava activity %s received: debrief at the latest in %d s",
                      activity_id, config.strava_debrief_delay)
             wake()
+        elif aspect == "delete":
+            forget_activity(activity_id)
         elif isinstance(event.get("updates"), dict) and "title" in event["updates"]:
             # Strava saves title and description together: a renamed title means the
             # athlete has written what they wanted to say about the run. With no

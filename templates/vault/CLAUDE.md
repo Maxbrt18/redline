@@ -42,8 +42,10 @@ d'un niveau. Le doute déclenche une lecture, pas une affirmation prudente mais 
 > **On écrit sur le signal, jamais sur l'occurrence.** Un log sans apprentissage ne sera pas relu.
 
 1. **Une séance a eu lieu ?** → `redline ledger-add`, puis `redline ledger-complete`. La base est
-   l'unique propriétaire ; des faits, pas un jugement. Une ligne qui ne devrait pas exister
-   (séance en double, activité supprimée sur Strava) → `redline ledger-remove --key <clé>
+   l'unique propriétaire ; des faits, pas un jugement. Une activité supprimée sur Strava
+   quitte le registre seule ; si elle portait des réponses de l'athlète, tu en es averti :
+   reporte-les sur la séance qui reste. Une autre ligne qui ne devrait pas exister (séance en
+   double, ligne que la suppression n'a pas pu retirer) → `redline ledger-remove --key <clé>
    --reason "<pourquoi>"`, la clé lue dans `redline fact-read observations`.
 2. **Une décision a-t-elle changé ?** (objectif, plafond, volume, protocole) — si non, tu as
    fini. Si oui → `coaching/decisions.md` (date + raison + prédiction falsifiable), **puis**

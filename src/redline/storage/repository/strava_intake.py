@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Connection
 
-from redline.model import session_cycle, session_kinds
+from redline.model import ledger, session_cycle, session_kinds
 from redline.model.activity import Activity
 from redline.model.vocabulary import CycleState, EnrichmentState, IntakeStatus, MeasurementState
 
@@ -362,6 +362,34 @@ class StravaIntake(SessionCycles):
                 observations.c.athlete_id == self.athlete_id,
                 observations.c.strava_activity_id == int(strava_activity_id),
             )).scalar_one() > 0
+
+    def strava_observation(self, strava_activity_id: int) -> dict | None:
+        """The observation recorded under a Strava activity, or None.
+
+        `answers` names what only the athlete gave it: each known measurement of
+        `ledger.ATHLETE_ANSWERS`, then each zone with a known pain (`pain:<zone>`).
+        """
+        with self.database.engine.connect() as connection:
+            row = connection.execute(sa.select(
+                observations.c.id, observations.c.idempotency_key,
+                observations.c.occurred_on, observations.c.kind,
+                *(observation_metrics.c[f"{metric}_state"] for metric in ledger.ATHLETE_ANSWERS),
+            ).outerjoin(observation_metrics,
+                        observation_metrics.c.observation_id == observations.c.id).where(
+                observations.c.athlete_id == self.athlete_id,
+                observations.c.strava_activity_id == int(strava_activity_id),
+            )).mappings().one_or_none()
+            if row is None:
+                return None
+            zones = connection.execute(sa.select(pain_readings.c.zone).where(
+                pain_readings.c.observation_id == row["id"],
+                pain_readings.c.state == MeasurementState.KNOWN,
+            ).order_by(pain_readings.c.zone)).scalars().all()
+        answers = [metric for metric in ledger.ATHLETE_ANSWERS
+                   if row[f"{metric}_state"] == MeasurementState.KNOWN]
+        return {"idempotency_key": row["idempotency_key"], "occurred_on": row["occurred_on"],
+                "kind": row["kind"],
+                "answers": [*answers, *(ledger.pain_column(zone) for zone in zones)]}
 
     def remove_observation_in(self, connection: Connection, idempotency_key: str,
                               reason: str, *, actor: str) -> uuid.UUID:

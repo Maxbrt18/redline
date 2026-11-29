@@ -64,6 +64,14 @@ class FakeProactiveState:
         job["due"] = due
         return True
 
+    def drop_job(self, job_id: str, cause: str) -> bool:
+        job = next((job for job in self._jobs if job["id"] == job_id
+                    and job["status"] == "pending"), None)
+        if job is None:
+            return False
+        job.update(status="failed", last_error=cause)
+        return True
+
     def expire_jobs(self, now: float) -> int:
         expired = [job for job in self._jobs if job["status"] == "pending"
                    and job["expire_at"] and now > job["expire_at"]]

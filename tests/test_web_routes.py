@@ -14,11 +14,15 @@ import hashlib
 import hmac
 import json
 import time
+from datetime import date
 
 import pytest
 from conftest import RecordingBot
 
-from redline.service.web import create_app
+from redline.coach.fr import ledger as ledger_text
+from redline.model import commands
+from redline.service.web import STRAVA_DELETION_ACTOR, create_app
+from redline.storage import StorageError
 
 SECRET = "app-secret"
 
@@ -337,6 +341,118 @@ def test_an_invalid_activity_id_is_ignored(strava, store, object_id):
     api, _, _ = strava()
     api.post(STRAVA_URL, json=_activity(object_id=object_id))
     assert store.proactive.jobs(active_only=True) == []
+
+
+class FakeLedger:
+    """The two calls a Strava deletion makes on the operational store, recorded."""
+
+    def __init__(self, rows=None, refusal=None):
+        self.rows = dict(rows or {})
+        self.refusal = refusal
+        self.submitted: list = []
+
+    def strava_observation(self, activity_id):
+        return self.rows.get(activity_id)
+
+    def submit(self, kind, payload, *, command_key, turn_id, actor):
+        if self.refusal is not None:
+            raise StorageError(self.refusal)
+        self.submitted.append((kind, payload, turn_id, actor))
+        self.rows = {activity_id: row for activity_id, row in self.rows.items()
+                     if row["idempotency_key"] != payload["idempotency_key"]}
+
+
+def _observed(answers=()):
+    return {"idempotency_key": "strava:90000000007", "occurred_on": date(2026, 8, 15),
+            "kind": "race", "answers": list(answers)}
+
+
+def _deletion(make_config, store, ledger, **overrides):
+    config = make_config(strava_owner_id="777", strava_webhook_secret=STRAVA_PATH_SECRET,
+                         allowed_psid="4242", **overrides)
+    bot = RecordingBot()
+    return create_app(config, bot, store, operational_store=ledger).test_client(), bot
+
+
+def _deleted(owner="777", object_id=90000000007):
+    return dict(_activity(owner=owner, object_id=object_id), aspect_type="delete")
+
+
+def test_a_deleted_activity_leaves_the_ledger_and_the_queue(make_config, store):
+    """The partial track of a race day, deleted on Strava, kept the race and doubled the
+    week: its row goes through the coach's own removal, and its debrief is never sent."""
+    ledger = FakeLedger({90000000007: _observed()})
+    api, bot = _deletion(make_config, store, ledger)
+    api.post(STRAVA_URL, json=_activity())
+
+    assert api.post(STRAVA_URL, json=_deleted()).status_code == 200
+
+    assert ledger.submitted == [(commands.OBSERVATION_REMOVE, {
+        "idempotency_key": "strava:90000000007", "reason": ledger_text.REMOVED_ON_STRAVA,
+    }, "", STRAVA_DELETION_ACTOR)]
+    assert ledger.rows == {}
+    assert store.proactive.jobs(active_only=True) == []
+    assert bot.inbound == []
+
+
+def test_a_deleted_activity_takes_its_answers_and_tells_the_coach(make_config, store):
+    ledger = FakeLedger({90000000007: _observed(["rpe", "pain:knee"])})
+    api, bot = _deletion(make_config, store, ledger)
+
+    api.post(STRAVA_URL, json=_deleted())
+
+    assert ledger.rows == {}
+    ((psid, text),) = bot.inbound
+    assert psid == "4242"
+    assert "90000000007" in text and "rpe, pain:knee" in text
+
+
+def test_a_row_the_store_keeps_is_left_to_the_coach(make_config, store):
+    ledger = FakeLedger({90000000007: _observed()}, refusal="settled the prediction p1")
+    api, bot = _deletion(make_config, store, ledger)
+
+    assert api.post(STRAVA_URL, json=_deleted()).status_code == 200
+
+    assert list(ledger.rows) == [90000000007]
+    ((_, text),) = bot.inbound
+    assert "strava:90000000007" in text
+
+
+def test_an_unknown_deleted_activity_changes_nothing(make_config, store):
+    """An activity deleted before its capture, or never captured: only its pending debrief
+    goes, if it has one."""
+    ledger = FakeLedger({90000000008: _observed()})
+    api, bot = _deletion(make_config, store, ledger)
+
+    assert api.post(STRAVA_URL, json=_deleted()).status_code == 200
+
+    assert ledger.submitted == []
+    assert list(ledger.rows) == [90000000008]
+    assert bot.inbound == []
+
+
+@pytest.mark.parametrize("event", [
+    _deleted(owner="888"), _deleted(owner=""), _deleted(object_id="90000000007"),
+    _deleted(object_id=0), dict(_deleted(), object_type="athlete")])
+def test_a_deletion_from_anyone_else_is_ignored(make_config, store, event):
+    """The same owner and object_id locks as a creation: anyone may POST a deletion."""
+    ledger = FakeLedger({90000000007: _observed()})
+    api, bot = _deletion(make_config, store, ledger)
+    api.post(STRAVA_URL, json=_activity())
+
+    assert api.post(STRAVA_URL, json=event).status_code == 200
+
+    assert ledger.submitted == []
+    assert list(ledger.rows) == [90000000007]
+    assert len(store.proactive.jobs(active_only=True)) == 1
+    assert bot.inbound == []
+
+
+def test_a_deletion_needs_the_secret_path(make_config, store):
+    ledger = FakeLedger({90000000007: _observed()})
+    api, _ = _deletion(make_config, store, ledger)
+    assert api.post("/strava-webhook/faux", json=_deleted()).status_code == 404
+    assert ledger.submitted == []
 
 
 def test_health_answers(client):

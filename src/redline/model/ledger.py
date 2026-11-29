@@ -248,6 +248,9 @@ FUELLING_ASKED = ("carbs_g_h", "fuel_formats", "fuel_mix", "gut_symptoms")
 #: Awaited once the gut complained: a known `gut_symptoms` above 0 marks them pending.
 GUT_DETAIL = ("gut_symptom_kinds", "gut_onset_min")
 FUELLING_METRICS = FUELLING_ASKED + GUT_DETAIL
+#: The measurements only the athlete can give, pain apart (one reading per zone): no
+#: activity file brings them back once their row is gone.
+ATHLETE_ANSWERS = ("rpe", "reps_in_reserve", "enjoyment", *FUELLING_METRICS)
 
 #: Measurements holding slugs instead of a number: several of them, or exactly one.
 SEVERAL_CHOICES: dict[str, type[StrEnum]] = {

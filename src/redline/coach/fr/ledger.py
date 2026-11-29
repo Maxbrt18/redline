@@ -173,6 +173,21 @@ REMOVAL_STAGED = "{key} : suppression préparée pour le tour."
 
 REMOVAL_RECORDED = "{key} : observation supprimée."
 
+#: Why an observation goes when the athlete deletes its activity on Strava (the audit keeps it).
+REMOVED_ON_STRAVA = "activité supprimée sur Strava"
+
+#: What the coach is told when that removal took the athlete's answers with it.
+STRAVA_DELETED_ANSWERS = (
+    "Strava : l'activité {activity_id} ({kind} du {day:%d/%m}) a été supprimée par "
+    "l'athlète et retirée du registre avec ses réponses ({answers}), gardées dans l'audit. "
+    "Si elles valent pour une autre séance du jour, reporte-les.")
+
+#: What the coach is told when the row of a deleted activity could not go.
+STRAVA_DELETED_KEPT = (
+    "Strava : l'activité {activity_id} ({kind} du {day:%d/%m}) a été supprimée par "
+    "l'athlète, mais sa ligne {key} reste au registre : une autre ligne la remplace ou "
+    "elle a tranché une prédiction. À régler avec ledger-remove.")
+
 MEASUREMENT_STAGED = "{key} : {metric} préparée pour le tour."
 
 MEASUREMENT_RECORDED = "{key} : {what} complétée."
