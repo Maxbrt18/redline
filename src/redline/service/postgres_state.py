@@ -1086,6 +1086,17 @@ class PostgresProactiveState(ProactiveState):
                 proactive_jobs.c.due_at > _at(due),
             ).values(due_at=_at(due))).rowcount == 1
 
+    def drop_job(self, job_id: str, cause: str) -> bool:
+        """Settle a still pending job that has nothing left to do, keeping its cause.
+
+        A running job is left alone: the turn that claimed it settles it.
+        """
+        with self.database.transaction() as connection:
+            return connection.execute(proactive_jobs.update().where(
+                proactive_jobs.c.job_key == job_id, proactive_jobs.c.status == voc.JobStatus.PENDING,
+            ).values(status=voc.JobStatus.FAILED, completed_at=dt.datetime.now(dt.UTC),
+                     last_error=cause[:500])).rowcount == 1
+
     @staticmethod
     def _expire_in(connection, current: dt.datetime) -> int:
         rows = connection.execute(sa.select(proactive_jobs).where(

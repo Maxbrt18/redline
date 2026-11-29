@@ -159,3 +159,44 @@ def test_the_database_accepts_every_command_a_turn_may_stage(store):
             "WHERE conname = 'ck_turn_commands_kind'")).scalar_one()
     missing = [kind for kind in commands.ACTIVE if f"'{kind}'" not in definition]
     assert not missing, f"turn command kinds refused by the database: {missing}"
+
+
+def test_a_deletion_on_strava_cleans_the_race_day_on_its_own(store, make_config):
+    """The webhook end to end: the partial track deleted on Strava leaves the ledger
+    through the same removal as the coach's, its debrief leaves the queue, and the coach
+    is told of the answers it carried."""
+    from conftest import RecordingBot
+
+    from redline.coach.fr import ledger as ledger_text
+    from redline.service.postgres_state import PostgresStateStore
+    from redline.service.web import STRAVA_DELETION_ACTOR, create_app
+
+    secret = "s" * 43
+    state = PostgresStateStore(store.database)
+    bot = RecordingBot()
+    api = create_app(make_config(strava_owner_id="777", strava_webhook_secret=secret,
+                                 allowed_psid="4242"),
+                     bot, state, operational_store=store).test_client()
+    _race_day(store)
+    store.complete_measurement(store.observation_id(f"strava:{PARTIAL}"), "rpe", 10.0)
+    event = {"object_type": "activity", "owner_id": 777, "object_id": PARTIAL}
+    api.post(f"/strava-webhook/{secret}", json=dict(event, aspect_type="create"))
+    assert store.strava_observation(PARTIAL)["answers"] == ["rpe"]
+
+    assert api.post(f"/strava-webhook/{secret}",
+                    json=dict(event, aspect_type="delete")).status_code == 200
+
+    assert store.strava_observation(PARTIAL) is None
+    assert [row["strava_activity_id"] for row in _rows(store, observations)] == [WHOLE]
+    (cycle,) = _rows(store, session_cycles)
+    assert (cycle["state"], cycle["observation_id"]) == ("planned", None)
+    (audit,) = _rows(store, audit_events, audit_events.c.action == "observation.removed")
+    assert (audit["actor"], audit["payload"]["reason"]) == (
+        STRAVA_DELETION_ACTOR, ledger_text.REMOVED_ON_STRAVA)
+    (job,) = state.proactive.jobs()
+    assert (job["id"], job["status"]) == (f"strava:{PARTIAL}", "failed")
+    ((psid, text),) = bot.inbound
+    assert psid == "4242" and "rpe" in text
+
+    api.post(f"/strava-webhook/{secret}", json=dict(event, aspect_type="delete"))
+    assert len(bot.inbound) == 1
