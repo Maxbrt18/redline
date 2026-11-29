@@ -1,0 +1,371 @@
+# The engine's session types, version 1: the quality sessions a plan may serve
+# (`redline.model.session_types`). An instance's `session_types.toml` at its vault root
+# replaces this file as a whole.
+#
+# Every type is a session of the coaching method the engine follows, and its values are
+# conventions of that method. Where the method gives a span, the range is that span; where
+# it gives one figure, that figure is the top of the range and level 0 starts a little
+# below. A value the method leaves open is marked "convention", with what it is taken
+# from. The entry level of a fixed form is set against the sized types of its intent.
+#
+# Segments name an effort domain, never a pace: the longer the segment, the slower, and
+# an effort rather than a pace. A threshold session is made harder by adding repetitions,
+# never pace.
+version = 1
+levels = 6
+
+# ------------------------------------------------------------------ first threshold
+#
+# Accumulated around the first threshold, started at easy effort because the slow
+# component lifts the heart rate rep after rep; short recoveries keep it aerobic; 20 to
+# 30 % left in reserve.
+
+# 3 x 10 min, recovery 1 min, each rep about 4 s/km faster, RPE 6 to 6.5.
+[[type]]
+slug = "s1-repetitions"
+intent = "first_threshold"
+fatigue = "moderate"
+phases = ["general", "development", "specific"]
+rpe = [6.0, 6.5]
+reserve_pct = 25
+blocks = [{ repeat = "size", progressive = true, segments = [
+  { seconds = 600, domain = "first_threshold", recovery = { seconds = 60, kind = "jog" } } ] }]
+size = { unit = "reps", range = [2, 4] }
+
+# 3 x (9 min easy + 5 min controlled), recovery 1 min, read here after each piece.
+[[type]]
+slug = "s1-blocks-9-5"
+intent = "first_threshold"
+fatigue = "moderate"
+phases = ["general", "development", "specific"]
+rpe = [6.0, 6.5]
+reserve_pct = 25
+blocks = [{ repeat = "size", progressive = true, segments = [
+  { seconds = 540, domain = "steady", recovery = { seconds = 60, kind = "jog" } },
+  { seconds = 300, domain = "first_threshold", recovery = { seconds = 60, kind = "jog" } } ] }]
+size = { unit = "reps", range = [2, 3] }
+
+# 12 x 1000 m in 4 progressive blocks of 3, the third at marathon effort; recovery by
+# convention: 1 min, the short recovery of the other first-threshold sessions.
+[[type]]
+slug = "s1-progressive-1000s"
+intent = "first_threshold"
+fatigue = "moderate"
+phases = ["general", "development", "specific"]
+rpe = [6.0, 6.5]
+reserve_pct = 25
+blocks = [{ repeat = "size", progressive = true, segments = [
+  { metres = 1000, domain = "first_threshold", recovery = { seconds = 60, kind = "jog" } },
+  { metres = 1000, domain = "first_threshold", recovery = { seconds = 60, kind = "jog" } },
+  { metres = 1000, domain = "effort_marathon", recovery = { seconds = 60, kind = "jog" } } ] }]
+size = { unit = "reps", range = [2, 4] }
+
+# 5 x 3000 m, each 4 to 5 s faster than the one before, from the first threshold;
+# generous recoveries of 3 to 4 min.
+[[type]]
+slug = "progressive-3000s"
+intent = "first_threshold"
+fatigue = "moderate"
+phases = ["general", "development", "specific"]
+blocks = [{ repeat = "size", progressive = true, segments = [
+  { metres = 3000, domain = "first_threshold", recovery = { seconds = 210, kind = "jog" } } ] }]
+size = { unit = "reps", range = [3, 5] }
+
+# 30 min / 20 min / 10 min, each a little faster, from the first threshold; recovery 3
+# to 4 min: its difficulty is the accumulation, not the pace. For runners of 50 km a week
+# and more. Its 60 minutes are above the 40 of s1-repetitions at
+# the top level: served from the top level only.
+[[type]]
+slug = "descending-30-20-10"
+intent = "first_threshold"
+fatigue = "moderate"
+phases = ["general", "development"]
+min_weekly_km = 50
+entry_level = 6
+blocks = [{ repeat = 1, progressive = true, segments = [
+  { seconds = 1800, domain = "first_threshold", recovery = { seconds = 210, kind = "jog" } },
+  { seconds = 1200, domain = "first_threshold", recovery = { seconds = 210, kind = "jog" } },
+  { seconds = 600, domain = "first_threshold" } ] }]
+size = { unit = "fixed" }
+
+# ------------------------------------------------------------------ threshold
+#
+# The second quality of a week of five runs and more: always threshold, easier than the
+# hard one, RPE 6 to 6.5, and every kind of threshold touched, from 400 m at 10 km effort
+# to 3 km at marathon effort.
+
+# 8 to 10 x 3 min, 6 x 5 min, 3 x 10 min, recovery 1 to 1.5 min, between 15 km and
+# half-marathon effort; at six runs a week, 4 x 5 min grows to 5 x 5 min.
+[[type]]
+slug = "threshold-3min"
+intent = "threshold"
+fatigue = "moderate"
+phases = ["general", "development", "specific"]
+rpe = [6.0, 6.5]
+blocks = [{ repeat = "size", segments = [
+  { seconds = 180, domain = "effort_half", recovery = { seconds = 60, kind = "jog" } } ] }]
+size = { unit = "reps", range = [8, 10] }
+
+[[type]]
+slug = "threshold-5min"
+intent = "threshold"
+fatigue = "moderate"
+phases = ["general", "development", "specific"]
+rpe = [6.0, 6.5]
+blocks = [{ repeat = "size", segments = [
+  { seconds = 300, domain = "effort_half", recovery = { seconds = 60, kind = "jog" } } ] }]
+size = { unit = "reps", range = [4, 6] }
+
+[[type]]
+slug = "threshold-10min"
+intent = "threshold"
+fatigue = "moderate"
+phases = ["general", "development", "specific"]
+rpe = [6.0, 6.5]
+blocks = [{ repeat = "size", segments = [
+  { seconds = 600, domain = "effort_half", recovery = { seconds = 90, kind = "jog" } } ] }]
+size = { unit = "reps", range = [2, 3] }
+
+# 15 x 400 m at 10 km effort; recovery by convention: 1 min, the short recovery of the
+# other threshold sessions.
+[[type]]
+slug = "threshold-400s"
+intent = "threshold"
+fatigue = "moderate"
+phases = ["general", "development", "specific"]
+rpe = [6.0, 6.5]
+blocks = [{ repeat = "size", segments = [
+  { metres = 400, domain = "effort_10k", recovery = { seconds = 60, kind = "jog" } } ] }]
+size = { unit = "reps", range = [12, 15] }
+
+# 3 km repetitions around marathon effort; their count and recovery by convention: 2 to
+# 4, 1.5 min, the longer recovery of the other threshold sessions.
+[[type]]
+slug = "threshold-3km"
+intent = "threshold"
+fatigue = "moderate"
+phases = ["general", "development", "specific"]
+rpe = [6.0, 6.5]
+blocks = [{ repeat = "size", segments = [
+  { metres = 3000, domain = "effort_marathon", recovery = { seconds = 90, kind = "jog" } } ] }]
+size = { unit = "reps", range = [2, 4] }
+
+# 3 x (9 min steady + 1.5 min + 5 min at 10 km effort), 3 to 4 min between the blocks:
+# running fast without having recovered; it asks 70 to 80 km a week, two blocks below.
+[[type]]
+slug = "steady-10k-blocks"
+intent = "threshold"
+fatigue = "moderate"
+phases = ["general", "development", "specific"]
+blocks = [{ repeat = "size", segments = [
+  { seconds = 540, domain = "steady", recovery = { seconds = 90, kind = "jog" } },
+  { seconds = 300, domain = "effort_10k", recovery = { seconds = 210, kind = "jog" } } ] }]
+size = { unit = "reps", range = [2, 3], max_by_weekly_km = [[0, 2], [70, 3]] }
+
+# ------------------------------------------------------------------ mixed
+#
+# The one quality of three or four runs a week, nine times out of ten: marathon to 5 km
+# efforts in one session, repetitions of 30 s to 10 min, about 20 to 22 minutes of fast
+# volume (15 to 25), RPE 7 at three runs, 8 at four.
+
+# 8 min + 3 x 3 min + 5 x 1 min; the 1 min block carries the size, so its 17 fixed
+# minutes start the range at 18; recoveries by convention: 2 min, 1.5 min, 1 min, shorter
+# as the repetitions shorten.
+[[type]]
+slug = "mixed-ladder"
+intent = "mixed"
+fatigue = "moderate"
+phases = ["general", "development"]
+rpe = [7.0, 8.0]
+blocks = [
+  { repeat = 1, segments = [
+    { seconds = 480, domain = "by_duration", recovery = { seconds = 120, kind = "jog" } } ] },
+  { repeat = 3, segments = [
+    { seconds = 180, domain = "by_duration", recovery = { seconds = 90, kind = "jog" } } ] },
+  { repeat = "size", segments = [
+    { seconds = 60, domain = "by_duration", recovery = { seconds = 60, kind = "jog" } } ] } ]
+size = { unit = "fast_minutes", range = [18, 25] }
+
+# A 6-5-4-3-2-1 min pyramid: 21 fast minutes, which mixed-ladder reaches at level 3;
+# recovery by convention: 1.5 min.
+[[type]]
+slug = "mixed-pyramid"
+intent = "mixed"
+fatigue = "moderate"
+phases = ["general", "development"]
+rpe = [7.0, 8.0]
+entry_level = 3
+blocks = [{ repeat = 1, segments = [
+  { seconds = 360, domain = "by_duration", recovery = { seconds = 90, kind = "jog" } },
+  { seconds = 300, domain = "by_duration", recovery = { seconds = 90, kind = "jog" } },
+  { seconds = 240, domain = "by_duration", recovery = { seconds = 90, kind = "jog" } },
+  { seconds = 180, domain = "by_duration", recovery = { seconds = 90, kind = "jog" } },
+  { seconds = 120, domain = "by_duration", recovery = { seconds = 90, kind = "jog" } },
+  { seconds = 60, domain = "by_duration" } ] }]
+size = { unit = "fixed" }
+
+# ------------------------------------------------------------------ race pace, half
+#
+# 95 to 105 % of the goal pace, late in the preparation, after the volume; few big
+# sessions, spaced by a week to ten days, which the body may take ten days to absorb.
+
+# 2 x 5 or 6 km at half-marathon pace, recovery 3 to 5 min, RPE 8 to 8.5, 10 to 14 days
+# before the race: the flagship.
+[[type]]
+slug = "race-pace-blocks"
+intent = "race_pace"
+fatigue = "heavy"
+flagship = true
+phases = ["specific"]
+window_days = [10, 14]
+race_km = [16, 25]
+rpe = [8.0, 8.5]
+blocks = [{ repeat = 2, segments = [
+  { metres = "size", domain = "goal_pace", recovery = { seconds = 240, kind = "jog" } } ] }]
+size = { unit = "metres", range = [5000, 6000], step = 500 }
+
+# 5 to 8 x (1 km at half-marathon pace + 1 km steady), without stopping, RPE 8, 20 days
+# before the race; the count follows the weekly volume: 5 under 50 km, 6 from 50, 7 from
+# 70, 8 above 100.
+[[type]]
+slug = "alternation-1k"
+intent = "race_pace"
+fatigue = "heavy"
+phases = ["specific"]
+window_days = [18, 24]
+race_km = [16, 25]
+rpe = [8.0, 8.0]
+blocks = [{ repeat = "size", segments = [
+  { metres = 1000, domain = "goal_pace", recovery = { metres = 1000, kind = "float", domain = "steady" } } ] }]
+size = { unit = "reps", range = [5, 8], max_by_weekly_km = [[0, 5], [50, 6], [70, 7], [100, 8]] }
+
+# 12 to 20 x (1 min near half-marathon pace + 1 min at the first threshold), without
+# stopping, 2 to 4 weeks before the race; stopped once the effort passes 7.5 to 8.
+[[type]]
+slug = "fartlek-1-1"
+intent = "race_pace"
+fatigue = "moderate"
+phases = ["specific"]
+window_days = [14, 28]
+race_km = [16, 25]
+stop_rpe = 8.0
+blocks = [{ repeat = "size", segments = [
+  { seconds = 60, domain = "goal_pace", recovery = { seconds = 60, kind = "float", domain = "first_threshold" } } ] }]
+size = { unit = "reps", range = [12, 20] }
+
+# 3 x 3000 m near half-marathon pace, recovery 3 min, 4 min after the last, then
+# 2 x (400/300/200/100) at 5 km to 3 km effort, recoveries 50/40/30 s; RPE 8. The rest
+# between the two short sets is a convention: 2 min. A big session: served from level 3.
+[[type]]
+slug = "goal-3000s-relances"
+intent = "race_pace"
+fatigue = "heavy"
+phases = ["specific"]
+race_km = [16, 25]
+rpe = [8.0, 8.0]
+entry_level = 3
+blocks = [
+  { repeat = 2, segments = [
+    { metres = 3000, domain = "goal_pace", recovery = { seconds = 180, kind = "jog" } } ] },
+  { repeat = 1, segments = [
+    { metres = 3000, domain = "goal_pace", recovery = { seconds = 240, kind = "jog" } } ] },
+  { repeat = 2, segments = [
+    { metres = 400, domain = "effort_5k", recovery = { seconds = 50, kind = "jog" } },
+    { metres = 300, domain = "effort_5k", recovery = { seconds = 40, kind = "jog" } },
+    { metres = 200, domain = "effort_3k", recovery = { seconds = 30, kind = "jog" } },
+    { metres = 100, domain = "effort_3k", recovery = { seconds = 120, kind = "jog" } } ] } ]
+size = { unit = "fixed" }
+
+# 4 km at the first threshold / 4 km at marathon effort / 3 km at half-marathon effort
+# + 1 km at 10 km effort, recovery 3 to 4 min; RPE 7.5 only, so early in the specific
+# block.
+[[type]]
+slug = "multi-pace"
+intent = "race_pace"
+fatigue = "moderate"
+phases = ["specific"]
+race_km = [16, 25]
+rpe = [7.5, 7.5]
+entry_level = 0
+blocks = [{ repeat = 1, segments = [
+  { metres = 4000, domain = "first_threshold", recovery = { seconds = 210, kind = "jog" } },
+  { metres = 4000, domain = "effort_marathon", recovery = { seconds = 210, kind = "jog" } },
+  { metres = 3000, domain = "effort_half" },
+  { metres = 1000, domain = "effort_10k" } ] }]
+size = { unit = "fixed" }
+
+# ------------------------------------------------------------------ race pace, marathon
+#
+# The goal pace run at effort early, at 100 % only in the last 6 to 8 weeks; no biggest
+# session 12 weeks out.
+
+# 5 to 8 x (1 km at marathon pace + 1 km steady), RPE 8, 6 to 8 weeks before the race.
+[[type]]
+slug = "alternation-1k-marathon"
+intent = "race_pace"
+fatigue = "heavy"
+phases = ["specific"]
+window_days = [42, 56]
+race_km = [26, 45]
+rpe = [8.0, 8.0]
+blocks = [{ repeat = "size", segments = [
+  { metres = 1000, domain = "goal_pace", recovery = { metres = 1000, kind = "float", domain = "steady" } } ] }]
+size = { unit = "reps", range = [5, 8] }
+
+# 10 km at marathon pace + 1 km jog + 8 km a little faster, RPE 8 to 8.5, in the last 4
+# to 5 weeks. The biggest session: served from level 4.
+[[type]]
+slug = "marathon-10-8"
+intent = "race_pace"
+fatigue = "heavy"
+flagship = true
+phases = ["specific"]
+window_days = [28, 35]
+race_km = [26, 45]
+rpe = [8.0, 8.5]
+entry_level = 4
+blocks = [{ repeat = 1, progressive = true, segments = [
+  { metres = 10000, domain = "goal_pace", recovery = { metres = 1000, kind = "jog" } },
+  { metres = 8000, domain = "goal_pace" } ] }]
+size = { unit = "fixed" }
+
+# ------------------------------------------------------------------ speed
+#
+# One neuromuscular reminder a week on an easy run, at every number of runs; not a
+# quality, no cost to recovering too much.
+
+# 3 to 6 x 15 s at 90 to 95 % of top speed, recovery 30 s walk then 30 s very easy jog.
+[[type]]
+slug = "strides"
+intent = "speed"
+fatigue = "light"
+phases = ["general", "development", "specific", "taper"]
+blocks = [{ repeat = "size", segments = [
+  { seconds = 15, domain = "sprint", recovery = { seconds = 60, kind = "walk" } } ] }]
+size = { unit = "reps", range = [3, 6] }
+
+# 20 to 25 s at about 90 % on a gentle 3 to 4 % grade, 4 to 5 to start; recovery by
+# convention: the strides' one.
+[[type]]
+slug = "short-hills"
+intent = "speed"
+fatigue = "light"
+phases = ["general", "development", "specific"]
+blocks = [{ repeat = "size", segments = [
+  { seconds = 20, domain = "sprint", grade_pct = [3, 4], recovery = { seconds = 60, kind = "walk" } } ] }]
+size = { unit = "reps", range = [4, 5] }
+
+# ------------------------------------------------------------------ VO2
+#
+# 5 km to 3 km efforts, rare; never 500 to 800 m at these efforts in the general
+# preparation, which keeps only short contacts.
+
+# 6 to 8 x 1000 m at 5 km effort, progressive, recovery 2.5 to 3 min, walking allowed.
+[[type]]
+slug = "vo2-1000s"
+intent = "vo2"
+fatigue = "heavy"
+phases = ["development", "specific"]
+blocks = [{ repeat = "size", progressive = true, segments = [
+  { metres = 1000, domain = "effort_5k", recovery = { seconds = 150, kind = "walk" } } ] }]
+size = { unit = "reps", range = [6, 8] }

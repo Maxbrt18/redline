@@ -213,3 +213,13 @@ def test_fast_minutes_are_reached_by_whole_repetitions():
 def test_the_volume_caps_rise_with_the_volume_within_the_range(caps, match):
     refused("max_by_weekly_km = [[0, 5], [50, 6], [70, 7], [100, 8]]",
             f"max_by_weekly_km = {caps}", match)
+
+
+def test_the_engine_catalogue_loads_and_serves_every_intent(tmp_path):
+    found = session_types.load(tmp_path)
+    assert found == session_types.parse(session_types.DEFAULT.read_text(encoding="utf-8"),
+                                        session_types.DEFAULT)
+    assert {kind.intent for kind in found.types} == set(SessionIntent)
+    assert found.named("alternation-1k").size.max_by_weekly_km[-1] == (100.0, 8)
+    assert [kind.slug for kind in found.types if kind.flagship] == [
+        "race-pace-blocks", "marathon-10-8"]
