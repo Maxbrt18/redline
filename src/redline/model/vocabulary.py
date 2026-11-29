@@ -613,15 +613,16 @@ class CycleCause(StrEnum):
 
 class HypothesisKind(StrEnum):
     """What a preparation's version holds as long as it does (`redline.model.hypotheses`):
-    the peak its volume and its long run climb to, the doses its key sessions reach, the
-    first times its race requires, the time the habits leave, the race it prepares, the goal time and the calibration its
-    paces are rendered from."""
+    the peak its volume and its long run climb to, the levels its key sessions reach, the
+    first times its race requires, the time and the days a week the habits leave, the
+    race it prepares, the goal time and the calibration its paces are rendered from."""
 
     VOLUME_HELD = "volume_held"
     LONG_RUN_HELD = "long_run_held"
     LINEAGE_POSITION = "lineage_position"
     FIRSTS = "firsts"
     AVAILABILITY = "availability"
+    RUNS_PER_WEEK = "runs_per_week"
     GOAL = "goal"
     GOAL_TIME = "goal_time"
     CALIBRATION = "calibration"
@@ -729,6 +730,24 @@ class SessionIntent(StrEnum):
     VO2 = "vo2"
     #: Repetitions uphill, run by their effort: their pace is the grade's.
     HILLS = "hills"
+
+
+class SlotRole(StrEnum):
+    """What a key session is to its week: the hard quality, the easier threshold of a week
+    of five runs and more, or the neuromuscular reminder an easy run carries, which is not
+    a quality."""
+
+    HARD = "hard"
+    MODERATE = "moderate"
+    REMINDER = "reminder"
+
+
+class Climbs(StrEnum):
+    """What a phase of a preparation makes climb: the volume, the levels holding but on
+    the weeks between, or the levels, the volume holding where it stands."""
+
+    VOLUME = "volume"
+    QUALITY = "quality"
 
 
 class FatigueClass(StrEnum):

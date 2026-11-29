@@ -1,4 +1,4 @@
-# The engine's cycle templates, version 3: the method each kind of training cycle
+# The engine's cycle templates, version 4: the method each kind of training cycle
 # follows (`redline.model.cycle_templates`). An instance's `cycle_templates.toml` at its
 # vault root replaces this file as a whole.
 #
@@ -18,16 +18,31 @@
 #   for higher-volume runners, at it for low-volume ones; short long run; deloads in
 #   blocks of 2 to 4 days rather than weeks; a domain of at least 40 to 50 km a week (the
 #   elite review of Casado et al. 2022 describes two quality sessions a week instead);
+# - the week, conventions of the method: one quality up to four runs a week, a hard one
+#   and an easier threshold from five; a long run of at most 60, 75, 80 and 85 minutes at
+#   three, four, five and six runs and more, outside the marathon and the trail;
 # - long run: at most 25 to 30 % of the week's volume (Daniels, Running Formula).
-version = 3
+version = 4
 default_level = "maintain"
+
+# The week, from the runs the athlete holds: one quality up to four runs, two from five,
+# none at one; under three runs, the week is outside the method's domain; from seven, one
+# easy run is a 20 to 30 minute jog (conventions of the method).
+[week]
+qualities_by_runs = [[1, 0], [2, 1], [5, 2]]
+domain_runs_min = 3
+short_jog_from_runs = 7
+short_jog_minutes = 25
 
 # ------------------------------------------------------------------ preparations
 #
 # The window before the race: development, specific block, taper. The weeks before it are
 # the general preparation. Deloads are scheduled every 3 to 4 weeks and cut a quarter of
 # the week (a convention of linear plans). A candidate's peak never exceeds 120 % of the
-# highest weekly volume held (a convention: lost weeks are never caught up).
+# highest weekly volume held (a convention: lost weeks are never caught up). The
+# development climbs the volume, the specific block the levels at the volume it reached;
+# a slot's first intent a type serves holds it, and the specific block's hard slot serves
+# three heavy sessions at most, a week apart at least (conventions of the method).
 
 [[preparation]]
 slug = "short-road"
@@ -43,40 +58,60 @@ window_weeks = [7, 12]
 min_held_km = 30
 peak_pct_of_held = 120
 long_run_km_max = 16
+long_run_minutes_by_runs = [[3, 60], [4, 75], [5, 80], [6, 85]]
 
 [preparation.development]
 weeks = [4, 6]
 long_run_share_max = 0.30
-qualities = 2
+climbs = "volume"
 
-  [[preparation.development.key]]
-  intent = "threshold"
-  intensity = { ref = "critical_speed", band = [90, 95] }
+  [[preparation.development.slot]]
+  role = "hard"
 
-  [[preparation.development.key]]
-  intent = "hills"
-  intensity = { ref = "rpe", band = [7, 8] }
+    [[preparation.development.slot.serve]]
+    intent = "threshold"
+    intensity = { ref = "critical_speed", band = [90, 95] }
+
+  [[preparation.development.slot]]
+  role = "moderate"
+
+    [[preparation.development.slot.serve]]
+    intent = "first_threshold"
+    intensity = { ref = "first_threshold", band = [95, 100] }
 
 [preparation.specific]
 weeks = [3, 5]
 long_run_share_max = 0.30
-qualities = 2
+climbs = "quality"
 
-  [[preparation.specific.key]]
-  intent = "race_pace"
-  intensity = { ref = "goal_pace", band = [99, 101] }
-  flagship = 2
+  [[preparation.specific.slot]]
+  role = "hard"
+  heavy_max = 3
+  heavy_spacing_days = 7
 
-  [[preparation.specific.key]]
-  intent = "threshold"
-  intensity = { ref = "critical_speed", band = [92, 97] }
+    [[preparation.specific.slot.serve]]
+    intent = "race_pace"
+    intensity = { ref = "goal_pace", band = [99, 101] }
+
+    [[preparation.specific.slot.serve]]
+    intent = "threshold"
+    intensity = { ref = "critical_speed", band = [92, 97] }
+
+  [[preparation.specific.slot]]
+  role = "moderate"
+
+    [[preparation.specific.slot.serve]]
+    intent = "first_threshold"
+    intensity = { ref = "first_threshold", band = [95, 100] }
 
 [preparation.taper]
-qualities = 1
 
-  [[preparation.taper.key]]
-  intent = "race_pace"
-  intensity = { ref = "goal_pace", band = [99, 101] }
+  [[preparation.taper.slot]]
+  role = "hard"
+
+    [[preparation.taper.slot.serve]]
+    intent = "race_pace"
+    intensity = { ref = "goal_pace", band = [99, 101] }
 
 [[preparation]]
 slug = "half-road"
@@ -92,41 +127,61 @@ window_weeks = [8, 14]
 min_held_km = 35
 peak_pct_of_held = 120
 long_run_km_max = 22
+long_run_minutes_by_runs = [[3, 60], [4, 75], [5, 80], [6, 85]]
 
 [preparation.development]
 weeks = [4, 6]
 long_run_share_max = 0.30
-qualities = 2
+climbs = "volume"
 
-  [[preparation.development.key]]
-  intent = "threshold"
-  intensity = { ref = "critical_speed", band = [90, 95] }
+  [[preparation.development.slot]]
+  role = "hard"
 
-  [[preparation.development.key]]
-  intent = "hills"
-  intensity = { ref = "rpe", band = [7, 8] }
+    [[preparation.development.slot.serve]]
+    intent = "threshold"
+    intensity = { ref = "critical_speed", band = [90, 95] }
+
+  [[preparation.development.slot]]
+  role = "moderate"
+
+    [[preparation.development.slot.serve]]
+    intent = "first_threshold"
+    intensity = { ref = "first_threshold", band = [95, 100] }
 
 [preparation.specific]
 weeks = [4, 6]
 long_run_share_max = 0.35
-qualities = 2
+climbs = "quality"
 long_run_segments = { ref = "goal_pace", band = [98, 102], share = [0.2, 0.5] }
 
-  [[preparation.specific.key]]
-  intent = "race_pace"
-  intensity = { ref = "goal_pace", band = [99, 101] }
-  flagship = 2
+  [[preparation.specific.slot]]
+  role = "hard"
+  heavy_max = 3
+  heavy_spacing_days = 7
 
-  [[preparation.specific.key]]
-  intent = "threshold"
-  intensity = { ref = "critical_speed", band = [90, 95] }
+    [[preparation.specific.slot.serve]]
+    intent = "race_pace"
+    intensity = { ref = "goal_pace", band = [99, 101] }
+
+    [[preparation.specific.slot.serve]]
+    intent = "threshold"
+    intensity = { ref = "critical_speed", band = [90, 95] }
+
+  [[preparation.specific.slot]]
+  role = "moderate"
+
+    [[preparation.specific.slot.serve]]
+    intent = "first_threshold"
+    intensity = { ref = "first_threshold", band = [95, 100] }
 
 [preparation.taper]
-qualities = 1
 
-  [[preparation.taper.key]]
-  intent = "race_pace"
-  intensity = { ref = "goal_pace", band = [99, 101] }
+  [[preparation.taper.slot]]
+  role = "hard"
+
+    [[preparation.taper.slot.serve]]
+    intent = "race_pace"
+    intensity = { ref = "goal_pace", band = [99, 101] }
 
 [[preparation]]
 slug = "marathon-road"
@@ -146,37 +201,56 @@ long_run_km_max = 32
 [preparation.development]
 weeks = [4, 6]
 long_run_share_max = 0.30
-qualities = 2
+climbs = "volume"
 
-  [[preparation.development.key]]
-  intent = "threshold"
-  intensity = { ref = "critical_speed", band = [88, 93] }
+  [[preparation.development.slot]]
+  role = "hard"
 
-  [[preparation.development.key]]
-  intent = "hills"
-  intensity = { ref = "rpe", band = [7, 8] }
+    [[preparation.development.slot.serve]]
+    intent = "threshold"
+    intensity = { ref = "critical_speed", band = [88, 93] }
+
+  [[preparation.development.slot]]
+  role = "moderate"
+
+    [[preparation.development.slot.serve]]
+    intent = "first_threshold"
+    intensity = { ref = "first_threshold", band = [95, 100] }
 
 [preparation.specific]
 weeks = [5, 8]
 long_run_share_max = 0.35
-qualities = 2
+climbs = "quality"
 long_run_segments = { ref = "goal_pace", band = [98, 102], share = [0.2, 0.5] }
 
-  [[preparation.specific.key]]
-  intent = "race_pace"
-  intensity = { ref = "goal_pace", band = [99, 101] }
-  flagship = 2
+  [[preparation.specific.slot]]
+  role = "hard"
+  heavy_max = 3
+  heavy_spacing_days = 7
 
-  [[preparation.specific.key]]
-  intent = "threshold"
-  intensity = { ref = "critical_speed", band = [88, 93] }
+    [[preparation.specific.slot.serve]]
+    intent = "race_pace"
+    intensity = { ref = "goal_pace", band = [99, 101] }
+
+    [[preparation.specific.slot.serve]]
+    intent = "threshold"
+    intensity = { ref = "critical_speed", band = [88, 93] }
+
+  [[preparation.specific.slot]]
+  role = "moderate"
+
+    [[preparation.specific.slot.serve]]
+    intent = "first_threshold"
+    intensity = { ref = "first_threshold", band = [95, 100] }
 
 [preparation.taper]
-qualities = 1
 
-  [[preparation.taper.key]]
-  intent = "race_pace"
-  intensity = { ref = "goal_pace", band = [99, 101] }
+  [[preparation.taper.slot]]
+  role = "hard"
+
+    [[preparation.taper.slot.serve]]
+    intent = "race_pace"
+    intensity = { ref = "goal_pace", band = [99, 101] }
 
 # A trail's pace depends on its ground: its key sessions read effort and the critical
 # speed, never a goal pace.
@@ -198,32 +272,42 @@ long_run_km_max = 30
 [preparation.development]
 weeks = [4, 6]
 long_run_share_max = 0.35
-qualities = 2
+climbs = "volume"
 
-  [[preparation.development.key]]
-  intent = "hills"
-  intensity = { ref = "rpe", band = [7, 8] }
+  [[preparation.development.slot]]
+  role = "hard"
 
-  [[preparation.development.key]]
-  intent = "threshold"
-  intensity = { ref = "critical_speed", band = [88, 93] }
+    [[preparation.development.slot.serve]]
+    intent = "hills"
+    intensity = { ref = "rpe", band = [7, 8] }
+
+  [[preparation.development.slot]]
+  role = "moderate"
+
+    [[preparation.development.slot.serve]]
+    intent = "threshold"
+    intensity = { ref = "critical_speed", band = [88, 93] }
 
 [preparation.specific]
 weeks = [4, 6]
 long_run_share_max = 0.40
-qualities = 1
+climbs = "quality"
 
-  [[preparation.specific.key]]
-  intent = "hills"
-  intensity = { ref = "rpe", band = [6, 7] }
-  flagship = 2
+  [[preparation.specific.slot]]
+  role = "hard"
+
+    [[preparation.specific.slot.serve]]
+    intent = "hills"
+    intensity = { ref = "rpe", band = [6, 7] }
 
 [preparation.taper]
-qualities = 1
 
-  [[preparation.taper.key]]
-  intent = "hills"
-  intensity = { ref = "rpe", band = [6, 7] }
+  [[preparation.taper.slot]]
+  role = "hard"
+
+    [[preparation.taper.slot.serve]]
+    intent = "hills"
+    intensity = { ref = "rpe", band = [6, 7] }
 
 [[preparation]]
 slug = "ultra"
@@ -242,35 +326,42 @@ long_run_km_max = 40
 [preparation.development]
 weeks = [5, 8]
 long_run_share_max = 0.40
-qualities = 1
+climbs = "volume"
 
-  [[preparation.development.key]]
-  intent = "hills"
-  intensity = { ref = "rpe", band = [6, 7] }
+  [[preparation.development.slot]]
+  role = "hard"
+
+    [[preparation.development.slot.serve]]
+    intent = "hills"
+    intensity = { ref = "rpe", band = [6, 7] }
 
 [preparation.specific]
 weeks = [5, 8]
 long_run_share_max = 0.45
-qualities = 1
+climbs = "quality"
 
-  [[preparation.specific.key]]
-  intent = "hills"
-  intensity = { ref = "rpe", band = [5, 6] }
-  flagship = 2
+  [[preparation.specific.slot]]
+  role = "hard"
+
+    [[preparation.specific.slot.serve]]
+    intent = "hills"
+    intensity = { ref = "rpe", band = [5, 6] }
 
 [preparation.taper]
-qualities = 1
 
-  [[preparation.taper.key]]
-  intent = "hills"
-  intensity = { ref = "rpe", band = [5, 6] }
+  [[preparation.taper.slot]]
+  role = "hard"
+
+    [[preparation.taper.slot.serve]]
+    intent = "hills"
+    intensity = { ref = "rpe", band = [5, 6] }
 
 # ------------------------------------------------------------------ general preparation
 #
-# One quality session a week at every level (a convention of the method; the elite
-# practice holds two, Casado et al. 2022), the first threshold started easy. Deloads are
-# triggered blocks of 2 to 4 days, outside the trame. A version covers a block of 4 weeks
-# (O6).
+# The first threshold started easy, a mixed session first where one is served (a
+# convention of the method; the elite practice holds two qualities, Casado et al. 2022);
+# the easier threshold from five runs a week. Deloads are triggered blocks of 2 to 4
+# days, outside the trame. A version covers a block of 4 weeks (O6).
 
 [[general]]
 level = "maintain"
@@ -279,13 +370,27 @@ deload_days = [2, 4]
 block_weeks = 4
 volume_pct = [70, 80]
 band_from_km = 40
-qualities = 1
 long_run_share_max = 0.25
+long_run_minutes_by_runs = [[3, 60], [4, 75], [5, 80], [6, 85]]
 min_held_km = 40
 
-  [[general.key]]
-  intent = "first_threshold"
-  intensity = { ref = "first_threshold", band = [95, 100] }
+  [[general.slot]]
+  role = "hard"
+
+    [[general.slot.serve]]
+    intent = "mixed"
+    intensity = { ref = "rpe", band = [7, 8] }
+
+    [[general.slot.serve]]
+    intent = "first_threshold"
+    intensity = { ref = "first_threshold", band = [95, 100] }
+
+  [[general.slot]]
+  role = "moderate"
+
+    [[general.slot.serve]]
+    intent = "threshold"
+    intensity = { ref = "critical_speed", band = [90, 95] }
 
 [[general]]
 level = "progress"
@@ -294,14 +399,28 @@ deload_days = [2, 4]
 block_weeks = 4
 volume_pct = [80, 100]
 band_from_km = 40
-qualities = 1
 long_run_share_max = 0.25
+long_run_minutes_by_runs = [[3, 60], [4, 75], [5, 80], [6, 85]]
 min_held_km = 40
 ramp_max_pct = 8
 
-  [[general.key]]
-  intent = "first_threshold"
-  intensity = { ref = "first_threshold", band = [95, 100] }
+  [[general.slot]]
+  role = "hard"
+
+    [[general.slot.serve]]
+    intent = "mixed"
+    intensity = { ref = "rpe", band = [7, 8] }
+
+    [[general.slot.serve]]
+    intent = "first_threshold"
+    intensity = { ref = "first_threshold", band = [95, 100] }
+
+  [[general.slot]]
+  role = "moderate"
+
+    [[general.slot.serve]]
+    intent = "threshold"
+    intensity = { ref = "critical_speed", band = [90, 95] }
 
 [[general]]
 level = "light"
@@ -310,8 +429,8 @@ deload_days = [2, 4]
 block_weeks = 4
 volume_pct = [50, 70]
 band_from_km = 30
-qualities = 0
 long_run_share_max = 0.25
+long_run_minutes_by_runs = [[3, 60], [4, 75], [5, 80], [6, 85]]
 min_held_km = 20
 
 # ------------------------------------------------------------------ recovery and rebuild

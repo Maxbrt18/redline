@@ -1,4 +1,4 @@
-"""The cycle templates, version 3: every sort parsed into frozen objects, every rule
+"""The cycle templates, version 4: every sort parsed into frozen objects, every rule
 refused with where it fails."""
 
 from __future__ import annotations
@@ -7,8 +7,9 @@ import pytest
 from conftest import TEST_VAULT
 
 from redline.model import cycle_templates
-from redline.model.cycle_templates import Range, TemplateError
+from redline.model.cycle_templates import Range, TemplateError, WeekRule
 from redline.model.vocabulary import (
+    Climbs,
     CycleKind,
     DeloadMode,
     GeneralLevel,
@@ -16,6 +17,7 @@ from redline.model.vocabulary import (
     PlanPhase,
     RaceTerrain,
     SessionIntent,
+    SlotRole,
 )
 
 SOURCE = TEST_VAULT / cycle_templates.INSTANCE_NAME
@@ -40,16 +42,25 @@ def test_every_sort_is_read_into_frozen_objects():
     assert [phase.name for phase in half.phases] == [
         PlanPhase.DEVELOPMENT, PlanPhase.SPECIFIC, PlanPhase.TAPER]
     development, specific, taper = half.phases
-    threshold = development.keys[0]
+    hard, moderate = development.slots
+    assert (hard.role, moderate.role) == (SlotRole.HARD, SlotRole.MODERATE)
+    [threshold] = hard.serve
+    assert threshold.intent == SessionIntent.THRESHOLD
     assert threshold.intensity.ref == IntensityRef.CRITICAL_SPEED
     assert threshold.intensity.band == Range(90, 95)
-    assert (threshold.intent, threshold.workout) == (SessionIntent.THRESHOLD, "threshold")
-    assert specific.keys[0].workout == "race-pace"
-    assert specific.keys[0].flagship == 2 and specific.segments.share == Range(0.2, 0.5)
+    assert (development.climbs, specific.climbs, taper.climbs) == (
+        Climbs.VOLUME, Climbs.QUALITY, None)
+    [race] = specific.slots
+    assert [serve.intent for serve in race.serve] == [SessionIntent.RACE_PACE,
+                                                       SessionIntent.THRESHOLD]
+    assert (race.heavy_max, race.heavy_spacing_days) == (2, 7)
+    assert specific.segments.share == Range(0.2, 0.5)
+    assert half.long_run_minutes_by_runs == ((3, 60), (5, 80))
+    assert half.week == found.week == WeekRule(((1, 0), (2, 1), (5, 2)), 3, 7, 25)
     assert taper.weeks == Range(2, 2), "the taper lasts the template's taper weeks"
     assert found.default_level == GeneralLevel.MAINTAIN
     assert found.general_at(GeneralLevel.PROGRESS).ramp_max_pct == 8
-    assert found.general_at(GeneralLevel.LIGHT).keys == ()
+    assert found.general_at(GeneralLevel.LIGHT).slots == ()
     assert [recovery.distance_km_max for recovery in found.recovery] == [25, 400]
     assert (found.rebuild.floor_pct, found.rebuild.ramp_max_pct) == (50, 10)
 
@@ -60,7 +71,7 @@ def test_the_instance_file_is_read_when_it_exists(tmp_path):
 
 
 def test_the_file_says_its_version_and_declares_every_sort():
-    refused("version = 3", "version = 2", "this engine reads version 3")
+    refused("version = 4", "version = 3", "this engine reads version 4")
     refused("[[rebuild]]\nfloor_pct = 50\nramp_max_pct = 10\nlong_run_share_max = 0.25\n", "",
             "'rebuild' missing")
     assert set(cycle_templates.SORTS) == set(CycleKind)
@@ -76,18 +87,38 @@ def test_a_band_stays_within_its_reference(band, ref, match):
             f'intensity = {{ ref = "{ref}", band = {band} }}', match)
 
 
-def test_a_key_session_names_an_intent_its_catalogue_serves_and_no_dose():
-    refused('intent = "hills"', 'intent = "speed"', "'speed' unknown")
-    refused('intent = "hills"', 'intent = "hills"\n  start = { reps = 3 }',
+def test_a_slot_serves_intents_its_catalogue_holds_once_each_and_no_dose():
+    refused('intent = "first_threshold"\n    intensity = { ref = "first_threshold", band = '
+            '[95, 100] }', 'intent = "speed"\n    intensity = { ref = "first_threshold", '
+            'band = [95, 100] }', "'speed' unknown")
+    refused('intent = "threshold"\n    intensity = { ref = "critical_speed", band = [90, 95] }'
+            '\n\n  [[preparation.development.slot]]',
+            'intent = "threshold"\n    intensity = { ref = "critical_speed", band = [90, 95] }'
+            '\n    start = { reps = 3 }\n\n  [[preparation.development.slot]]',
             "field 'start' unknown")
+    refused('    [[preparation.specific.slot.serve]]\n    intent = "threshold"',
+            '    [[preparation.specific.slot.serve]]\n    intent = "race_pace"',
+            "each once")
 
 
-def test_qualities_and_key_sessions_agree():
-    refused("qualities = 1\n\n  [[preparation.taper.key]]", "qualities = 0\n\n  "
-            "[[preparation.taper.key]]", "key sessions without a quality session")
-    refused("min_held_km = 20", "min_held_km = 20\n\n  [[general.key]]\n  intent = "
-            '"threshold"\n  intensity = { ref = "rpe", band = [6, 7] }',
-            "key sessions without a quality session")
+def test_a_phase_holds_one_slot_of_each_role_the_moderate_with_a_hard_one():
+    refused('  [[preparation.development.slot]]\n  role = "moderate"',
+            '  [[preparation.development.slot]]\n  role = "hard"', "one hard slot at most")
+    refused('  [[preparation.taper.slot]]\n  role = "hard"',
+            '  [[preparation.taper.slot]]\n  role = "moderate"',
+            "a moderate slot goes with a hard one")
+    refused("  heavy_spacing_days = 7\n", "", "heavy_max and heavy_spacing_days go together")
+
+
+@pytest.mark.parametrize(("old", "new", "match"), [
+    ("long_run_minutes_by_runs = [[3, 60], [5, 80]]",
+     "long_run_minutes_by_runs = [[5, 60], [3, 80]]", "runs rising"),
+    ("qualities_by_runs = [[1, 0], [2, 1], [5, 2]]",
+     "qualities_by_runs = [[2, 1], [5, 2]]", "from 1 run"),
+    ('climbs = "volume"', 'climbs = "pace"', "'pace' unknown"),
+])
+def test_the_week_and_the_caps_by_runs_hold_together(old, new, match):
+    refused(old, new, match)
 
 
 def test_the_phases_run_in_order_each_with_its_table_and_fit_the_window():
@@ -148,8 +179,8 @@ def _checked(root):
 def test_vault_check_reads_the_instance_templates_or_the_engine_s(tmp_path):
     assert _checked(TEST_VAULT).failed == 0
     assert _checked(tmp_path).failed == 0, "an instance without the file reads the engine's"
-    (tmp_path / cycle_templates.INSTANCE_NAME).write_text(TEXT.replace("version = 3",
-                                                                       "version = 2"))
+    (tmp_path / cycle_templates.INSTANCE_NAME).write_text(TEXT.replace("version = 4",
+                                                                       "version = 3"))
     assert _checked(tmp_path).failed == 1
 
 

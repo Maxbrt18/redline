@@ -1,7 +1,13 @@
-# The test vault's cycle templates, version 3: every sort and field of the format, with
+# The test vault's cycle templates, version 4: every sort and field of the format, with
 # fictional values. They test the format; the engine's own values are sourced apart.
-version = 3
+version = 4
 default_level = "maintain"
+
+[week]
+qualities_by_runs = [[1, 0], [2, 1], [5, 2]]
+domain_runs_min = 3
+short_jog_from_runs = 7
+short_jog_minutes = 25
 
 [[preparation]]
 slug = "half-road"
@@ -17,37 +23,54 @@ window_weeks = [8, 12]
 min_held_km = 40
 peak_pct_of_held = 120
 long_run_km_max = 22
+long_run_minutes_by_runs = [[3, 60], [5, 80]]
 
 [preparation.development]
 weeks = [4, 6]
 long_run_share_max = 0.30
-qualities = 2
+climbs = "volume"
 
-  [[preparation.development.key]]
-  intent = "threshold"
-  intensity = { ref = "critical_speed", band = [90, 95] }
+  [[preparation.development.slot]]
+  role = "hard"
 
-  [[preparation.development.key]]
-  intent = "hills"
-  intensity = { ref = "rpe", band = [7, 8] }
+    [[preparation.development.slot.serve]]
+    intent = "threshold"
+    intensity = { ref = "critical_speed", band = [90, 95] }
+
+  [[preparation.development.slot]]
+  role = "moderate"
+
+    [[preparation.development.slot.serve]]
+    intent = "first_threshold"
+    intensity = { ref = "first_threshold", band = [95, 100] }
 
 [preparation.specific]
 weeks = [4, 6]
 long_run_share_max = 0.35
-qualities = 2
+climbs = "quality"
 long_run_segments = { ref = "goal_pace", band = [98, 102], share = [0.2, 0.5] }
 
-  [[preparation.specific.key]]
-  intent = "race_pace"
-  intensity = { ref = "goal_pace", band = [99, 101] }
-  flagship = 2
+  [[preparation.specific.slot]]
+  role = "hard"
+  heavy_max = 2
+  heavy_spacing_days = 7
+
+    [[preparation.specific.slot.serve]]
+    intent = "race_pace"
+    intensity = { ref = "goal_pace", band = [99, 101] }
+
+    [[preparation.specific.slot.serve]]
+    intent = "threshold"
+    intensity = { ref = "critical_speed", band = [90, 95] }
 
 [preparation.taper]
-qualities = 1
 
-  [[preparation.taper.key]]
-  intent = "race_pace"
-  intensity = { ref = "goal_pace", band = [99, 101] }
+  [[preparation.taper.slot]]
+  role = "hard"
+
+    [[preparation.taper.slot.serve]]
+    intent = "race_pace"
+    intensity = { ref = "goal_pace", band = [99, 101] }
 
 [[general]]
 level = "maintain"
@@ -56,13 +79,15 @@ deload_days = [2, 4]
 block_weeks = 4
 volume_pct = [70, 80]
 band_from_km = 40
-qualities = 1
 long_run_share_max = 0.30
 min_held_km = 40
 
-  [[general.key]]
-  intent = "first_threshold"
-  intensity = { ref = "first_threshold", band = [100, 100] }
+  [[general.slot]]
+  role = "hard"
+
+    [[general.slot.serve]]
+    intent = "first_threshold"
+    intensity = { ref = "first_threshold", band = [100, 100] }
 
 [[general]]
 level = "progress"
@@ -71,14 +96,16 @@ deload_days = [2, 4]
 block_weeks = 4
 volume_pct = [80, 100]
 band_from_km = 40
-qualities = 1
 long_run_share_max = 0.30
 min_held_km = 40
 ramp_max_pct = 8
 
-  [[general.key]]
-  intent = "first_threshold"
-  intensity = { ref = "first_threshold", band = [100, 103] }
+  [[general.slot]]
+  role = "hard"
+
+    [[general.slot.serve]]
+    intent = "first_threshold"
+    intensity = { ref = "first_threshold", band = [100, 103] }
 
 [[general]]
 level = "light"
@@ -87,7 +114,6 @@ deload_days = [2, 4]
 block_weeks = 4
 volume_pct = [50, 70]
 band_from_km = 30
-qualities = 0
 long_run_share_max = 0.30
 min_held_km = 20
 
