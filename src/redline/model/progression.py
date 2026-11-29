@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import datetime as dt
 import tomllib
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
@@ -298,9 +298,9 @@ class Lineage:
     parameters: tuple[tuple[str, float], ...] = ()
     #: Lineages of one group share a rise budget (one exercise of a routine at a time).
     group: str = ""
-    #: The planned kind a run lineage follows (`session_kinds.REPETITIONS`); empty for an
-    #: exercise.
-    workout: str = ""
+    #: The intent a run lineage follows (`session_kinds.KEY_WORKOUTS`); empty for an
+    #: exercise or the fuelling. Its level's bounds are the catalogue's.
+    intent: str = ""
 
     def bound(self, name: str) -> Bound | None:
         return dict(self.bounds).get(name)
@@ -489,6 +489,8 @@ STRENGTH_FAMILIES = {"reps": "strength-reps", "time": "strength-time",
 
 #: The families a run lineage may follow: its dose is typed on the planned session.
 RUN_FAMILIES = ("intervals",)
+#: The one variable of a run lineage: its intent's level.
+LEVEL = "level"
 
 #: The family of gut training: one lineage at most, the carbohydrate target of a fuelled
 #: session, whatever its kind.
@@ -530,6 +532,11 @@ class Lineages:
                      if lineage.family == FUELLING_FAMILY), None)
 
 
+def leveled(lineage: Lineage, levels: int) -> Lineage:
+    """A run lineage with its level bounded by the catalogue's scale, from 0 to `levels`."""
+    return replace(lineage, bounds=((LEVEL, Bound(0, levels, 1)),))
+
+
 def _bound_check(data: dict) -> list[str]:
     problems = []
     if data["minimum"] > data["maximum"]:
@@ -554,8 +561,8 @@ def _lineages_schema() -> Schema:
         spec("slug", str, pattern=formats.SLUG,
              note="an exercise: the name of coaching/exercises/<slug>.md"),
         spec("family", str, choices=LINEAGE_FAMILIES),
-        spec("workout", str, required=False, choices=tuple(sorted(session_kinds.REPETITIONS)),
-             note="the planned kind a run lineage follows; a run family only"),
+        spec("intent", str, required=False, choices=tuple(session_kinds.KEY_WORKOUTS),
+             note="the intent whose level a run lineage follows; a run family only"),
         spec("group", str, required=False, pattern=formats.SLUG,
              note="lineages of one group share the weekly rise budget"),
         *(spec(name, dict, required=False,
@@ -591,13 +598,16 @@ def _lineage(entry: dict, families: dict[str, Family],
                 f"({', '.join(sorted(ladder))})"
                 for name, _ in bounds if name not in ladder]
     first = family.ladder[0]
-    if first.mode != StepMode.FREE and first.name not in dict(bounds):
-        problems.append(f"{where}: {family.slug} moves {first.name} first, which it bounds")
     run = family.slug in RUN_FAMILIES
-    if run != bool(entry.get("workout")):
-        problems.append(f"{where}: a run lineage names the workout it follows, and only it")
+    if run and bounds:
+        problems.append(f"{where}: a run lineage's level is bounded by the catalogue of "
+                        "session types; declare no bound")
+    elif not run and first.mode != StepMode.FREE and first.name not in dict(bounds):
+        problems.append(f"{where}: {family.slug} moves {first.name} first, which it bounds")
+    if run != bool(entry.get("intent")):
+        problems.append(f"{where}: a run lineage names the intent it follows, and only it")
     return Lineage(entry["slug"], family.slug, bounds, parameters,
-                   entry.get("group") or "", entry.get("workout") or ""), problems
+                   entry.get("group") or "", entry.get("intent") or ""), problems
 
 
 def parse_lineages(raw: dict | None, pain_cap: float) -> Lineages:

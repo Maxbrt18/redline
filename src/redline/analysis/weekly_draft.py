@@ -3,8 +3,10 @@ before the coach amends it.
 
 `draft` writes it from a `Frame`, arguments only; `frame` reads the frame from the store.
 The draft is a whole revision (`weekly_plan.REVISION_SCHEMA`), from arguments only:
-- each key session of the week, linked by its position, at the trame's dose, or at the
-  lineage's when the lineage stands lower (a veto, a step back), never above;
+- each key session of the week, linked by its position, its session type served at the
+  trame's level, or at the lineage's when the lineage stands lower (a veto, a step back),
+  never above, its dose the type's size at that level; a key session of a version
+  generated from doses keeps its dose;
 - the long run at the week's long run; the race itself in the race's week; the first
   times the week carries (`cycles.firsts_due`) on its long run, then on its easy runs;
 - easy runs that bring the week to its volume, as many as the week before had;
@@ -28,13 +30,14 @@ from typing import Any
 from redline.coach.fr import plan as text
 from redline.coach.fr import session_labels
 from redline.model import cycles as cycle_model
-from redline.model import iso_week, paths, rulebook, session_kinds, week_days
+from redline.model import iso_week, paths, rulebook, session_kinds, session_types, week_days
 from redline.model import program as strength_program
 from redline.model import race as race_model
 from redline.model.notes import NoteError
-from redline.model.plan_generator import Key, Week, work
+from redline.model.plan_generator import Key, Week
 from redline.model.program import Program
 from redline.model.progression import Dose
+from redline.model.session_types import SessionTypes
 from redline.model.vocabulary import KeyRole, SessionPriority, SessionStatus
 from redline.model.week_days import Request
 from redline.model.weekly_plan import active
@@ -62,8 +65,9 @@ class Frame:
     week: str
     bound: Week
     keys: tuple[Key, ...]
-    #: The dose each run lineage stands at, by workout.
-    lineages: Mapping[str, Dose]
+    #: The level each run lineage allows next, by intent.
+    lineages: Mapping[str, int]
+    catalogue: SessionTypes
     easy_pace_s: float | None
     #: The easy runs the week before had: the draft writes as many.
     easy_runs: int
@@ -78,12 +82,15 @@ class Frame:
     firsts: tuple[str, ...] = ()
 
 
-def _dose(key: Key, lineages: Mapping[str, Dose]) -> Dose | None:
-    """The trame's dose, or the lineage's when it stands lower."""
-    lineage = lineages.get(key.workout)
-    if key.dose is None or lineage is None or work(lineage) >= work(key.dose):
-        return key.dose
-    return lineage
+def _served(key: Key, frame: Frame) -> tuple[Dose | None, int | None]:
+    """The dose and level a key session is served at: the trame's, or the lineage's level
+    when it stands lower, the type's size rendered at it."""
+    kind = frame.catalogue.named(key.session_type or "")
+    lineage = frame.lineages.get(str(key.intent))
+    if kind is None or key.level is None or lineage is None or lineage >= key.level:
+        return key.dose, key.level
+    size = session_types.size_at(kind, lineage, frame.catalogue.levels, frame.bound.volume_km)
+    return (key.dose if size is None else session_types.dose(kind, size)), lineage
 
 
 def _key_km(dose: Dose | None, pace_s: float) -> float:
@@ -122,7 +129,7 @@ def _sessions(frame: Frame) -> list[dict]:
                                     priority=SessionPriority.KEY),
                              "key_position": key.position})
             continue
-        dose = _dose(key, frame.lineages)
+        dose, level = _served(key, frame)
         session = _run(f"{prefix}-key-{key.position}", session_labels.name(key.workout),
                        key.workout, day, _key_km(dose, pace), demanding=True,
                        priority=SessionPriority.KEY)
@@ -131,6 +138,8 @@ def _sessions(frame: Frame) -> list[dict]:
             for name in ("reps", "rep_seconds", "recovery_seconds"):
                 if dose.get(name) is not None:
                     session[name] = _int(dose.get(name))
+        if key.session_type is not None and level is not None:
+            session["session_type"], session["level"] = key.session_type, level
         sessions.append(session)
     if frame.race is not None:
         on, km, name = frame.race
@@ -239,7 +248,8 @@ def frame(store: Any, week: str, today: dt.date) -> Frame | None:
         race = (goal.on, float(distance), goal.name or session_labels.name(session_kinds.RACE))
     return Frame(
         week, bound, tuple(version.keys_of(week)),
-        dict(cycle_inputs.lineages(store, book, today)), version.trame.hypotheses.easy_pace_s,
+        dict(cycle_inputs.lineages(store, book, today)), session_types.load(paths.vault_root()),
+        version.trame.hypotheses.easy_pace_s,
         len(easy) or EASY_RUNS,
         tuple(session for session in before if session.get("kind") == session_kinds.STRENGTH),
         request,
