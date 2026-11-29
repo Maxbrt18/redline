@@ -10,7 +10,7 @@ struct TodayHero: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
-            Kicker(text: [kicker, item.startTime.flatMap(Numbers.clock)].compactMap { $0 }.joined(separator: " · "))
+            Kicker(text: [kicker, item.startTime.flatMap(Numbers.clock)].compactMap { $0 }.joined(separator: ", "))
             HStack(spacing: Space.xs) {
                 FamilyBadge(family: item.family)
                 Text(item.title).textRole(.heading).fixedSize(horizontal: false, vertical: true)
@@ -43,7 +43,7 @@ struct TodayHero: View {
     private var figure: (value: String, side: [String])? {
         if done, let fact = item.runFact {
             if let km = fact.km {
-                let time = fact.durationMin.map { "\($0) min" + (fact.pace.map { " · \($0)/km" } ?? "") }
+                let time = fact.durationMin.map { "\($0) min" + (fact.pace.map { ", \($0)/km" } ?? "") }
                 return (Numbers.text(km), ["km"] + [time].compactMap { $0 })
             }
             return fact.durationMin.map { ("\($0)′", []) }

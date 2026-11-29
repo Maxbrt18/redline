@@ -101,6 +101,16 @@ def test_a_failing_test_explains_itself_in_english():
     assert not offenders, "\n".join(offenders)
 
 
+def test_the_app_joins_its_words_with_commas_not_middle_dots():
+    offenders = [
+        f"{path.relative_to(ENGINE_ROOT)}:{number}: {line.strip()[:80]}"
+        for path in sorted((ENGINE_ROOT / "ios" / "Redline").rglob("*.swift"))
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if "·" in line
+    ]
+    assert not offenders, "\n".join(offenders)
+
+
 def test_the_detector_sees_french_and_leaves_english_alone():
     assert is_french_text("Séance de renfo terminée")
     assert is_french_text("le programme est dans la note")

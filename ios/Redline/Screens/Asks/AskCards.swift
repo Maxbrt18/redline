@@ -317,7 +317,7 @@ struct MorningCard: View {
     var body: some View {
         AskPanel {
             ForEach(wakes, id: \.id) { wake in
-                row("Trace · \(wake.label)", hint: wake.afterEffort ? "après la séance d’hier" : "sans séance hier",
+                row("Trace, \(wake.label)", hint: wake.afterEffort ? "après la séance d’hier" : "sans séance hier",
                     options: wake.levels.map { ($0.slug, $0.label.capitalizedFirst) }, key: wake.id)
             }
             if let daily {
@@ -381,10 +381,10 @@ struct MatchCard: View {
 }
 
 extension Notebook.MatchAsk {
-    /// « Course du midi · 7 km », what Strava says of the activity.
+    /// « Course du midi, 7 km », what Strava says of the activity.
     var summary: String {
         ([name] + [km.map { "\(Numbers.text($0)) km" } ?? durationMin.map { "\($0) min" }].compactMap { $0 })
-            .joined(separator: " · ")
+            .joined(separator: ", ")
     }
 }
 

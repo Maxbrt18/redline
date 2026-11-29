@@ -1,7 +1,8 @@
 import RedlineKit
 import SwiftUI
 
-/// The day's strength exercises, folded under their count.
+/// The day's strength exercises, folded under their count: each one's name as its label,
+/// its dose as what to read.
 struct ExerciseList: View {
     let exercises: [(name: String, dose: String)]
 
@@ -14,12 +15,13 @@ struct ExerciseList: View {
             DisclosureGroup("\(exercises.count) exercice\(exercises.count > 1 ? "s" : "")") {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(exercises.enumerated()), id: \.offset) { _, exercise in
-                        VStack(alignment: .leading, spacing: Space.xxs) {
-                            Text(exercise.name).textRole(.body)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(exercise.name).textRole(.secondary).foregroundStyle(Palette.muted)
                             if !exercise.dose.isEmpty {
-                                Text(exercise.dose).textRole(.secondary).foregroundStyle(Palette.muted)
+                                Text(exercise.dose).textRole(.body).fontWeight(.semibold)
                             }
                         }
+                        .accessibilityElement(children: .combine)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, Space.s)
                     }

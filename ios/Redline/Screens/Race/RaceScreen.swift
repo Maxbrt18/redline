@@ -28,7 +28,7 @@ private struct RaceHero: View {
         if let race = view.race {
             VStack(alignment: .leading, spacing: Space.xs) {
                 Kicker(text: [race.name, Day(race.date)?.spelled(), race.startTime.flatMap(Numbers.clock).map { "départ \($0)" }]
-                    .compactMap { $0 }.joined(separator: " · "))
+                    .compactMap { $0 }.joined(separator: ", "))
                 // The days left on one line with the target while both fit, the target under
                 // them otherwise; the figure never breaks.
                 ViewThatFits(in: .horizontal) {
@@ -60,7 +60,7 @@ private struct RaceHero: View {
         let approximate = race.elevationApproximate == true ? "≈ " : ""
         let parts = [race.distanceKm.map { "\(Numbers.text($0)) km" },
                      race.elevationGainM.map { "D+ \(approximate)\(Int($0)) m" }].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 }
 
@@ -170,12 +170,12 @@ private struct Milestones: View {
     private static func line(_ item: Notebook.Milestone) -> Line? {
         switch item {
         case .deadline(let deadline):
-            Line(when: deadline.overdue ? "en retard · \(shortDate(deadline.date))" : "avant le \(shortDate(deadline.date))",
+            Line(when: deadline.overdue ? "en retard, \(shortDate(deadline.date))" : "avant le \(shortDate(deadline.date))",
                  what: deadline.label, overdue: deadline.overdue, race: false)
         case .session(let session):
             Line(when: shortDay(session.date), what: "\(session.label), \(Numbers.text(session.km)) km", overdue: false, race: false)
         case .race(let race):
-            Line(when: [shortDay(race.date), race.startTime.flatMap(Numbers.clock)].compactMap { $0 }.joined(separator: " · "),
+            Line(when: [shortDay(race.date), race.startTime.flatMap(Numbers.clock)].compactMap { $0 }.joined(separator: ", "),
                  what: race.label, overdue: false, race: true)
         case .unknown:
             nil
@@ -319,14 +319,14 @@ private struct RaceArchives: View {
         }
     }
 
-    /// « Monthly · <month> <year> », « Weekly · W<nn> », else the card’s own title.
+    /// « Monthly, <month> <year> », « Weekly, W<nn> », else the card’s own title.
     static func label(_ entry: Notebook.Entry) -> String {
         if entry.kind == "monthly", let month = Day(entry.period + "-01") {
-            return "Monthly · " + month.date.formatted(
+            return "Monthly, " + month.date.formatted(
                 Date.FormatStyle(timeZone: .gmt).locale(Locale(identifier: "fr_FR")).month(.wide).year())
         }
         if entry.kind == "weekly", !entry.period.isEmpty {
-            return "Weekly · W" + entry.period.suffix(2)
+            return "Weekly, W" + entry.period.suffix(2)
         }
         return entry.title
     }

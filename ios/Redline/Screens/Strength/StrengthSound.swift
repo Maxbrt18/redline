@@ -107,7 +107,7 @@ enum StrengthNotifier {
             content.title = "Fin du repos"
             let exercise = run.exercises[run.progress.current]
             content.body = run.currentSlot.map {
-                "Ensuite : \(exercise.name) · \(StrengthWords.slot($0, measure: exercise.dose.measure))"
+                "Ensuite : \(exercise.name), \(StrengthWords.slot($0, measure: exercise.dose.measure))"
             } ?? "Reviens à la séance."
         case .work:
             content.title = "Série terminée"

@@ -42,7 +42,8 @@
       "duration_cap_min": 55,
       "hr_cap_bpm": 157
     },
-    "note": null
+    "note": null,
+    "key": null
   },
   "ask": null,
   "wake": {

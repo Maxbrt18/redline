@@ -11,15 +11,16 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
+from collections.abc import Mapping
 from typing import Any
 
 from redline.analysis import cycle_report, ledger
-from redline.model import intensity, iso_week, transitions
+from redline.model import intensity, iso_week, rulebook, transitions
 from redline.model import notebook_views as views
 from redline.model import race as race_model
 from redline.model.cycles import CycleVersion
 from redline.model.plan_generator import Key, Trame, Week
-from redline.model.vocabulary import CycleKind, KeyRole
+from redline.model.vocabulary import CycleKind, KeyRole, PlanPhase
 
 #: The weeks from the current one whose written program the screen points to.
 DETAILED_WEEKS = 3
@@ -58,18 +59,72 @@ def _done_km(rows: list[ledger.Row], week: str) -> float:
     return round(ledger.week_volume([row for row in rows if row.week == week]).km_run, 1)
 
 
+def _on_trame(planned: float, done: float, tolerance_pct: int | None) -> bool | None:
+    if tolerance_pct is None or planned <= 0:
+        return None
+    return abs(done - planned) <= planned * tolerance_pct / 100
+
+
 def _week(week: Week, trame: Trame, refs: intensity.References, current: str,
           written: set[str], rows: list[ledger.Row]) -> views.PlanWeek:
     state = "done" if week.label < current else "current" if week.label == current else "upcoming"
+    done = None if state == "upcoming" else _done_km(rows, week.label)
+    tolerance = rulebook.current().parameters.cycle_week_tolerance_pct
     return {"week": week.label, "monday": iso_week.monday(week.label).isoformat(),
             "phase": _slug(week.phase), "deload": week.deload,
-            "volume_km": week.volume_km,
-            "done_km": None if state == "upcoming" else _done_km(rows, week.label),
+            "volume_km": week.volume_km, "done_km": done,
+            "on_trame": (_on_trame(week.volume_km, done, tolerance)
+                         if state == "done" and done is not None else None),
             "long_run_km": week.long_run_km,
             "qualities": week.qualities,
             "segment_km": week.segment.km if week.segment is not None else None,
             "keys": [_key(key, refs) for key in trame.keys if key.week == week.label],
             "state": _slug(state), "written": week.label in written}
+
+
+def key_place(trame: Trame, week: str, position: int) -> tuple[Key, PlanPhase, int, int] | None:
+    """Key session `position` of `week`, its phase, and its rank and count among the key
+    sessions of the same workout in that phase, in order; None when the trame has no such key."""
+    key = next((k for k in trame.keys if k.week == week and k.position == position), None)
+    held = trame.week(week)
+    if key is None or held is None:
+        return None
+    phases = {item.label: item.phase for item in trame.weeks}
+    same = [k for k in trame.keys
+            if k.workout == key.workout and phases.get(k.week) == held.phase]
+    same.sort(key=lambda k: (k.week, k.position))
+    return key, held.phase, same.index(key) + 1, len(same)
+
+
+class SessionKeys:
+    """The key sessions planned sessions run, each read from the version that holds its week,
+    with the calibration in force read once."""
+
+    def __init__(self, ops: Any) -> None:
+        self.ops = ops
+        self._versions: dict[str, CycleVersion | None] = {}
+        self._refs: intensity.References | None = None
+
+    def of(self, session: Mapping[str, Any]) -> views.SessionKey | None:
+        position = session.get("key_position")
+        if position is None or self.ops is None:
+            return None
+        week = iso_week.of(dt.date.fromisoformat(session["date"]))
+        if week not in self._versions:
+            self._versions[week] = self.ops.cycle_for_week(week)
+        version = self._versions[week]
+        place = key_place(version.trame, week, int(position)) if version is not None else None
+        if place is None:
+            return None
+        key, phase, rank, count = place
+        return {"key": _key(key, self._references()), "phase": _slug(phase),
+                "rank": rank, "count": count}
+
+    def _references(self) -> intensity.References:
+        if self._refs is None:
+            goal = race_model.active_goal(self.ops)
+            self._refs = cycle_report.references(self.ops, goal.goal if goal is not None else None)
+        return self._refs
 
 
 def _risks(trame: Trame) -> list[views.PlanRisk]:

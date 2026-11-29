@@ -1,9 +1,10 @@
 import RedlineKit
 import SwiftUI
 
-/// The week's seven days as bars: done solid, planned in dots, today's letter in the red
-/// line. On the track the bars turn white. Seven columns cannot grow far: the words stop at
-/// the first accessibility size, and the bars keep their height whatever the text size.
+/// The week's seven days as bars. On paper, as on Plan's trame: planned in pale bars, done
+/// in ink, today in red (outlined until run). On the track the bars turn white, planned in
+/// dots. Seven columns cannot grow far: the words stop at the first accessibility size, and
+/// the bars keep their height whatever the text size.
 struct WeekBars: View {
     let days: [Notebook.StripDay]
     var height: CGFloat = 52
@@ -47,14 +48,45 @@ struct WeekBars: View {
 
     @ViewBuilder private func bar(_ day: Notebook.StripDay, peak: Double) -> some View {
         let shape = RoundedRectangle(cornerRadius: Radius.mark)
+        let planned = day.plannedKm.map { max(4, height * $0 / peak) } ?? height / 2
         if let done = day.doneKm, done > 0 {
-            shape.fill(onTrack ? Palette.onTrack : Palette.data).frame(width: 18, height: max(4, height * done / peak))
+            shape.fill(onTrack ? Palette.onTrack : day.today ? Palette.accent : Palette.data)
+                .frame(width: 18, height: max(4, height * done / peak))
         } else if day.plannedKm != nil || day.plannedLabel != nil {
-            DotPattern(color: onTrack ? Palette.onTrack.opacity(0.85) : Palette.data.opacity(0.75), spacing: 4, radius: 1.05)
-                .frame(width: 18, height: day.plannedKm.map { max(4, height * $0 / peak) } ?? height / 2)
-                .clipShape(shape)
+            if onTrack {
+                DotPattern(color: Palette.onTrack.opacity(0.85), spacing: 4, radius: 1.05)
+                    .frame(width: 18, height: planned)
+                    .clipShape(shape)
+            } else if day.today {
+                shape.strokeBorder(Palette.accent, lineWidth: 1.5).frame(width: 18, height: planned)
+            } else {
+                shape.fill(Palette.ghost).frame(width: 18, height: planned)
+            }
         } else {
             shape.fill(onTrack ? Palette.onTrack.opacity(0.5) : Palette.ghost).frame(width: 18, height: 2)
+        }
+    }
+}
+
+/// What the week's bars mean on paper, as the trame's legend says it on Plan.
+struct WeekLegend: View {
+    var body: some View {
+        HStack(spacing: Space.m) {
+            item("prévu") { RoundedRectangle(cornerRadius: 2).fill(Palette.ghost).frame(width: 9, height: 13) }
+            item("couru") { RoundedRectangle(cornerRadius: 2).fill(Palette.data).frame(width: 9, height: 13) }
+            item("aujourd’hui") {
+                RoundedRectangle(cornerRadius: 2).strokeBorder(Palette.accent, lineWidth: 1.5).frame(width: 9, height: 13)
+            }
+        }
+        .textRole(.caption)
+        .foregroundStyle(Palette.muted)
+        .accessibilityHidden(true)
+    }
+
+    private func item(_ label: String, @ViewBuilder mark: () -> some View) -> some View {
+        HStack(spacing: 6) {
+            mark()
+            Text(label)
         }
     }
 }

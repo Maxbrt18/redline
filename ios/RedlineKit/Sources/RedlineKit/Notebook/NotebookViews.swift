@@ -271,6 +271,187 @@ public extension Notebook {
         }
     }
 
+    struct PlanKey: Codable, Hashable, Sendable {
+        public let position: Int
+        public let workout: String
+        public let role: Role
+        public let reps: Int?
+        public let repSeconds: Int?
+        public let recoverySeconds: Int?
+        public let paceS: [Double]?
+        public let rpe: [Double]?
+        public let transition: String?
+
+        public enum Role: Codable, Hashable, Sendable {
+            case key
+            case flagship
+            case test
+            case first
+            /// A value this build does not know yet: the server is newer than the app.
+            case unknown(String)
+    
+            public init(rawValue: String) {
+                switch rawValue {
+                case "key": self = .key
+                case "flagship": self = .flagship
+                case "test": self = .test
+                case "first": self = .first
+                default: self = .unknown(rawValue)
+                }
+            }
+    
+            public var rawValue: String {
+                switch self {
+                case .key: "key"
+                case .flagship: "flagship"
+                case .test: "test"
+                case .first: "first"
+                case .unknown(let rawValue): rawValue
+                }
+            }
+    
+            public init(from decoder: any Decoder) throws {
+                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+            }
+    
+            public func encode(to encoder: any Encoder) throws {
+                var container = encoder.singleValueContainer()
+                try container.encode(rawValue)
+            }
+        }
+
+        public init(position: Int, workout: String, role: Role, reps: Int? = nil, repSeconds: Int? = nil, recoverySeconds: Int? = nil, paceS: [Double]? = nil, rpe: [Double]? = nil, transition: String? = nil) {
+            self.position = position
+            self.workout = workout
+            self.role = role
+            self.reps = reps
+            self.repSeconds = repSeconds
+            self.recoverySeconds = recoverySeconds
+            self.paceS = paceS
+            self.rpe = rpe
+            self.transition = transition
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case position = "position"
+            case workout = "workout"
+            case role = "role"
+            case reps = "reps"
+            case repSeconds = "rep_seconds"
+            case recoverySeconds = "recovery_seconds"
+            case paceS = "pace_s"
+            case rpe = "rpe"
+            case transition = "transition"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            position = try container.decode(Int.self, forKey: .position)
+            workout = try container.decode(String.self, forKey: .workout)
+            role = try container.decode(Role.self, forKey: .role)
+            reps = try container.decode(Int?.self, forKey: .reps)
+            repSeconds = try container.decode(Int?.self, forKey: .repSeconds)
+            recoverySeconds = try container.decode(Int?.self, forKey: .recoverySeconds)
+            paceS = try container.decode([Double]?.self, forKey: .paceS)
+            rpe = try container.decode([Double]?.self, forKey: .rpe)
+            transition = try container.decode(String?.self, forKey: .transition)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(position, forKey: .position)
+            try container.encode(workout, forKey: .workout)
+            try container.encode(role, forKey: .role)
+            try container.encode(reps, forKey: .reps)
+            try container.encode(repSeconds, forKey: .repSeconds)
+            try container.encode(recoverySeconds, forKey: .recoverySeconds)
+            try container.encode(paceS, forKey: .paceS)
+            try container.encode(rpe, forKey: .rpe)
+            try container.encode(transition, forKey: .transition)
+        }
+    }
+
+    struct SessionKey: Codable, Hashable, Sendable {
+        public let key: PlanKey
+        public let phase: Phase
+        public let rank: Int
+        public let count: Int
+
+        public enum Phase: Codable, Hashable, Sendable {
+            case recovery
+            case development
+            case specific
+            case taper
+            case general
+            case rebuild
+            /// A value this build does not know yet: the server is newer than the app.
+            case unknown(String)
+    
+            public init(rawValue: String) {
+                switch rawValue {
+                case "recovery": self = .recovery
+                case "development": self = .development
+                case "specific": self = .specific
+                case "taper": self = .taper
+                case "general": self = .general
+                case "rebuild": self = .rebuild
+                default: self = .unknown(rawValue)
+                }
+            }
+    
+            public var rawValue: String {
+                switch self {
+                case .recovery: "recovery"
+                case .development: "development"
+                case .specific: "specific"
+                case .taper: "taper"
+                case .general: "general"
+                case .rebuild: "rebuild"
+                case .unknown(let rawValue): rawValue
+                }
+            }
+    
+            public init(from decoder: any Decoder) throws {
+                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+            }
+    
+            public func encode(to encoder: any Encoder) throws {
+                var container = encoder.singleValueContainer()
+                try container.encode(rawValue)
+            }
+        }
+
+        public init(key: PlanKey, phase: Phase, rank: Int, count: Int) {
+            self.key = key
+            self.phase = phase
+            self.rank = rank
+            self.count = count
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case key = "key"
+            case phase = "phase"
+            case rank = "rank"
+            case count = "count"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            key = try container.decode(PlanKey.self, forKey: .key)
+            phase = try container.decode(Phase.self, forKey: .phase)
+            rank = try container.decode(Int.self, forKey: .rank)
+            count = try container.decode(Int.self, forKey: .count)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(key, forKey: .key)
+            try container.encode(phase, forKey: .phase)
+            try container.encode(rank, forKey: .rank)
+            try container.encode(count, forKey: .count)
+        }
+    }
+
     struct SessionItem: Codable, Hashable, Sendable {
         public let id: String
         public let date: String
@@ -287,8 +468,9 @@ public extension Notebook {
         public let transition: String?
         public let targets: Targets
         public let change: String?
+        public let key: SessionKey?
 
-        public init(id: String, date: String, title: String, kind: String, workout: String, status: String, startTime: String? = nil, location: String? = nil, note: String? = nil, planned: [String], fact: SessionFact? = nil, entryId: String? = nil, transition: String? = nil, targets: Targets, change: String? = nil) {
+        public init(id: String, date: String, title: String, kind: String, workout: String, status: String, startTime: String? = nil, location: String? = nil, note: String? = nil, planned: [String], fact: SessionFact? = nil, entryId: String? = nil, transition: String? = nil, targets: Targets, change: String? = nil, key: SessionKey? = nil) {
             self.id = id
             self.date = date
             self.title = title
@@ -304,6 +486,7 @@ public extension Notebook {
             self.transition = transition
             self.targets = targets
             self.change = change
+            self.key = key
         }
 
         enum CodingKeys: String, CodingKey {
@@ -322,6 +505,7 @@ public extension Notebook {
             case transition = "transition"
             case targets = "targets"
             case change = "change"
+            case key = "key"
         }
 
         public init(from decoder: any Decoder) throws {
@@ -341,6 +525,7 @@ public extension Notebook {
             transition = try container.decode(String?.self, forKey: .transition)
             targets = try container.decode(Targets.self, forKey: .targets)
             change = try container.decode(String?.self, forKey: .change)
+            key = try container.decode(SessionKey?.self, forKey: .key)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -360,6 +545,7 @@ public extension Notebook {
             try container.encode(transition, forKey: .transition)
             try container.encode(targets, forKey: .targets)
             try container.encode(change, forKey: .change)
+            try container.encode(key, forKey: .key)
         }
     }
 
@@ -3989,27 +4175,32 @@ public extension Notebook {
     struct DetailPlan: Codable, Hashable, Sendable {
         public let targets: Targets
         public let note: String?
+        public let key: SessionKey?
 
-        public init(targets: Targets, note: String? = nil) {
+        public init(targets: Targets, note: String? = nil, key: SessionKey? = nil) {
             self.targets = targets
             self.note = note
+            self.key = key
         }
 
         enum CodingKeys: String, CodingKey {
             case targets = "targets"
             case note = "note"
+            case key = "key"
         }
 
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             targets = try container.decode(Targets.self, forKey: .targets)
             note = try container.decode(String?.self, forKey: .note)
+            key = try container.decode(SessionKey?.self, forKey: .key)
         }
 
         public func encode(to encoder: any Encoder) throws {
             var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode(targets, forKey: .targets)
             try container.encode(note, forKey: .note)
+            try container.encode(key, forKey: .key)
         }
     }
 
@@ -5823,106 +6014,6 @@ public extension Notebook {
         }
     }
 
-    struct PlanKey: Codable, Hashable, Sendable {
-        public let position: Int
-        public let workout: String
-        public let role: Role
-        public let reps: Int?
-        public let repSeconds: Int?
-        public let recoverySeconds: Int?
-        public let paceS: [Double]?
-        public let rpe: [Double]?
-        public let transition: String?
-
-        public enum Role: Codable, Hashable, Sendable {
-            case key
-            case flagship
-            case test
-            case first
-            /// A value this build does not know yet: the server is newer than the app.
-            case unknown(String)
-    
-            public init(rawValue: String) {
-                switch rawValue {
-                case "key": self = .key
-                case "flagship": self = .flagship
-                case "test": self = .test
-                case "first": self = .first
-                default: self = .unknown(rawValue)
-                }
-            }
-    
-            public var rawValue: String {
-                switch self {
-                case .key: "key"
-                case .flagship: "flagship"
-                case .test: "test"
-                case .first: "first"
-                case .unknown(let rawValue): rawValue
-                }
-            }
-    
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-    
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
-        }
-
-        public init(position: Int, workout: String, role: Role, reps: Int? = nil, repSeconds: Int? = nil, recoverySeconds: Int? = nil, paceS: [Double]? = nil, rpe: [Double]? = nil, transition: String? = nil) {
-            self.position = position
-            self.workout = workout
-            self.role = role
-            self.reps = reps
-            self.repSeconds = repSeconds
-            self.recoverySeconds = recoverySeconds
-            self.paceS = paceS
-            self.rpe = rpe
-            self.transition = transition
-        }
-
-        enum CodingKeys: String, CodingKey {
-            case position = "position"
-            case workout = "workout"
-            case role = "role"
-            case reps = "reps"
-            case repSeconds = "rep_seconds"
-            case recoverySeconds = "recovery_seconds"
-            case paceS = "pace_s"
-            case rpe = "rpe"
-            case transition = "transition"
-        }
-
-        public init(from decoder: any Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            position = try container.decode(Int.self, forKey: .position)
-            workout = try container.decode(String.self, forKey: .workout)
-            role = try container.decode(Role.self, forKey: .role)
-            reps = try container.decode(Int?.self, forKey: .reps)
-            repSeconds = try container.decode(Int?.self, forKey: .repSeconds)
-            recoverySeconds = try container.decode(Int?.self, forKey: .recoverySeconds)
-            paceS = try container.decode([Double]?.self, forKey: .paceS)
-            rpe = try container.decode([Double]?.self, forKey: .rpe)
-            transition = try container.decode(String?.self, forKey: .transition)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(position, forKey: .position)
-            try container.encode(workout, forKey: .workout)
-            try container.encode(role, forKey: .role)
-            try container.encode(reps, forKey: .reps)
-            try container.encode(repSeconds, forKey: .repSeconds)
-            try container.encode(recoverySeconds, forKey: .recoverySeconds)
-            try container.encode(paceS, forKey: .paceS)
-            try container.encode(rpe, forKey: .rpe)
-            try container.encode(transition, forKey: .transition)
-        }
-    }
-
     struct PlanWeek: Codable, Hashable, Sendable {
         public let week: String
         public let monday: String
@@ -5930,6 +6021,7 @@ public extension Notebook {
         public let deload: Bool
         public let volumeKm: Double
         public let doneKm: Double?
+        public let onTrame: Bool?
         public let longRunKm: Double
         public let qualities: Int
         public let segmentKm: Double?
@@ -6016,13 +6108,14 @@ public extension Notebook {
             }
         }
 
-        public init(week: String, monday: String, phase: Phase, deload: Bool, volumeKm: Double, doneKm: Double? = nil, longRunKm: Double, qualities: Int, segmentKm: Double? = nil, keys: [PlanKey], state: State, written: Bool) {
+        public init(week: String, monday: String, phase: Phase, deload: Bool, volumeKm: Double, doneKm: Double? = nil, onTrame: Bool? = nil, longRunKm: Double, qualities: Int, segmentKm: Double? = nil, keys: [PlanKey], state: State, written: Bool) {
             self.week = week
             self.monday = monday
             self.phase = phase
             self.deload = deload
             self.volumeKm = volumeKm
             self.doneKm = doneKm
+            self.onTrame = onTrame
             self.longRunKm = longRunKm
             self.qualities = qualities
             self.segmentKm = segmentKm
@@ -6038,6 +6131,7 @@ public extension Notebook {
             case deload = "deload"
             case volumeKm = "volume_km"
             case doneKm = "done_km"
+            case onTrame = "on_trame"
             case longRunKm = "long_run_km"
             case qualities = "qualities"
             case segmentKm = "segment_km"
@@ -6054,6 +6148,7 @@ public extension Notebook {
             deload = try container.decode(Bool.self, forKey: .deload)
             volumeKm = try container.decode(Double.self, forKey: .volumeKm)
             doneKm = try container.decode(Double?.self, forKey: .doneKm)
+            onTrame = try container.decode(Bool?.self, forKey: .onTrame)
             longRunKm = try container.decode(Double.self, forKey: .longRunKm)
             qualities = try container.decode(Int.self, forKey: .qualities)
             segmentKm = try container.decode(Double?.self, forKey: .segmentKm)
@@ -6070,6 +6165,7 @@ public extension Notebook {
             try container.encode(deload, forKey: .deload)
             try container.encode(volumeKm, forKey: .volumeKm)
             try container.encode(doneKm, forKey: .doneKm)
+            try container.encode(onTrame, forKey: .onTrame)
             try container.encode(longRunKm, forKey: .longRunKm)
             try container.encode(qualities, forKey: .qualities)
             try container.encode(segmentKm, forKey: .segmentKm)

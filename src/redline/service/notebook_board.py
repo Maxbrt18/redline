@@ -57,7 +57,7 @@ from redline.model.vocabulary import (
     Sleep,
 )
 
-from . import race_plan, session_detail
+from . import plan_view, race_plan, session_detail
 from .plans import PlanStatus, blocked_session_ids
 
 ACTOR = "notebook"
@@ -232,6 +232,14 @@ class Board:
         self._rows: list[ledger.Row] | None = None
         self._strength: list[dict] | None = None
         self._ambiguous: list[dict] | None = None
+        self._keys: plan_view.SessionKeys | None = None
+
+    @property
+    def keys(self) -> plan_view.SessionKeys:
+        """The key sessions of the cycle's trame that planned sessions run."""
+        if self._keys is None:
+            self._keys = plan_view.SessionKeys(self.ops)
+        return self._keys
 
     @property
     def zones(self) -> list[ledger.PainZone]:
@@ -309,7 +317,7 @@ class Board:
             "planned": _planned(session), "fact": None, "entry_id": None,
             "transition": transitions.label(session["transition"])
             if session.get("transition") else None,
-            "targets": _targets(session), "change": None,
+            "targets": _targets(session), "change": None, "key": self.keys.of(session),
         }
         # A change's context is written for the coach; the athlete reads what moved
         # and when, the session instruction already says the rest.
@@ -885,7 +893,8 @@ class Board:
                      "rpe_expected": (self._rpe_expected(observation)
                                       if fact["rpe"] is not None else None)},
             "plan": None if not session else {
-                "targets": _targets(session), "note": session.get("note")},
+                "targets": _targets(session), "note": session.get("note"),
+                "key": self.keys.of(session)},
             "ask": None if ask is None else {
                 "id": ask["id"], "fields": ask["fields"], "labels": ask["labels"],
                 "total": ask["total"], "duration_min": ask["duration_min"],

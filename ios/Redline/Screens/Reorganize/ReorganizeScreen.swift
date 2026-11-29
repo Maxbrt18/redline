@@ -42,7 +42,7 @@ struct ReorganizeScreen: View {
 
     var body: some View {
         PaperScreen(title: "Réorganiser") {
-            Kicker(text: "Semaine \(Int(week.suffix(2)) ?? 0)" + (Day(isoMonday: week).map { " · " + weekSpan(monday: $0.text) } ?? ""))
+            Kicker(text: "Semaine \(Int(week.suffix(2)) ?? 0)" + (Day(isoMonday: week).map { ", " + weekSpan(monday: $0.text) } ?? ""))
                 .foregroundStyle(Palette.muted)
         } content: {
             VStack(alignment: .leading, spacing: 0) {
@@ -291,7 +291,7 @@ private struct DayRow: View {
         let sessions = day.sessions
         let title = sessions.isEmpty ? (day.rest ? "Repos" : "Rien de prévu") : sessions.map(\.title.shortTitle).joined(separator: " + ")
         let line = [sessions.first?.figure, stated.map { DayWords.line($0, habit: habit) }].compactMap { $0 }.filter { !$0.isEmpty }
-            .joined(separator: " · ")
+            .joined(separator: ", ")
         return VStack(alignment: .leading, spacing: 2) {
             Text(title).textRole(.secondary).fontWeight(.semibold)
                 .foregroundStyle(sessions.isEmpty || day.past ? Palette.muted : Palette.ink)

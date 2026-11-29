@@ -9,7 +9,7 @@ struct RacePlanScreen: View {
     var body: some View {
         NotebookScreen(title: "Plan de course", session: session, model: ScreenModel(.racePlan), onTrack: false) { view in
             Kicker(text: [Numbers.text(view.plan.lengthKm) + " km", "D+ \(Int(view.plan.dplusM)) m",
-                          view.plan.start.flatMap(Numbers.clock).map { "départ \($0)" }].compactMap { $0 }.joined(separator: " · "))
+                          view.plan.start.flatMap(Numbers.clock).map { "départ \($0)" }].compactMap { $0 }.joined(separator: ", "))
         } content: { view in
             RacePlanContent(view: view)
         }
@@ -62,7 +62,7 @@ private struct RacePlanContent: View {
     private func passages(_ pace: Double) -> some View {
         let timed = plan.passages(pace: pace)
         return VStack(alignment: .leading, spacing: 0) {
-            SectionTitle(text: "Passages", meta: plan.start.flatMap(Numbers.clock).map { "temps de course · départ \($0)" } ?? "temps de course")
+            SectionTitle(text: "Passages", meta: plan.start.flatMap(Numbers.clock).map { "temps de course, départ \($0)" } ?? "temps de course")
             ForEach(Array(timed.enumerated()), id: \.offset) { index, passage in
                 PassageRow(plan: plan, passage: passage, hour: hour(of: passage, at: index))
             }
@@ -91,7 +91,7 @@ private struct RacePlanContent: View {
 
     private var courseFacts: String {
         let band = plan.dplusBandM.flatMap { $0.count == 2 ? " (\(Int($0[0])) – \(Int($0[1])))" : nil } ?? ""
-        var facts = ["\(Numbers.text(plan.lengthKm)) km · D+ \(Int(plan.dplusM)) m\(band) · D− \(Int(plan.dminusM)) m."]
+        var facts = ["\(Numbers.text(plan.lengthKm)) km, D+ \(Int(plan.dplusM)) m\(band), D− \(Int(plan.dminusM)) m."]
         if let carbs = plan.carbsGH { facts.append("Glucides : \(carbs)\u{00a0}g/h de course.") }
         if plan.stopMinutes > 0 { facts.append("Arrêts : \(Numbers.text(plan.stopMinutes))\u{00a0}min par ravito.") }
         return facts.joined(separator: " ")
@@ -204,7 +204,7 @@ private struct PassageRow: View {
     var body: some View {
         let clock = plan.wallClock(after: passage.hours).flatMap(Numbers.clock)
         let carbs = passage.carbs.map { "≈ \(Int(($0 / 5).rounded()) * 5) g de glucides \(passage.finish ? "au dernier tronçon" : "au tronçon")" }
-        let facts = [clock.map { "vers \($0)" }, carbs].compactMap { $0 }.joined(separator: " · ")
+        let facts = [clock.map { "vers \($0)" }, carbs].compactMap { $0 }.joined(separator: ", ")
         let name = Text(passage.name).font(TextRole.secondary.font.weight(.semibold))
         let km = Text("km \(Numbers.text(passage.km, digits: 0))").font(TextRole.caption.font).foregroundStyle(Palette.muted)
         VStack(alignment: .leading, spacing: Space.xxs) {
@@ -223,7 +223,7 @@ private struct PassageRow: View {
                 let sky = Sky(hour)
                 HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
                     SkySymbol(sky: sky).font(.body)
-                    Text("\(hour.temp)°, ressenti \(hour.feels)° · \(sky.word) · vent \(hour.wind) km/h").textRole(.caption)
+                    Text("\(hour.temp)°, ressenti \(hour.feels)°, \(sky.word), vent \(hour.wind) km/h").textRole(.caption)
                 }
                 .padding(.top, Space.xxs)
             }
@@ -258,7 +258,7 @@ private struct ClimbList: View {
     private func row(_ climb: Notebook.RouteClimb, number: Int) -> some View {
         let length = climb.endKm - climb.startKm
         let steep = climb.steepestPct >= climb.gradePct + 2
-            ? " · jusqu’à \(Int(climb.steepestPct.rounded())) % sur \(Int((climb.steepestM / 50).rounded()) * 50) m" : ""
+            ? ", jusqu’à \(Int(climb.steepestPct.rounded())) % sur \(Int((climb.steepestM / 50).rounded()) * 50) m" : ""
         let foot = pace.map { plan.foot(of: climb, pace: $0) }
         let footText = foot.map { hours in
             "pied à \(Numbers.hours(hours))" + (plan.wallClock(after: hours).flatMap(Numbers.clock).map { ", vers \($0)" } ?? "")
@@ -268,7 +268,7 @@ private struct ClimbList: View {
         return VStack(alignment: .leading, spacing: Space.xxs) {
             PlanColumns {
                 HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                    Text("\(number) ·").figure(.inline).foregroundStyle(Palette.muted)
+                    Text("\(number).").figure(.inline).foregroundStyle(Palette.muted)
                     Text("\(start)\(end)")
                 }
             } trailing: {

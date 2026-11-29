@@ -66,6 +66,34 @@ class UnplannedFact(Fact):
 SessionFact = Fact | StrengthFact
 
 
+class PlanKey(TypedDict):
+    """A key session of a trame's week: its number (what a session links to), its dose, and
+    its intensity rendered from today's calibration: a pace band in s/km (slowest first)
+    or an RPE band; neither when the reference is not known yet. A first time the race
+    requires carries its transition's label instead."""
+
+    position: int
+    workout: str
+    role: Literal["key", "flagship", "test", "first"]
+    reps: int | None
+    rep_seconds: int | None
+    recovery_seconds: int | None
+    pace_s: list[float] | None
+    rpe: list[float] | None
+    transition: str | None
+
+
+class SessionKey(TypedDict):
+    """A planned session's key session in the cycle's trame: its dose and intensity, its
+    phase, and its place among the key sessions of the same workout in that phase (the
+    second threshold of three in the specific phase)."""
+
+    key: PlanKey
+    phase: Literal["recovery", "development", "specific", "taper", "general", "rebuild"]
+    rank: int
+    count: int
+
+
 class SessionItem(TypedDict):
     id: str
     date: str
@@ -82,6 +110,8 @@ class SessionItem(TypedDict):
     transition: str | None
     targets: Targets
     change: str | None
+    #: The key session of the cycle's trame this session runs; None for any other.
+    key: SessionKey | None
 
 
 class StripDay(TypedDict):
@@ -738,6 +768,8 @@ class DetailFact(Fact):
 class DetailPlan(TypedDict):
     targets: Targets
     note: str | None
+    #: The key session of the cycle's trame the session ran; None for any other.
+    key: SessionKey | None
 
 
 class DetailAsk(TypedDict):
@@ -1034,23 +1066,6 @@ class HabitsView(TypedDict):
     habits: list[Habit]
 
 
-class PlanKey(TypedDict):
-    """A key session of a trame's week: its number (what a session links to), its dose, and
-    its intensity rendered from today's calibration: a pace band in s/km (slowest first)
-    or an RPE band; neither when the reference is not known yet. A first time the race
-    requires carries its transition's label instead."""
-
-    position: int
-    workout: str
-    role: Literal["key", "flagship", "test", "first"]
-    reps: int | None
-    rep_seconds: int | None
-    recovery_seconds: int | None
-    pace_s: list[float] | None
-    rpe: list[float] | None
-    transition: str | None
-
-
 class PlanWeek(TypedDict):
     week: str
     monday: str
@@ -1059,6 +1074,9 @@ class PlanWeek(TypedDict):
     volume_km: float
     #: The km run in the week so far, for a week begun; None for a week to come.
     done_km: float | None
+    #: A closed week whose km run lie within the rulebook's tolerance of its volume; None
+    #: for the week in progress, a week to come, or without a declared tolerance.
+    on_trame: bool | None
     long_run_km: float
     qualities: int
     #: The long run's part at an intensity, in km; None without one.

@@ -149,7 +149,7 @@ struct StrengthFocus: View {
             let counts = dose.counts ?? []
             anchored(slot) {
                 StrengthFigure(text: counts.count > 1 ? "\(counts[0])–\(counts[counts.count - 1])" : "\(counts[0])")
-                caption(["répétitions", exercise.load.map(StrengthWords.load)].compactMap { $0 }.joined(separator: " · "))
+                caption(["répétitions", exercise.load.map(StrengthWords.load)].compactMap { $0 }.joined(separator: ", "))
                 caption(forward).padding(.top, Space.xs)
             }
         case .time:
@@ -288,7 +288,7 @@ struct StrengthFocus: View {
                 } else {
                     prominent("\(target) faits") { model.change { $0.validate(target, at: .now) } }
                 }
-            case .amrap: prominent("Terminer · \(amrap)") { model.change { $0.validate(amrap, at: .now) } }
+            case .amrap: prominent("Terminer, \(amrap)") { model.change { $0.validate(amrap, at: .now) } }
             default: prominent("Série faite") { model.change { $0.validate(nil, at: .now) } }
             }
         case .prepare: held
@@ -430,7 +430,7 @@ struct ExerciseFeedback: View {
     var body: some View {
         let step = run.step(index)
         VStack(alignment: .leading, spacing: Space.xs) {
-            Text("Difficulté ressentie · facile ← → trop dur · facultatif").textRole(.caption).foregroundStyle(Palette.muted)
+            Text("Difficulté ressentie, facile ← → trop dur, facultatif").textRole(.caption).foregroundStyle(Palette.muted)
             ScoreScale(value: step.score) { value in model.update { $0.setScore(index, value) } }
             TextField("Une remarque sur cet exercice ?", text: Binding(
                 get: { step.note }, set: { text in model.update { $0.setExerciseNote(index, text) } }), axis: .vertical)

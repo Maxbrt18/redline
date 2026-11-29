@@ -6,6 +6,7 @@ so a key the service renames breaks a fixture too.
 
 from __future__ import annotations
 
+from redline.coach.fr import session_labels
 from redline.model import notebook_views as views
 
 CURRENT_WEEK = "2026-W41"
@@ -36,6 +37,7 @@ def ef(identifier, date, status="planned", fact=None):
         "transition": None,
         "change": None,
         "targets": {"duration_cap_min": 55, "hr_cap_bpm": 157},
+        "key": None,
     }
 
 
@@ -43,7 +45,7 @@ def strip_day(day, letter):
     return {
         "date": f"2026-10-{day:02d}",
         "letter": letter,
-        "abbr": "easy",
+        "abbr": session_labels.short("rest" if day == 5 else "long" if day == 11 else "easy"),
         "today": day == 9,
         "done_km": 8.35 if day == 6 else None,
         "planned_km": 16 if day == 11 else None,
@@ -90,6 +92,7 @@ STRENGTH = {
     "transition": None,
     "change": None,
     "targets": {},
+    "key": None,
 }
 
 DONE = ef("w41-mar-ef", "2026-10-06", "done", {
@@ -117,7 +120,7 @@ DETAIL = {
     "strava_id": None,
     "fact": {**DONE["fact"], "moving_s": 2880, "hr_max": None, "cadence": None, "reserve": None,
              "rpe_expected": {"low": 2, "high": 4, "sessions": 6}},
-    "plan": {"targets": DONE["targets"], "note": None},
+    "plan": {"targets": DONE["targets"], "note": None, "key": None},
     "ask": None,
     "wake": {"zones": [{**KNEE, "before": None, "after": None}], "after_due": False},
     "phases": None,
@@ -510,10 +513,17 @@ RUN_KM = {"2026-W37": 29.4, "2026-W38": 32.1, "2026-W39": 27.6, "2026-W40": 33.8
           CURRENT_WEEK: 14.1}
 
 
+#: The fixture rulebook's `cycle_week_tolerance_pct`.
+TOLERANCE_PCT = 10
+
+
 def plan_week(week, phase, deload, volume, long_run, keys, *, current=CURRENT_WEEK):
     state = "done" if week < current else "current" if week == current else "upcoming"
+    on_trame = (abs(RUN_KM[week] - volume) <= volume * TOLERANCE_PCT / 100
+                if state == "done" else None)
     return {"week": week, "monday": MONDAYS[week], "phase": phase, "deload": deload,
             "volume_km": volume, "done_km": None if state == "upcoming" else RUN_KM[week],
+            "on_trame": on_trame,
             "long_run_km": long_run, "qualities": len(keys),
             "segment_km": 3.0 if phase == "specific" and not deload else None, "keys": keys,
             "state": state, "written": week in {CURRENT_WEEK, "2026-W42"}}

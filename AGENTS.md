@@ -115,6 +115,8 @@ On a Mac with Xcode, for a change under `ios/`:
 (cd ios/RedlineKit && swift test)
 xcodebuild -project ios/Redline.xcodeproj -scheme Redline \
     -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project ios/Redline.xcodeproj -scheme Redline -configuration Release \
+    -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 ```
 
 PostgreSQL tests need `TEST_DATABASE_URL`; the card tests need `playwright install

@@ -51,7 +51,8 @@
       "targets": {
         "duration_cap_min": 55,
         "hr_cap_bpm": 157
-      }
+      },
+      "key": null
     },
     {
       "id": "w41-ven-ef",
@@ -75,7 +76,8 @@
       "targets": {
         "duration_cap_min": 55,
         "hr_cap_bpm": 157
-      }
+      },
+      "key": null
     },
     {
       "id": "w41-ven-renfo",
@@ -92,7 +94,8 @@
       "entry_id": null,
       "transition": null,
       "change": null,
-      "targets": {}
+      "targets": {},
+      "key": null
     }
   ],
   "extra": [],
@@ -118,7 +121,7 @@
     {
       "date": "2026-10-05",
       "letter": "L",
-      "abbr": "easy",
+      "abbr": "repos",
       "today": false,
       "done_km": null,
       "planned_km": null,
@@ -129,7 +132,7 @@
     {
       "date": "2026-10-06",
       "letter": "M",
-      "abbr": "easy",
+      "abbr": "EF",
       "today": false,
       "done_km": 8.35,
       "planned_km": null,
@@ -140,7 +143,7 @@
     {
       "date": "2026-10-07",
       "letter": "M",
-      "abbr": "easy",
+      "abbr": "EF",
       "today": false,
       "done_km": null,
       "planned_km": null,
@@ -151,7 +154,7 @@
     {
       "date": "2026-10-08",
       "letter": "J",
-      "abbr": "easy",
+      "abbr": "EF",
       "today": false,
       "done_km": null,
       "planned_km": null,
@@ -162,7 +165,7 @@
     {
       "date": "2026-10-09",
       "letter": "V",
-      "abbr": "easy",
+      "abbr": "EF",
       "today": true,
       "done_km": null,
       "planned_km": null,
@@ -173,7 +176,7 @@
     {
       "date": "2026-10-10",
       "letter": "S",
-      "abbr": "easy",
+      "abbr": "EF",
       "today": false,
       "done_km": null,
       "planned_km": null,
@@ -184,7 +187,7 @@
     {
       "date": "2026-10-11",
       "letter": "D",
-      "abbr": "easy",
+      "abbr": "SL",
       "today": false,
       "done_km": null,
       "planned_km": 16,

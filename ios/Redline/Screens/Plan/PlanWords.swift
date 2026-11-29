@@ -116,6 +116,29 @@ enum PlanWords {
         return parts.joined(separator: ", ")
     }
 
+    /// Where a planned session stands in its cycle: its workout, its rank and the count of
+    /// its kind in its phase, or the phase alone when it is the only one; a flagship is
+    /// named as such.
+    static func place(of session: Notebook.SessionKey) -> String {
+        let phase = ofPhase(session.phase)
+        if session.key.role == .flagship { return "Séance phare \(phase)" }
+        let name = Notebook.kinds[session.key.workout]?.name ?? session.key.workout
+        return session.count > 1 ? "\(name) \(session.rank) sur \(session.count) \(phase)" : "\(name) \(phase)"
+    }
+
+    /// A phase as the complement of a noun, with its article.
+    static func ofPhase(_ phase: Notebook.SessionKey.Phase) -> String {
+        switch phase {
+        case .recovery: "de la récupération"
+        case .development: "du développement"
+        case .specific: "du spécifique"
+        case .taper: "de l’affûtage"
+        case .general: "de la préparation générale"
+        case .rebuild: "de la reprise"
+        case .unknown(let value): value
+        }
+    }
+
     /// A repetition's or a recovery's length: `10′`, `45″`, `1′30″`.
     static func length(_ seconds: Int) -> String {
         let minutes = seconds / 60, rest = seconds % 60

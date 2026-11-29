@@ -259,7 +259,7 @@ private struct StrengthReportView: View {
         VStack(alignment: .leading, spacing: 0) {
             SectionTitle(text: "Ce que tu as réalisé")
             Text([Day(report.performedOn)?.spelled(weekday: false), report.durationMinutes.map { "\($0) min" }]
-                .compactMap { $0 }.joined(separator: " · "))
+                .compactMap { $0 }.joined(separator: ", "))
                 .textRole(.secondary).foregroundStyle(Palette.muted).padding(.top, Space.s)
             if !report.note.isEmpty {
                 Text(report.note).textRole(.body).padding(.top, Space.xs)
@@ -273,7 +273,7 @@ private struct StrengthReportView: View {
                             .foregroundStyle(exercise.status == "completed" ? Palette.ink : Palette.muted)
                     }
                     let details = [Self.repetitions(exercise.sets), exercise.difficulty.map { "effort \($0)/10" }]
-                        .compactMap { $0 }.joined(separator: " · ")
+                        .compactMap { $0 }.joined(separator: ", ")
                     if !details.isEmpty { Text(details).textRole(.caption).foregroundStyle(Palette.muted) }
                     if !exercise.note.isEmpty { Text(exercise.note).textRole(.caption) }
                 }
@@ -293,11 +293,11 @@ private struct StrengthReportView: View {
         }
     }
 
-    /// « 10 · 10 · 10 rép. », a side's sets marked G or D.
+    /// « 10, 10, 10 rép. », a side's sets marked G or D.
     static func repetitions(_ sets: [Notebook.StrengthSet]) -> String? {
         guard !sets.isEmpty else { return nil }
         return sets.map { set in
             (set.side == .left ? "G " : set.side == .right ? "D " : "") + "\(set.repetitions)"
-        }.joined(separator: " · ") + " rép."
+        }.joined(separator: ", ") + " rép."
     }
 }

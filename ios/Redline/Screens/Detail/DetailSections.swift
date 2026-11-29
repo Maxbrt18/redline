@@ -1,8 +1,8 @@
 import RedlineKit
 import SwiftUI
 
-/// D+, heart rate on its zone, cadence: three tiles, one under the other at the
-/// accessibility sizes.
+/// D+, heart rate on its zone, cadence when the watch measured it: tiles side by side, one
+/// under the other at the accessibility sizes.
 struct DetailFacts: View {
     let detail: Notebook.SessionView
 
@@ -21,8 +21,10 @@ struct DetailFacts: View {
                     Text("sans brassard")
                 }
             }
-            DetailTile(label: "Cadence", symbol: "shoeprints.fill", value: fact.cadence.map { Numbers.text($0, digits: 0) } ?? "—") {
-                Text("pas/min")
+            if let cadence = fact.cadence {
+                DetailTile(label: "Cadence", symbol: "shoeprints.fill", value: Numbers.text(cadence, digits: 0)) {
+                    Text("pas/min")
+                }
             }
         }
     }
@@ -65,13 +67,13 @@ struct DetailFeelings: View {
                 DebriefCard(ask: ask, targets: detail.plan?.targets).padding(.top, Space.s)
             }
             ForEach(detail.wake.zones, id: \.zone) { wake in
-                let who = detail.wake.zones.count > 1 ? " · \(wake.label)" : ""
+                let who = detail.wake.zones.count > 1 ? ", \(wake.label)" : ""
                 let parts = [wake.before.map { "Réveil du jour\(who) \(Numbers.text($0))/10" },
                              wake.after.map { "réveil du lendemain \(Numbers.text($0))/10" }
                                 ?? (detail.wake.afterDue ? "lendemain\(wake.before == nil ? who : "") : à noter au réveil" : nil)]
                     .compactMap { $0 }
                 if !parts.isEmpty {
-                    Text(parts.joined(separator: " · ")).textRole(.caption).foregroundStyle(Palette.muted).padding(.top, Space.xs)
+                    Text(parts.joined(separator: ", ")).textRole(.caption).foregroundStyle(Palette.muted).padding(.top, Space.xs)
                 }
             }
         }
@@ -100,8 +102,8 @@ struct TenSegments: View {
     }
 }
 
-/// Planned and done on one red stroke, each crossed limit named under it, then the steps of
-/// a quality session.
+/// The key session planned, drawn as on Plan; planned and done on one red stroke, each
+/// crossed limit named under it, then the steps of a quality session.
 struct DetailPlanSection: View {
     let detail: Notebook.SessionView
 
@@ -109,9 +111,12 @@ struct DetailPlanSection: View {
         if let plan = detail.plan {
             let rows = LimitRows(targets: plan.targets, fact: detail.runFact)
             let steps = self.steps(plan.targets)
-            if rows != nil || !steps.isEmpty {
+            if rows != nil || !steps.isEmpty || plan.key != nil {
                 VStack(alignment: .leading, spacing: Space.s) {
                     DetailHead(title: "Prévu et fait")
+                    if let key = plan.key {
+                        KeyLine(key: key.key)
+                    }
                     if let rows {
                         rows
                         // A limit crossed is said in words after a symbol, not by the red alone.
@@ -324,7 +329,7 @@ struct DetailConditions: View {
                 if let weather = detail.weather, let temp = weather.temp {
                     DetailTile(label: "Météo au départ", symbol: "cloud.sun", value: Numbers.text(temp, digits: 0), suffix: "°C") {
                         Text([weather.conditions, weather.feelsLike.map { "ressenti \(Numbers.text($0, digits: 0)) °C" },
-                              weather.wbgt.map { "WBGT \(Numbers.text($0, digits: 0))" }].compactMap { $0 }.joined(separator: " · "))
+                              weather.wbgt.map { "WBGT \(Numbers.text($0, digits: 0))" }].compactMap { $0 }.joined(separator: ", "))
                     }
                 } else if let wbgt = detail.weather?.wbgt {
                     DetailTile(label: "Météo au départ", symbol: "cloud.sun", value: Numbers.text(wbgt, digits: 0), suffix: "°C WBGT") {
@@ -336,7 +341,7 @@ struct DetailConditions: View {
                 if let gear = detail.gear {
                     let wear = gear.status == "retired" ? "retirée" : gear.retireAtKm.map { "contrôle à \(Numbers.text($0, digits: 0))" }
                     DetailTile(label: "Chaussures", symbol: "shoe", value: "\(gear.km)", suffix: "km") {
-                        Text([gear.name, wear].compactMap { $0 }.joined(separator: " · "))
+                        Text([gear.name, wear].compactMap { $0 }.joined(separator: ", "))
                     }
                 } else {
                     DetailTile(label: "Chaussures", symbol: "shoe", value: "—", pending: true) { Text("non renseignées") }
@@ -369,7 +374,7 @@ struct DetailWeek: View {
             if let next = week.next {
                 HStack(spacing: Space.xs) {
                     FamilyBadges(families: next.families.map { Family(kind: $0.first ?? "", workout: $0.dropFirst().first) }, small: true)
-                    Text("Ensuite · \(next.titles.joined(separator: " + "))").textRole(.secondary)
+                    Text("Ensuite : \(next.titles.joined(separator: " + "))").textRole(.secondary)
                     Spacer(minLength: Space.xs)
                     Text(shortDate(next.date)).textRole(.caption).foregroundStyle(Palette.muted)
                 }

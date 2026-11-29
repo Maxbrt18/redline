@@ -74,7 +74,7 @@ struct RunWeeks: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(weeks.count > 1 ? "\(weeks.count) semaines courues" : "1 semaine courue")
                             .textRole(.body).fontWeight(.semibold)
-                        Text("\(Numbers.text(done)) km sur \(Numbers.text(planned)) prévus")
+                        Text(summary(done: done, planned: planned))
                             .textRole(.secondary).foregroundStyle(Palette.muted)
                     }
                     Spacer(minLength: Space.xs)
@@ -99,6 +99,13 @@ struct RunWeeks: View {
             }
         }
         .surface()
+    }
+
+    /// `122,9 km sur 126 prévus, 1 hors trame`.
+    private func summary(done: Double, planned: Double) -> String {
+        let off = weeks.filter { $0.onTrame == false }.count
+        let head = "\(Numbers.text(done)) km sur \(Numbers.text(planned)) prévus"
+        return off == 0 ? head : "\(head), \(off) hors trame"
     }
 }
 
@@ -187,6 +194,7 @@ private struct WeekRow: View {
         VStack(alignment: .trailing, spacing: 0) {
             if week.state == .done, let done = week.doneKm {
                 Text(Numbers.text(done)).figure(.medium)
+                    .foregroundStyle(week.onTrame == false ? Palette.accent : Palette.ink)
                 Text("sur \(Numbers.text(week.volumeKm))").textRole(.caption).foregroundStyle(Palette.muted)
             } else {
                 Text(Numbers.text(week.volumeKm)).figure(.medium, .planned)
@@ -231,6 +239,10 @@ struct KeyProfile: View {
     let reps: Int
     let seconds: Int
     let recovery: Int
+    /// The repetitions' colour, and the recoveries': ink and pale on paper, the surface's own
+    /// on the day's card.
+    var work = Palette.data
+    var ease = Palette.ghost
 
     /// Points per minute of the session.
     private let perMinute: CGFloat = 2.4
@@ -239,10 +251,10 @@ struct KeyProfile: View {
     var body: some View {
         HStack(alignment: .bottom, spacing: 1.5) {
             ForEach(0..<max(reps, 0), id: \.self) { index in
-                RoundedRectangle(cornerRadius: 2).fill(Palette.data)
+                RoundedRectangle(cornerRadius: 2).fill(work)
                     .frame(width: max(3, CGFloat(seconds) / 60 * perMinute), height: height)
                 if index < reps - 1 {
-                    RoundedRectangle(cornerRadius: 1).fill(Palette.ghost)
+                    RoundedRectangle(cornerRadius: 1).fill(ease)
                         .frame(width: max(3, CGFloat(recovery) / 60 * perMinute), height: 3)
                 }
             }
