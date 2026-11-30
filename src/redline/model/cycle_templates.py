@@ -1,9 +1,9 @@
-"""Cycle templates: the method each kind of training cycle follows, version 3.
+"""Cycle templates: the method each kind of training cycle follows, version 4.
 
 One template sort per `CycleKind`, each a top-level table list of `cycle_templates.toml`:
 - `[[preparation]]`, by race distance and terrain: the window before the goal, its
-  phases, their key sessions by the intent they serve (`SessionIntent`), the taper, the
-  deloads;
+  phases, what climbs in each, their quality slots by role and the intents each serves
+  (`SessionIntent`), the taper, the deloads;
 - `[[general]]`, by level: the general preparation between goals, in blocks, its volume
   band, its key session, its deloads triggered by signals;
 - `[[recovery]]`, by race distance: the weeks after a race;
@@ -26,11 +26,12 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from . import formats, session_kinds
+from . import formats
 from .errors import ConfigError
 from .schema import Field, Schema, SchemaError, field
 from .vocabulary import (
     SPEED_REFS,
+    Climbs,
     CycleKind,
     DeloadMode,
     GeneralLevel,
@@ -38,11 +39,12 @@ from .vocabulary import (
     PlanPhase,
     RaceTerrain,
     SessionIntent,
+    SlotRole,
 )
 
 DEFAULT = Path(__file__).with_name("cycle_templates.default.toml")
 INSTANCE_NAME = "cycle_templates.toml"
-VERSION = 3
+VERSION = 4
 #: The phases of a preparation's window, in the order they run; the taper ends it.
 PREPARATION_PHASES = (PlanPhase.DEVELOPMENT, PlanPhase.SPECIFIC, PlanPhase.TAPER)
 #: The bounds a band may take, by reference: % of a speed, the 1-10 effort scale, zones.
@@ -102,22 +104,62 @@ SEGMENTS = Schema("long_run_segments", [
 ], check=_all(_band_check, _ordered("share")))
 
 
-KEY = Schema("key", [
-    field("intent", str, choices=tuple(session_kinds.KEY_WORKOUTS),
-          note="what the key session develops; its type comes from the catalogue"),
+#: The intents a slot may serve: every intent but the reminder's, which the week adds.
+SLOT_INTENTS = tuple(intent for intent in SessionIntent if intent != SessionIntent.SPEED)
+
+SERVE = Schema("serve", [
+    field("intent", str, choices=SLOT_INTENTS,
+          note="what the slot develops; its type comes from the catalogue"),
     field("intensity", dict, schema=INTENSITY),
-    field("flagship", int, required=False, minimum=0, maximum=6,
-          note="the last exposures that are flagship sessions"),
 ])
 
 
-def _qualities_check(data: dict) -> list[str]:
-    keys = data.get("key") or []
-    if data["qualities"] and not keys:
-        return [f"{data['qualities']} quality session(s) a week, and no key session"]
-    if not data["qualities"] and keys:
-        return ["key sessions without a quality session a week"]
+def _slot_check(data: dict) -> list[str]:
+    intents = [serve["intent"] for serve in data["serve"]]
+    problems = [] if len(set(intents)) == len(intents) else [f"serve {intents}: each once"]
+    if (data.get("heavy_max") is None) != (data.get("heavy_spacing_days") is None):
+        problems.append("heavy_max and heavy_spacing_days go together")
+    return problems
+
+
+SLOT = Schema("slot", [
+    field("role", str, choices=(str(SlotRole.HARD), str(SlotRole.MODERATE)),
+          note="the hard quality of the week, or its easier threshold from five runs on"),
+    field("serve", list, minimum=1, maximum=4, item=field("serve", dict, schema=SERVE),
+          note="the intents tried in order: the first a type serves holds the slot"),
+    field("heavy_max", int, required=False, minimum=0, maximum=10,
+          note="the heavy sessions the slot serves over the preparation"),
+    field("heavy_spacing_days", int, required=False, minimum=1, maximum=28,
+          note="the fewest days between two heavy sessions"),
+], check=_slot_check)
+
+
+def _slots_check(data: dict) -> list[str]:
+    roles = [slot["role"] for slot in data.get("slot") or []]
+    problems = [f"one {role} slot at most" for role in sorted(set(roles))
+                if roles.count(role) > 1]
+    if SlotRole.MODERATE in roles and SlotRole.HARD not in roles:
+        problems.append("a moderate slot goes with a hard one")
+    return problems
+
+
+def _caps_check(data: dict) -> list[str]:
+    caps = data.get("long_run_minutes_by_runs")
+    if not caps:
+        return []
+    runs, minutes = [pair[0] for pair in caps], [pair[1] for pair in caps]
+    if not all(isinstance(value, int) and not isinstance(value, bool) and value >= 1
+               for value in (*runs, *minutes)):
+        return [f"long_run_minutes_by_runs {caps}: [runs a week, minutes] integer pairs"]
+    if runs != sorted(set(runs)) or minutes != sorted(minutes):
+        return [f"long_run_minutes_by_runs {caps}: runs rising, minutes never falling"]
     return []
+
+
+LONG_RUN_CAPS = field("long_run_minutes_by_runs", list, required=False, minimum=1,
+                      maximum=7, item=field("cap", list, minimum=2, maximum=2),
+                      note="[runs a week, minutes] pairs: the longest long run from each "
+                           "number of runs on; absent, no cap by the runs")
 
 
 def _phase_schema(phase: PlanPhase) -> Schema:
@@ -127,10 +169,12 @@ def _phase_schema(phase: PlanPhase) -> Schema:
            field("long_run_share_max", float, minimum=0, maximum=1,
                  note="the largest share of a week's volume its long run takes")]
           if ranged else []),
-        field("qualities", int, minimum=0, maximum=4),
-        field("key", list, required=False, maximum=4, item=field("key", dict, schema=KEY)),
+        *([field("climbs", str, choices=tuple(Climbs),
+                 note="what climbs in the phase: the volume, or the levels")]
+          if ranged else []),
+        field("slot", list, required=False, maximum=2, item=field("slot", dict, schema=SLOT)),
         field("long_run_segments", dict, required=False, schema=SEGMENTS),
-    ], check=_all(_ordered("weeks"), _qualities_check))
+    ], check=_all(_ordered("weeks"), _slots_check))
 
 
 DELOAD_FIELDS = (
@@ -193,10 +237,11 @@ PREPARATION = Schema("[[preparation]]", [
                "held"),
     field("long_run_km_max", float, minimum=5, maximum=80,
           note="the longest long run of the preparation"),
+    LONG_RUN_CAPS,
     *(field(str(phase), dict, required=False, schema=_phase_schema(phase))
       for phase in PREPARATION_PHASES),
 ], check=_all(_ordered("taper_cut_pct", "window_weeks", "deload_every_weeks", "deload_days"),
-              _deload_check, _preparation_check))
+              _deload_check, _preparation_check, _caps_check))
 
 
 def _general_check(data: dict) -> list[str]:
@@ -216,13 +261,13 @@ GENERAL = Schema("[[general]]", [
     _range("volume_pct", float, 0, 150, note="% of the highest weekly volume held"),
     field("band_from_km", float, minimum=0,
           note="under this highest weekly volume held, the band is the volume held"),
-    field("qualities", int, minimum=0, maximum=2),
     field("long_run_share_max", float, minimum=0, maximum=1),
+    LONG_RUN_CAPS,
     field("min_held_km", float, minimum=0),
     field("ramp_max_pct", float, required=False, minimum=0, maximum=20),
-    field("key", list, required=False, maximum=2, item=field("key", dict, schema=KEY)),
+    field("slot", list, required=False, maximum=2, item=field("slot", dict, schema=SLOT)),
 ], check=_all(_ordered("volume_pct", "deload_every_weeks", "deload_days"), _deload_check,
-              _qualities_check, _general_check))
+              _slots_check, _general_check, _caps_check))
 
 RECOVERY = Schema("[[recovery]]", [
     field("distance_km_max", float, minimum=1, maximum=400,
@@ -244,9 +289,36 @@ SORTS: dict[CycleKind, Schema] = {CycleKind.PREPARATION: PREPARATION,
                                   CycleKind.GENERAL: GENERAL, CycleKind.RECOVERY: RECOVERY,
                                   CycleKind.REBUILD: REBUILD}
 
+def _week_check(data: dict) -> list[str]:
+    pairs = data["qualities_by_runs"]
+    runs, counts = [pair[0] for pair in pairs], [pair[1] for pair in pairs]
+    if not all(isinstance(value, int) and not isinstance(value, bool) and value >= 0
+               for value in (*runs, *counts)):
+        return [f"qualities_by_runs {pairs}: [runs a week, qualities] integer pairs"]
+    if runs != sorted(set(runs)) or counts != sorted(counts) or runs[0] != 1:
+        return [f"qualities_by_runs {pairs}: from 1 run, runs rising, qualities never falling"]
+    return []
+
+
+WEEK = Schema("[week]", [
+    field("qualities_by_runs", list, minimum=1, maximum=7,
+          item=field("qualities", list, minimum=2, maximum=2),
+          note="[runs a week, qualities] pairs: the qualities from each number of runs on"),
+    field("domain_runs_min", int, minimum=1, maximum=7,
+          note="under this many runs a week, the week is outside the method's domain"),
+    field("short_jog_from_runs", int, minimum=2, maximum=7,
+          note="from this many runs a week, one easy run is a short jog"),
+    field("short_jog_minutes", int, minimum=10, maximum=60, note="how long the short jog is"),
+    field("hard_apart_from_runs", int, minimum=1, maximum=7,
+          note="from this many runs a week, the hard session goes as far before the long "
+               "run as the days allow; under it, the long run is short enough to sit near"),
+], check=_week_check)
+
 DECLARATION = Schema(INSTANCE_NAME, [
     field("version", int),
     field("default_level", str, choices=tuple(GeneralLevel)),
+    field("week", dict, schema=WEEK,
+          note="what the number of runs a week the athlete holds makes of the week"),
     *(field(str(kind), list, minimum=1, maximum=1 if kind == CycleKind.REBUILD else 20,
             item=field(str(kind), dict, schema=schema)) for kind, schema in SORTS.items()),
 ])
@@ -272,16 +344,56 @@ class Intensity:
     band: Range
 
 
+#: The days of a week, the most runs it may hold.
+WEEK_DAYS = 7
+
+
 @dataclass(frozen=True)
-class KeySession:
+class WeekRule:
+    """What the number of runs a week makes of the week: its quality sessions, and the
+    runs under which it is outside the method's domain."""
+
+    qualities_by_runs: tuple[tuple[int, int], ...] = ((1, 0), (2, 1), (5, 2))
+    domain_runs_min: int = 3
+    #: From this many runs a week, one easy run is a short jog of `short_jog_minutes`.
+    short_jog_from_runs: int = WEEK_DAYS
+    short_jog_minutes: int = 25
+    #: From this many runs a week, the hard session goes as far before the long run as
+    #: the days allow.
+    hard_apart_from_runs: int = 4
+
+    def short_jog_km(self, runs: int | None, easy_pace_s: float | None) -> float | None:
+        """The short jog a week of `runs` runs adds, in km at the easy pace; None: none."""
+        if runs is None or runs < self.short_jog_from_runs or not easy_pace_s:
+            return None
+        return round(self.short_jog_minutes * 60 / easy_pace_s, 1)
+
+    def qualities(self, runs: int | None) -> int:
+        """The quality sessions of a week of `runs` runs; None: every day."""
+        held = WEEK_DAYS if runs is None else runs
+        return max((count for start, count in self.qualities_by_runs if held >= start),
+                   default=0)
+
+
+@dataclass(frozen=True)
+class Serve:
+    """An intent a slot may serve, with the band its key session runs in."""
+
     intent: SessionIntent
     intensity: Intensity
-    #: The last exposures that are flagship sessions.
-    flagship: int = 0
 
-    @property
-    def workout(self) -> str:
-        return session_kinds.KEY_WORKOUTS[self.intent]
+
+@dataclass(frozen=True)
+class KeySlot:
+    """A quality slot of a phase: its role in the week and the intents it tries, in
+    order; the first a type of the catalogue serves holds it."""
+
+    role: SlotRole
+    serve: tuple[Serve, ...]
+    #: The heavy sessions the slot serves over the preparation, and the fewest days
+    #: between two; None: no quota.
+    heavy_max: int | None = None
+    heavy_spacing_days: int | None = None
 
 
 @dataclass(frozen=True)
@@ -297,12 +409,13 @@ class Phase:
     name: PlanPhase
     #: The phase's length; the taper's is the template's `taper_weeks`.
     weeks: Range
-    qualities: int
-    keys: tuple[KeySession, ...] = ()
+    slots: tuple[KeySlot, ...] = ()
     segments: Segments | None = None
     #: The largest share of a week's volume its long run takes; None in the taper, whose
     #: long run follows its cut.
     long_run_share_max: float | None = None
+    #: What climbs in the phase; None in the taper, where nothing does.
+    climbs: Climbs | None = None
 
 
 @dataclass(frozen=True)
@@ -326,6 +439,9 @@ class Preparation:
     min_held_km: float
     peak_pct_of_held: float
     long_run_km_max: float
+    #: (runs a week, minutes): the longest long run from each number of runs on.
+    long_run_minutes_by_runs: tuple[tuple[int, int], ...] = ()
+    week: WeekRule = WeekRule()
 
     def phase(self, name: PlanPhase) -> Phase | None:
         return next((phase for phase in self.phases if phase.name == name), None)
@@ -341,11 +457,12 @@ class General:
     block_weeks: int
     volume_pct: Range
     band_from_km: float
-    qualities: int
     long_run_share_max: float
     min_held_km: float
-    keys: tuple[KeySession, ...] = ()
+    slots: tuple[KeySlot, ...] = ()
     ramp_max_pct: float | None = None
+    long_run_minutes_by_runs: tuple[tuple[int, int], ...] = ()
+    week: WeekRule = WeekRule()
 
 
 @dataclass(frozen=True)
@@ -371,6 +488,7 @@ class CycleTemplates:
     recovery: tuple[Recovery, ...]
     rebuild: Rebuild
     default_level: GeneralLevel
+    week: WeekRule = WeekRule()
 
     def preparation_for(self, distance_km: float, terrain: RaceTerrain) -> Preparation | None:
         """The first preparation template that serves the race, in declaration order."""
@@ -394,10 +512,17 @@ def _intensity(data: dict) -> Intensity:
     return Intensity(IntensityRef(data["ref"]), Range.of(data["band"]))
 
 
-def _keys(data: dict) -> tuple[KeySession, ...]:
-    return tuple(KeySession(SessionIntent(key["intent"]), _intensity(key["intensity"]),
-                            key.get("flagship") or 0)
-                 for key in data.get("key") or [])
+def _slots(data: dict) -> tuple[KeySlot, ...]:
+    return tuple(KeySlot(SlotRole(slot["role"]),
+                         tuple(Serve(SessionIntent(serve["intent"]),
+                                     _intensity(serve["intensity"]))
+                               for serve in slot["serve"]),
+                         slot.get("heavy_max"), slot.get("heavy_spacing_days"))
+                 for slot in data.get("slot") or [])
+
+
+def _caps(data: dict) -> tuple[tuple[int, int], ...]:
+    return tuple((runs, minutes) for runs, minutes in data.get("long_run_minutes_by_runs") or ())
 
 
 def _deload(data: dict) -> Deload:
@@ -406,32 +531,39 @@ def _deload(data: dict) -> Deload:
                   Range.of(days) if days else None, data.get("deload_cut_pct"))
 
 
-def _preparation(data: dict) -> Preparation:
+def _week(data: dict) -> WeekRule:
+    return WeekRule(tuple((runs, count) for runs, count in data["qualities_by_runs"]),
+                    data["domain_runs_min"], data["short_jog_from_runs"],
+                    data["short_jog_minutes"], data["hard_apart_from_runs"])
+
+
+def _preparation(data: dict, week: WeekRule) -> Preparation:
     phases = []
     for name in data["phases"]:
         raw, phase = data[name], PlanPhase(name)
         segments = raw.get("long_run_segments")
         weeks = raw.get("weeks", [data["taper_weeks"], data["taper_weeks"]])
-        share = raw.get("long_run_share_max")
-        phases.append(Phase(phase, Range.of(weeks), raw["qualities"], _keys(raw),
+        share, climbs = raw.get("long_run_share_max"), raw.get("climbs")
+        phases.append(Phase(phase, Range.of(weeks), _slots(raw),
                             Segments(_intensity(segments), Range.of(segments["share"]))
                             if segments else None,
-                            None if share is None else float(share)))
+                            None if share is None else float(share),
+                            Climbs(climbs) if climbs else None))
     terrain = data.get("terrain")
     return Preparation(data["slug"], RaceTerrain(terrain) if terrain else None,
                        float(data["distance_km_max"]), data["taper_weeks"],
                        Range.of(data["taper_cut_pct"]), _deload(data), tuple(phases),
                        Range.of(data["window_weeks"]), float(data["min_held_km"]),
-                       float(data["peak_pct_of_held"]), float(data["long_run_km_max"]))
+                       float(data["peak_pct_of_held"]), float(data["long_run_km_max"]),
+                       _caps(data), week)
 
 
-def _general(data: dict) -> General:
+def _general(data: dict, week: WeekRule) -> General:
     ramp = data.get("ramp_max_pct")
     return General(GeneralLevel(data["level"]), _deload(data), data["block_weeks"],
                    Range.of(data["volume_pct"]), float(data["band_from_km"]),
-                   data["qualities"], float(data["long_run_share_max"]),
-                   float(data["min_held_km"]), _keys(data),
-                   None if ramp is None else float(ramp))
+                   float(data["long_run_share_max"]), float(data["min_held_km"]),
+                   _slots(data), None if ramp is None else float(ramp), _caps(data), week)
 
 
 def _doubled(values: Sequence[object]) -> list[str]:
@@ -452,16 +584,17 @@ def parse(text: str, source: Path) -> CycleTemplates:
         DECLARATION.validate(payload, str(source))
     except SchemaError as exc:
         raise TemplateError(str(exc)) from None
+    week = _week(payload["week"])
     found = CycleTemplates(
-        tuple(_preparation(item) for item in payload[CycleKind.PREPARATION]),
-        tuple(_general(item) for item in payload[CycleKind.GENERAL]),
+        tuple(_preparation(item, week) for item in payload[CycleKind.PREPARATION]),
+        tuple(_general(item, week) for item in payload[CycleKind.GENERAL]),
         tuple(Recovery(float(item["distance_km_max"]), Range.of(item["weeks"]),
                        item["no_quality_days"], Range.of(item["volume_pct"]),
                        float(item["long_run_share_max"]))
               for item in payload[CycleKind.RECOVERY]),
         Rebuild(*(float(payload[CycleKind.REBUILD][0][name])
                   for name in ("floor_pct", "ramp_max_pct", "long_run_share_max"))),
-        GeneralLevel(payload["default_level"]))
+        GeneralLevel(payload["default_level"]), week)
     problems = []
     if doubled := _doubled([template.slug for template in found.preparation]):
         problems.append(f"duplicate preparation template: {', '.join(doubled)}")

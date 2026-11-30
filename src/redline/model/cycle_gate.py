@@ -153,7 +153,7 @@ def errors(frame: Frame, revision: dict, previous: dict | None) -> list[str]:
     if len(quality) > week.qualities and len(quality) > len(held_quality):
         problems.append(f"{where}: {len(quality)} quality sessions for {week.qualities} in "
                         "the week" + tail)
-    families = {key.workout for key in frame.keys}
+    families = {key.workout for key in frame.keys if key.workout in session_kinds.QUALITY}
     for session in quality:
         old = before.get(session["id"])
         if session["workout"] not in families and (

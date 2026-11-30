@@ -3,7 +3,7 @@
 `observed` gathers what `redline.model.hypotheses.check` compares with the version's
 frozen inputs: the volume and the longest run of each closed week, the weeks planned low and the assimilation
 weeks left out as the generator's start leaves them, the level each run lineage allows
-next, the minutes the habits leave for the week after today, the calibration in force and
+next, the minutes and the days to run the habits leave for the week after today, the calibration in force and
 the version's race as it stands. `lines` renders the review
 for the coach: the Sunday dossier and the plan review read it.
 """
@@ -38,7 +38,8 @@ def observed(store: Any, version: CycleVersion, today: dt.date,
                     cycle_inputs.minutes(store, upcoming),
                     found.adopted_on if found is not None else None,
                     cycle_inputs.goal(race) if race is not None else None,
-                    cycle_inputs.firsts_done(store))
+                    cycle_inputs.firsts_done(store),
+                    cycle_inputs.runs_per_week(store, upcoming))
 
 
 def review(store: Any, version: CycleVersion, today: dt.date,

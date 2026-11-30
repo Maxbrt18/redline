@@ -19,6 +19,7 @@ from redline.model.vocabulary import (
     PlanPhase,
     RaceTerrain,
     SessionIntent,
+    SlotRole,
 )
 
 TEMPLATES = cycle_templates.parse(cycle_templates.DEFAULT.read_text(encoding="utf-8"),
@@ -97,9 +98,9 @@ def test_volume_and_levels_never_climb_in_the_same_week(generated):
         if week.phase in generator.BUILD_PHASES and (
                 week.deload or (week.volume_km > before.volume_km + ROUNDING_KM / 2
                                 and not before.deload)):
-            assert all(key.level <= levels.get(key.session_type, key.level)
+            assert all(key.level <= levels.get(key.intent, key.level)
                        for key in known), week.label
-        levels.update({key.session_type: key.level for key in known})
+        levels.update({key.intent: key.level for key in known})
         seen.update(key.session_type for key in keys)
 
 
@@ -172,6 +173,16 @@ def _balanced(inputs=INPUTS, template=HALF, catalogue=CATALOGUE):
                                  catalogue, candidate="balanced")
 
 
+def _qualities(trame, week):
+    return [key for key in trame.keys if key.week == week.label
+            and key.slot_role in (SlotRole.HARD, SlotRole.MODERATE)]
+
+
+def _reminders(trame, week):
+    return [key for key in trame.keys if key.week == week.label
+            and key.slot_role == SlotRole.REMINDER]
+
+
 def _levels(trame, intent, phase=None):
     return [(trame.week(key.week), key.level) for key in trame.keys if key.intent == intent
             and (phase is None or trame.week(key.week).phase == phase)]
@@ -206,17 +217,21 @@ def test_the_level_belongs_to_the_intent_across_the_phases():
     assert specific[0][1] >= development[-1][1] > 0, "the specific block does not start over"
 
 
+THRESHOLDS = ("threshold-3min", "threshold-5min", "threshold-10min")
+
+
 def test_a_lineage_s_level_starts_its_intent_and_a_new_type_one_level_below():
     held = dataclasses.replace(INPUTS, lineages=(("threshold", 3),))
     new = next(key for key in _balanced(held).keys if key.intent == SessionIntent.THRESHOLD)
     assert (new.session_type, new.level) == ("threshold-3min", 2), "rule n8"
-    run = _balanced(dataclasses.replace(held, types_run=("threshold-3min",)))
+    run = _balanced(dataclasses.replace(held, types_run=THRESHOLDS))
     known = next(key for key in run.keys if key.intent == SessionIntent.THRESHOLD)
     assert known.level == 3
     assert known.dose == session_types.dose(CATALOGUE.named("threshold-3min"), 9)
-    later = [key.level for key in _balanced(held).keys
-             if key.intent == SessionIntent.THRESHOLD][1]
-    assert later >= 3, "the intent's level goes on unchanged"
+    served = [key for key in _balanced(held).keys if key.intent == SessionIntent.THRESHOLD]
+    again = next(key for index, key in enumerate(served)
+                 if key.session_type in {other.session_type for other in served[:index]})
+    assert again.level >= 3, "the intent's level goes on unchanged"
 
 
 def test_each_taper_week_serves_one_level_less_than_the_week_before():
@@ -233,10 +248,11 @@ def test_a_week_no_type_is_eligible_for_carries_no_key_session_there_a_risk():
     trame = _balanced(catalogue=without)
     assert not [key for key in trame.keys if key.intent == SessionIntent.RACE_PACE]
     assert {(risk.intent, risk.phase) for risk in trame.risks
-            if risk.kind == TrameRisk.NO_SESSION_TYPE} == {
-        ("race_pace", PlanPhase.SPECIFIC), ("race_pace", PlanPhase.TAPER)}
-    positions = {key.week: key.position for key in trame.keys if key.week == "2031-W10"}
-    assert positions == {"2031-W10": 1}, "the week's key sessions are numbered from 1"
+            if risk.kind == TrameRisk.NO_SESSION_TYPE} == {("race_pace", PlanPhase.TAPER)}, \
+        "the specific block's hard slot serves its next intent"
+    taper = [key for key in trame.keys if trame.week(key.week).phase == PlanPhase.TAPER]
+    assert [key.slot_role for key in taper] == [SlotRole.REMINDER] * 2
+    assert {key.position for key in taper} == {1}, "the week's key sessions are numbered from 1"
 
 
 def test_a_missing_or_stale_calibration_opens_the_window_with_a_test():
@@ -272,24 +288,29 @@ def test_a_general_block_holds_its_level_s_band():
     maintain = _general(GeneralLevel.MAINTAIN)
     assert maintain.kind == CycleKind.GENERAL and len(maintain.weeks) == 4
     assert all(35 <= week.volume_km <= 40 for week in maintain.weeks), "70-80 % of 50 km"
-    assert len(maintain.keys) == 4, "one key session a week"
+    assert [len(_qualities(maintain, week)) for week in maintain.weeks] == [2] * 4, \
+        "every day open: two qualities a week"
+    assert all(len(_reminders(maintain, week)) == 1 for week in maintain.weeks)
     progress = _general(GeneralLevel.PROGRESS)
     volumes = [week.volume_km for week in progress.weeks]
     assert volumes == sorted(volumes) and volumes[-1] <= 50 + ROUNDING_KM
-    assert _general(GeneralLevel.LIGHT).keys == ()
+    light = _general(GeneralLevel.LIGHT)
+    assert all(key.slot_role == SlotRole.REMINDER for key in light.keys), "no quality"
 
 
 def test_a_general_block_s_level_climbs_each_week_its_volume_holds():
-    maintain = _general(GeneralLevel.MAINTAIN, dataclasses.replace(
-        INPUTS, start_km=38, lineages=(("first_threshold", 2),),
-        types_run=("s1-repetitions",)))
-    assert [key.session_type for key in maintain.keys] == ["s1-repetitions"] * 4
-    assert [key.level for key in maintain.keys] == [2, 3, 4, 5]
-    progress = _general(GeneralLevel.PROGRESS, dataclasses.replace(
-        INPUTS, types_run=("s1-repetitions",)))
+    four = dataclasses.replace(INPUTS, start_km=38, lineages=(("first_threshold", 2),),
+                               types_run=("s1-repetitions",), runs_per_week=4)
+    maintain = _general(GeneralLevel.MAINTAIN, four)
+    hard = [key for key in maintain.keys if key.slot_role == SlotRole.HARD]
+    assert [key.session_type for key in hard] == ["s1-repetitions"] * 4, \
+        "the mixed session is not served yet: the first threshold holds the slot"
+    assert [key.level for key in hard] == [2, 3, 4, 5]
+    progress = _general(GeneralLevel.PROGRESS, dataclasses.replace(four, lineages=(),
+                                                                    start_km=40))
     assert [week.volume_km for week in progress.weeks] == [43.2, 46.7, 50.0, 50.0]
-    assert [key.level for key in progress.keys] == [0, 0, 0, 1], \
-        "it climbs once its volume holds at the band's top"
+    assert [key.level for key in progress.keys if key.slot_role == SlotRole.HARD] == \
+        [0, 0, 0, 1], "it climbs once its volume holds at the band's top"
 
 
 def test_a_small_volume_held_is_its_own_general_band():
@@ -320,10 +341,10 @@ def test_no_week_carries_more_quality_sessions_than_rule_n1_allows():
     capped = generator.candidates(template, goal, dataclasses.replace(INPUTS, qualities_max=1),
                                   CATALOGUE)[2]
     assert max(week.qualities for week in capped.weeks) == 1
-    assert all(len([key for key in capped.keys if key.week == week.label and key.role != "test"])
-               <= 1 for week in capped.weeks)
+    assert all(len(_qualities(capped, week)) <= 1 for week in capped.weeks)
     general = _general(GeneralLevel.MAINTAIN, dataclasses.replace(INPUTS, qualities_max=0))
-    assert not general.keys and all(week.qualities == 0 for week in general.weeks)
+    assert all(not _qualities(general, week) and week.qualities == 0
+               for week in general.weeks)
 
 
 def test_a_first_time_no_quiet_week_can_hold_is_a_risk():
@@ -335,3 +356,102 @@ def test_a_first_time_no_quiet_week_can_hold_is_a_risk():
     assert placed and len(placed) < len(many)
     assert [risk.workout for risk in trame.risks if risk.kind == TrameRisk.FIRST_UNPLACED] \
         == list(many[len(placed):])
+
+
+# ------------------------------------------------------------------ slots and the week
+
+
+def _runs(runs, **changes):
+    return dataclasses.replace(INPUTS, runs_per_week=runs, **changes)
+
+
+def test_the_runs_a_week_give_the_week_its_qualities():
+    assert {week.qualities for week in _balanced(_runs(1)).weeks} == {0}
+    assert {week.qualities for week in _balanced(_runs(4)).weeks} == {1}
+    five = _balanced(_runs(5))
+    assert {week.qualities for week in five.weeks if week.phase == PlanPhase.SPECIFIC} == {2}
+    assert {week.qualities for week in five.weeks if week.phase == PlanPhase.DEVELOPMENT} \
+        == {1}, "the balanced candidate's second quality comes with the specific block"
+    assert [risk.kind for risk in _balanced(_runs(2)).risks
+            if risk.kind == TrameRisk.FEW_RUNS] == [TrameRisk.FEW_RUNS]
+    assert not [risk for risk in five.risks if risk.kind == TrameRisk.FEW_RUNS]
+
+
+def test_the_two_qualities_of_a_week_never_serve_one_intent_the_hard_one_first():
+    trame = _balanced(_runs(5))
+    for week in trame.weeks:
+        served = _qualities(trame, week)
+        assert [key.slot_role for key in served] == \
+            [SlotRole.HARD, SlotRole.MODERATE][:len(served)]
+        assert len({key.intent for key in served}) == len(served), week.label
+
+
+def test_every_week_carries_one_reminder_never_a_quality_that_alternates():
+    trame = _balanced(_runs(5))
+    reminders = [key for key in trame.keys if key.slot_role == SlotRole.REMINDER]
+    assert len(reminders) == len(trame.weeks)
+    assert {(key.intent, key.workout, key.level) for key in reminders} == {
+        (SessionIntent.SPEED, "strides", 0)}
+    build = [key.session_type for key in reminders
+             if trame.week(key.week).phase != PlanPhase.TAPER]
+    assert build[:4] == ["strides", "short-hills", "strides", "short-hills"]
+
+
+def test_the_specific_block_holds_the_volume_and_climbs_the_levels():
+    trame = _balanced(_runs(5, types_run=("s1-repetitions",)))
+    specific = [week for week in trame.weeks
+                if week.phase == PlanPhase.SPECIFIC and not week.deload]
+    assert len({week.volume_km for week in specific}) == 1, "the volume holds"
+    moderate = [key.level for key in trame.keys if key.slot_role == SlotRole.MODERATE
+                and not trame.week(key.week).deload]
+    assert moderate == sorted(moderate) and moderate[-1] - moderate[0] == len(moderate) - 1, \
+        "one level each build week"
+
+
+def test_a_slot_serves_the_type_served_least_recently():
+    trame = _balanced(_runs(4))
+    hard = [key.session_type for key in trame.keys if key.slot_role == SlotRole.HARD
+            and trame.week(key.week).phase == PlanPhase.DEVELOPMENT]
+    assert hard[:4] == ["threshold-3min", "threshold-5min", "threshold-10min",
+                        "threshold-3min"]
+    assert all(before != after for before, after in itertools.pairwise(hard))
+
+
+def test_the_heavy_sessions_come_last_spaced_and_never_in_a_deload():
+    trame = _balanced(_runs(5))
+    heavy = [key for key in trame.keys if key.session_type == "goal-pace-10min"
+             and trame.week(key.week).phase == PlanPhase.SPECIFIC]
+    specific = [week for week in trame.weeks if week.phase == PlanPhase.SPECIFIC]
+    loaded = [week.label for week in specific if not week.deload]
+    assert [key.week for key in heavy] == loaded[-3:], "three at most, the last weeks"
+    assert all(not trame.week(key.week).deload for key in heavy)
+
+
+def test_an_active_long_run_lightens_the_only_quality_of_the_week():
+    held = {"lineages": (("race_pace", 5),), "types_run": ("goal-pace-10min",)}
+    four, five = _balanced(_runs(4, **held)), _balanced(_runs(5, **held))
+
+    def first_race_pace(trame):
+        return next(key for key in trame.keys if key.intent == SessionIntent.RACE_PACE)
+    assert four.week(first_race_pace(four).week).segment is not None
+    assert first_race_pace(four).level == first_race_pace(five).level - 1
+
+
+def test_the_long_run_stays_within_the_minutes_its_runs_allow():
+    four = _balanced(_runs(4))
+    assert max(week.long_run_km for week in four.weeks) <= 75 * 60 / 360 + ROUNDING_KM
+    six = _balanced(_runs(6))
+    assert max(week.long_run_km for week in six.weeks) > \
+        max(week.long_run_km for week in four.weeks)
+    marathon = TEMPLATES.preparation_for(42.2, RaceTerrain.ROAD)
+    assert marathon.long_run_minutes_by_runs == (), "the marathon is not capped by its runs"
+
+
+def test_a_flagship_session_is_a_type_the_catalogue_declares_flagship():
+    flagged = dataclasses.replace(CATALOGUE, types=tuple(
+        dataclasses.replace(kind, flagship=kind.slug == "goal-pace-10min")
+        for kind in CATALOGUE.types))
+    trame = _balanced(_runs(5), catalogue=flagged)
+    assert {key.session_type for key in trame.keys if key.role == KeyRole.FLAGSHIP} == {
+        "goal-pace-10min"}
+    assert not [key for key in _balanced(_runs(5)).keys if key.role == KeyRole.FLAGSHIP]

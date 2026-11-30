@@ -75,6 +75,9 @@ RACE = "race"
 #: without one is not served as a key session.
 KEY_WORKOUTS = {SessionIntent.FIRST_THRESHOLD: THRESHOLD, SessionIntent.THRESHOLD: THRESHOLD,
                 SessionIntent.RACE_PACE: RACE_PACE, SessionIntent.HILLS: HILLS}
+#: The kind the weekly neuromuscular reminder is planned as, flat or uphill: an easy run
+#: carrying its repetitions, never a quality.
+STRIDES = "strides"
 STRENGTH = "strength"
 WAKE_TRACE = "wake-trace"
 

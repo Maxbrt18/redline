@@ -42,6 +42,7 @@ from .vocabulary import (
     PlanPhase,
     RaceTerrain,
     SessionIntent,
+    SlotRole,
 )
 
 #: The kinds of cycle whose every week is planned low.
@@ -150,7 +151,8 @@ def key_values(trame: Trame) -> list[dict]:
              "intensity_high": key.intensity.band.high if key.intensity else None,
              "transition": key.transition,
              "intent": str(key.intent) if key.intent is not None else None,
-             "session_type": key.session_type, "level": key.level, "size": key.size}
+             "session_type": key.session_type, "level": key.level, "size": key.size,
+             "slot_role": str(key.slot_role) if key.slot_role is not None else None}
             for key in trame.keys]
 
 
@@ -204,7 +206,8 @@ def _key(row: dict) -> Key:
                row.get("transition"),
                SessionIntent(row["intent"]) if row.get("intent") else None,
                row.get("session_type"), _optional_int(row.get("level")),
-               _optional_int(row.get("size")))
+               _optional_int(row.get("size")),
+               SlotRole(row["slot_role"]) if row.get("slot_role") else None)
 
 
 def _optional_int(value: Any) -> int | None:

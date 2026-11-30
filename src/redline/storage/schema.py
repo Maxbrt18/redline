@@ -1070,6 +1070,9 @@ cycle_key_sessions = sa.Table(
     sa.Column("session_type", sa.Text),
     sa.Column("level", sa.SmallInteger),
     sa.Column("size", sa.Integer),
+    #: What the key session is to its week; NULL for a test, a first time, or a key
+    #: session of a version generated before the roles.
+    sa.Column("slot_role", sa.Text),
     sa.ForeignKeyConstraint(["cycle_version_id", "iso_week"],
                             ["redline.cycle_weeks.cycle_version_id",
                              "redline.cycle_weeks.iso_week"],
@@ -1092,6 +1095,10 @@ cycle_key_sessions = sa.Table(
         name="ck_cycle_key_sessions_session_type"),
     sa.CheckConstraint(f"intent IS NULL OR intent IN ({voc.sql_values(voc.SessionIntent)})",
                        name="ck_cycle_key_sessions_intent"),
+    sa.CheckConstraint(
+        f"slot_role IS NULL OR (session_type IS NOT NULL AND slot_role IN "
+        f"({voc.sql_values(voc.SlotRole)}))",
+        name="ck_cycle_key_sessions_slot_role"),
     sa.UniqueConstraint("cycle_version_id", "iso_week", "position",
                         name="uq_cycle_key_sessions_position"),
 )
