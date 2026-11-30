@@ -10,6 +10,8 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                WeekSettingsSection(session: session)
+
                 Section {
                     // A menu keeps the choice's words whole at every text size.
                     Picker("Thème", selection: $theme) {
