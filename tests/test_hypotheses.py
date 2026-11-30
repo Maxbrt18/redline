@@ -242,3 +242,50 @@ def test_other_days_a_week_to_run_drop_the_runs_a_week():
     assert review.fallen == (Fallen(HypothesisKind.RUNS_PER_WEEK, 4.0, 5.0),)
     assert hypotheses.check(_trame(), _observed(_trame(), runs_per_week=4)) == \
         hypotheses.HOLDS, "a version that froze no runs a week compares none"
+
+
+def _older(trame: generator.Trame) -> generator.Trame:
+    return dataclasses.replace(trame, generation=generator.PLAN_GENERATION - 1)
+
+
+def test_a_version_written_by_an_older_engine_asks_for_a_replan():
+    trame = _older(_trame())
+    review = hypotheses.check(trame, _observed(trame, generation=generator.PLAN_GENERATION))
+    assert review.fallen == (Fallen(HypothesisKind.PLAN_GENERATION,
+                                    float(generator.PLAN_GENERATION),
+                                    float(generator.PLAN_GENERATION - 1)),)
+    assert review.outcome == HypothesisOutcome.REPLAN
+
+
+def test_a_version_written_by_the_running_engine_or_an_engine_not_read_holds():
+    trame = _trame()
+    assert hypotheses.check(trame, _observed(trame, generation=generator.PLAN_GENERATION)) \
+        == hypotheses.HOLDS
+    assert hypotheses.check(_older(trame), _observed(trame)) == hypotheses.HOLDS
+
+
+def test_an_older_engine_asks_nothing_once_no_build_week_follows_the_current_one():
+    trame = _older(_trame())
+    last = [week.label for week in trame.weeks
+            if week.phase in generator.BUILD_PHASES and not week.deload][-1]
+    for day in (iso_week.monday(last), iso_week.monday(trame.weeks[-1].label)):
+        review = hypotheses.check(trame, _observed(trame, day, weeks=(),
+                                                   generation=generator.PLAN_GENERATION))
+        assert HypothesisKind.PLAN_GENERATION not in _kinds(review), day
+
+
+def test_a_general_preparation_written_by_an_older_engine_waits_for_its_next_block():
+    general = _older(generator.general(TEMPLATES.general_at(GeneralLevel.MAINTAIN), INPUTS,
+                                       CATALOGUE))
+    assert hypotheses.check(general, _observed(general, weeks=(),
+                                               generation=generator.PLAN_GENERATION)) \
+        == hypotheses.HOLDS
+
+
+def test_a_replan_left_untaken_for_one_generation_is_asked_again_for_the_next():
+    trame = dataclasses.replace(_trame(), generation=0)
+    version = uuid.uuid4()
+    keys = [hypotheses.review_key(version, hypotheses.check(
+        trame, _observed(trame, generation=engine))) for engine in (1, 2)]
+    assert keys == [f"plan-review:{version}:plan_generation@1",
+                    f"plan-review:{version}:plan_generation@2"]

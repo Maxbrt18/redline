@@ -29,16 +29,19 @@ can no longer be reached from where the athlete stands.
   week of the trame (`cycle_templates.WeekRule`).
   The days stated for one week are the draft's, never a hypothesis.
 - Goal: the race's day, distance, terrain or first times changed.
+- Plan generation: the engine that wrote the version is older than the one running
+  (`plan_generator.PLAN_GENERATION`), and a build week outside the deloads is left after
+  the current week, which a new version, starting the week after, could still change.
 - Goal time, calibration: changed, they render the paces again; the trame holds.
 
-A fallen volume, long run, lineage, first time, availability or goal calls for a new
-version (`replan`); a goal
+A fallen volume, long run, lineage, first time, availability, runs a week, goal or plan
+generation calls for a new version (`replan`), which the athlete takes or leaves; a goal
 time or a calibration alone, for its paces rendered again (`recalibrate`); nothing fallen,
 the week's draft adapts within the bounds (`local`).
 
 Only preparations are checked: the general preparation is generated again from the real
-state at the end of each block, a recovery is low by design, and a rebuild ends by its own
-condition (`redline.model.cycle_transitions`). The same arguments give the same review: it
+state, by the engine running, at the end of each block, a recovery is low by design, and
+a rebuild ends by its own condition (`redline.model.cycle_transitions`). The same arguments give the same review: it
 reads neither the store nor the clock.
 """
 
@@ -57,7 +60,7 @@ from .vocabulary import CycleKind, HypothesisKind, HypothesisOutcome, KeyRole, P
 REPLANNING = frozenset({HypothesisKind.VOLUME_HELD, HypothesisKind.LONG_RUN_HELD,
                         HypothesisKind.LINEAGE_POSITION, HypothesisKind.FIRSTS,
                         HypothesisKind.AVAILABILITY, HypothesisKind.RUNS_PER_WEEK,
-                        HypothesisKind.GOAL})
+                        HypothesisKind.GOAL, HypothesisKind.PLAN_GENERATION})
 #: A trame's volumes are rounded to 0.1 km: a reach within half of it reaches.
 ROUNDING_KM = 0.05
 #: The closed weeks a fallen volume persists over.
@@ -95,6 +98,8 @@ class Observed:
     #: The days a week the habits leave open to a run, for the week after `today`; None:
     #: not read.
     runs_per_week: int | None = None
+    #: The generation of the plan engine running; None: not read.
+    generation: int | None = None
 
 
 @dataclass(frozen=True)
@@ -127,9 +132,16 @@ HOLDS = Review(HypothesisOutcome.LOCAL)
 def review_key(version_id: uuid.UUID, review: Review) -> str | None:
     """The plan review a version's fallen hypotheses ask for: one per version and set of
     fallen kinds, so two causes found the same day ask for one review, and a set already
-    reviewed is never asked again."""
+    reviewed is never asked again. A fallen plan generation names the engine's generation:
+    a replan left untaken for one generation is asked again for the next."""
     kinds = review.replanning
-    return f"{REVIEW_PREFIX}{version_id}:{'+'.join(kinds)}" if kinds else None
+    if not kinds:
+        return None
+    engine = {found.kind: found.value for found in review.fallen}.get(
+        HypothesisKind.PLAN_GENERATION)
+    named = [f"{kind}@{engine:g}" if kind == HypothesisKind.PLAN_GENERATION
+             and engine is not None else str(kind) for kind in kinds]
+    return f"{REVIEW_PREFIX}{version_id}:{'+'.join(named)}"
 
 
 def _build(week: Week) -> bool:
@@ -241,6 +253,18 @@ def _availability(trame: Trame, observed: Observed) -> Fallen | None:
                   None if inputs.minutes_per_week is None else float(inputs.minutes_per_week))
 
 
+def _generation(trame: Trame, observed: Observed) -> Fallen | None:
+    """The engine that wrote the version is older than the one running, and a week the new
+    version would start after still builds."""
+    engine = observed.generation
+    if engine is None or trame.generation >= engine:
+        return None
+    current = iso_week.of(observed.today)
+    if not any(_build(week) and week.label > current for week in trame.weeks):
+        return None
+    return Fallen(HypothesisKind.PLAN_GENERATION, float(engine), float(trame.generation))
+
+
 def _goal(trame: Trame, observed: Observed) -> list[Fallen]:
     """The goal's changes. A goal frozen without its terrain was written before the
     terrain and the goal time were frozen: neither is compared."""
@@ -269,7 +293,7 @@ def check(trame: Trame, observed: Observed) -> Review:
     fallen: list[Fallen] = []
     for found in (_volume(trame, observed), _long_run(trame, observed),
                   _firsts(trame, observed), _availability(trame, observed),
-                  _runs(trame, observed)):
+                  _runs(trame, observed), _generation(trame, observed)):
         if found is not None:
             fallen.append(found)
     fallen += _lineages(trame, observed)

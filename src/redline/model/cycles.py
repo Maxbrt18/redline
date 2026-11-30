@@ -119,6 +119,7 @@ def version_values(trame: Trame) -> dict:
             "terrain": trame.goal.terrain, "goal_time_s": trame.goal.goal_time_s,
             "firsts": list(trame.goal.firsts)},
         "hypotheses": hypotheses_of(trame.hypotheses),
+        "generation": trame.generation,
         "risks": [{"kind": str(risk.kind), "value": risk.value, "reference": risk.reference,
                    "workout": risk.workout, "phase": str(risk.phase) if risk.phase else None,
                    "intent": risk.intent}
@@ -236,7 +237,9 @@ def trame_of(version: dict, weeks: list[dict], keys: list[dict]) -> Trame:
             dt.date.fromisoformat(goal["on"]), float(goal["distance_km"]),
             RaceTerrain(goal["terrain"]) if goal.get("terrain") else None,
             int(goal["goal_time_s"]) if goal.get("goal_time_s") is not None else None,
-            tuple(str(kind) for kind in goal.get("firsts") or ())))
+            tuple(str(kind) for kind in goal.get("firsts") or ())),
+        # A payload carried before the generation was frozen has none: an older engine.
+        int(version.get("generation") or 0))
 
 
 def firsts_due(trame: Trame, week: str, done: frozenset[str]) -> tuple[str, ...]:

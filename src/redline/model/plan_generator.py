@@ -5,7 +5,8 @@ A trame lays out each week of a cycle: its phase, whether it is a deload, the vo
 the long run it may reach, its quality sessions, and its key sessions with their dose and
 intensity. It is generated from arguments only, never the store or the clock: the same
 inputs give the same trame, and a trame is never computed again. A new one comes from new
-inputs, which the version that keeps it records (`Hypotheses`).
+inputs, which the version that keeps it records (`Hypotheses`), or from a newer generation
+of the engine (`PLAN_GENERATION`), which it records too.
 
 A preparation is built backwards from the race, over its window: development, specific
 block, taper (the weeks before the window are the general preparation):
@@ -97,6 +98,11 @@ ROUND_KM = 1
 BUILD_PHASES = (PlanPhase.DEVELOPMENT, PlanPhase.SPECIFIC)
 #: The longest rebuild a trame lays out, in weeks.
 REBUILD_WEEKS_MAX = 16
+#: The generation of this engine. Declared, never inferred: a change that alters the trame
+#: generated from the same inputs, template and catalogue bumps it and writes its line in
+#: `redline.coach.fr.cycle.GENERATIONS`. A preparation written by an older generation asks
+#: for a replan (`redline.model.hypotheses`).
+PLAN_GENERATION = 1
 
 
 class TrameRisk(StrEnum):
@@ -253,6 +259,9 @@ class Trame:
     hypotheses: Inputs
     levers: Levers | None = None
     goal: Goal | None = None
+    #: The engine's generation that wrote the trame; 0 for a version written before it
+    #: was frozen.
+    generation: int = 0
 
     def week(self, label: str) -> Week | None:
         return next((week for week in self.weeks if week.label == label), None)
@@ -662,7 +671,8 @@ def preparation(template: Preparation, goal: Goal, levers: Levers, inputs: Input
     firsts, first_risks = _firsts(goal, labels, turns, keys, inputs.transitions_max)
     return Trame(CycleKind.PREPARATION, template.slug, candidate, tuple(weeks),
                  tuple(sorted((*keys, *firsts), key=lambda key: (key.week, key.position))),
-                 tuple(risks + server.risks + first_risks), inputs, levers, goal)
+                 tuple(risks + server.risks + first_risks), inputs, levers, goal,
+                 PLAN_GENERATION)
 
 
 #: The turns of a week that changes nothing but its volume or its doses.
@@ -769,7 +779,8 @@ def general(template: General, inputs: Inputs, catalogue: SessionTypes) -> Trame
         weeks.append(week)
         keys += serve_week(server, template.slots, week, climbs=held)
     return Trame(CycleKind.GENERAL, str(template.level), "", tuple(weeks), tuple(keys),
-                 tuple(server.risks + _few_runs(template.week, inputs)), inputs)
+                 tuple(server.risks + _few_runs(template.week, inputs)), inputs,
+                 generation=PLAN_GENERATION)
 
 
 def recovery(template: Recovery, inputs: Inputs) -> Trame:
@@ -785,7 +796,7 @@ def recovery(template: Recovery, inputs: Inputs) -> Trame:
         weeks.append(Week(label, PlanPhase.RECOVERY, False, _km(volume),
                           _km(volume * template.long_run_share_max), 0))
     return Trame(CycleKind.RECOVERY, f"recovery-{template.distance_km_max:g}", "",
-                 tuple(weeks), (), (), inputs)
+                 tuple(weeks), (), (), inputs, generation=PLAN_GENERATION)
 
 
 def rebuild(template: Rebuild, inputs: Inputs) -> Trame:
@@ -799,4 +810,5 @@ def rebuild(template: Rebuild, inputs: Inputs) -> Trame:
         if volume >= held:
             break
         volume = min(held, volume * (1 + template.ramp_max_pct / 100))
-    return Trame(CycleKind.REBUILD, "rebuild", "", tuple(weeks), (), (), inputs)
+    return Trame(CycleKind.REBUILD, "rebuild", "", tuple(weeks), (), (), inputs,
+                 generation=PLAN_GENERATION)

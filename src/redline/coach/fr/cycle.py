@@ -95,6 +95,8 @@ FALLEN_TEXT = {
                     "restante n'y tient plus ou le pic plafonné pourrait monter",
     "runs_per_week": "jours de course : {value} par semaine au lieu de {reference}, les "
                      "semaines de la trame ne tiennent plus",
+    "plan_generation": "moteur du plan : version écrite par la génération {reference}, le "
+                       "moteur en est à la {value} ; ce qui change : {changes}",
     "goal_time": "chrono objectif changé",
     "calibration": "nouvelle calibration en vigueur",
 }
@@ -103,6 +105,14 @@ FALLEN_GOAL = {"on": "la date de la course a changé",
                "terrain": "le terrain de la course a changé",
                "firsts": "les premières fois que la course exige ont changé"}
 NO_LIMIT = "sans limite"
+#: What each generation of the plan engine changes in a trame, by its number
+#: (`redline.model.plan_generator.PLAN_GENERATION`): the athlete decides with it in hand.
+GENERATIONS = {
+    1: "les séances clés servent un type de séance au niveau de leur intention, qui "
+       "progresse d'une exposition à l'autre ; chaque semaine remplit ses créneaux (qualité "
+       "dure, seuil, rappel sur un footing) en faisant tourner les types ; la semaine se "
+       "construit sur les jours de course déclarés",
+}
 #: A key session whose dose can no longer progress towards its last planned dose.
 NOTE_HEADER = ("# Plan en cours\n\n"
                "Projection de la version du cycle en cours, régénérée depuis PostgreSQL : ne "
@@ -112,6 +122,11 @@ NOTE_RACE = "Course : {race}, le {on:%d/%m/%Y}.\n"
 NOTE_TABLE = ("\n| Semaine | Phase | Volume au plus | SL au plus | Qualités | Séances clés |\n"
               "|---|---|---|---|---|---|\n")
 NOTE_ROW = "| {week} | {phase}{deload} | {volume:g} km | {long_run} | {qualities} | {keys} |\n"
+
+
+def generation_changes(frozen: int, engine: int) -> str:
+    """What the generations after `frozen`, up to `engine`, change, oldest first."""
+    return " ; ".join(GENERATIONS[generation] for generation in range(frozen + 1, engine + 1))
 
 
 def note(kind: str, level: str, version: int, cause: str, weeks: list[tuple],

@@ -3,6 +3,7 @@ prepares within it, and the goal's window while another cycle is in force."""
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import uuid
 
@@ -114,6 +115,20 @@ def test_the_review_reads_whether_the_preparation_s_hypotheses_hold():
     assert "volume : depuis le départ actuel, la rampe n'atteint que" in line
     assert cycle_review.lines(_store(_general()), day) == [], "only a preparation is checked"
 
+
+
+def test_a_preparation_written_by_an_older_engine_says_what_the_new_one_changes():
+    start = trajectory.window_start()
+    through, day = iso_week.shift(start, 4), trajectory.review_day(iso_week.shift(start, 5))
+    store = trajectory.simulate(through=through).store
+    assert store.cycle is not None
+    store.cycle = dataclasses.replace(
+        store.cycle, trame=dataclasses.replace(store.cycle.trame, generation=0))
+    [line] = cycle_review.lines(store, day)
+    assert line.startswith("  Hypothèses tombées (replanification : ")
+    assert text.FALLEN_TEXT["plan_generation"].format(
+        value=generator.PLAN_GENERATION, reference=0,
+        changes=text.generation_changes(0, generator.PLAN_GENERATION)) in line
 
 def test_the_projection_keeps_a_hand_written_plan_aside_and_never_overwrites_it(tmp_path):
     from redline.model import vault_layout
