@@ -119,6 +119,12 @@ class NotebookService:
     def add_habit(self, habit: object) -> None:
         reorganize.add_habit(self.board().ops, habit, clock.today())
 
+    def week_settings(self) -> views.WeekSettingsView:
+        return reorganize.week_settings_view(self.board().ops, clock.today())
+
+    def set_week_settings(self, settings: object) -> None:
+        reorganize.set_week_settings(self.board().ops, settings, clock.today())
+
     def end_habit(self, habit_id: str) -> None:
         reorganize.end_habit(self.board().ops, habit_id, clock.today())
 

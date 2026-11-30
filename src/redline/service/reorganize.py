@@ -13,11 +13,11 @@ import uuid
 from dataclasses import dataclass
 from typing import Literal
 
-from redline.analysis import reorganize
+from redline.analysis import cycle_inputs, reorganize
 from redline.coach import dates
 from redline.coach.fr import reorganize as text
 from redline.coach.fr import session_labels
-from redline.model import iso_week, paths, rulebook, week_days, weekly_plan
+from redline.model import iso_week, paths, rulebook, week_days, week_settings, weekly_plan
 from redline.model import notebook_views as views
 from redline.model import program as strength_program
 from redline.model.errors import InputError
@@ -89,7 +89,9 @@ def compute(store, plan: dict, week: str, request: week_days.Request, today: dt.
         reorganize.Rules(runs_per_day=parameters.runs_per_day,
                          sessions_per_day=parameters.sessions_per_day,
                          load_margin_pct=parameters.reorganize_load_margin_pct,
-                         long_run_weekdays=parameters.long_run_weekdays,
+                         long_run_weekdays=week_settings.long_run_weekdays(
+                             week_settings.in_force(store.week_settings(), today),
+                             parameters.long_run_weekdays),
                          pain_signal=signal),
         rest_days=frozenset(dt.date.fromisoformat(session["date"]) for session in sessions
                             if session["workout"] == "rest"),
@@ -350,6 +352,24 @@ def add_habit(store, payload: object, today: dt.date) -> None:
         if row["weekday"] == clean["weekday"]:
             store.end_habit(row["id"], today - dt.timedelta(days=1))
     store.add_habit({"weekday": clean["weekday"], "starts_on": today, **week_days.state_row(day)})
+
+
+def week_settings_view(store, today: dt.date) -> views.WeekSettingsView:
+    """The week declared today, and what holds without it, read on the week after today's,
+    where a cycle starting now begins."""
+    declared = week_settings.in_force(store.week_settings(), today)
+    opened = cycle_inputs.days_open(store, iso_week.monday(iso_week.shift(iso_week.of(today), 1)))
+    runs = week_settings.runs(declared, opened)
+    default = rulebook.current().parameters.long_run_weekdays
+    return {"runs_per_week": min(runs, opened), "runs_declared": declared.runs_per_week,
+            "days_open": opened,
+            "long_run_weekdays": list(week_settings.long_run_weekdays(declared, default)),
+            "long_run_declared": list(declared.long_run_weekdays) or None}
+
+
+def set_week_settings(store, payload: object, today: dt.date) -> None:
+    """The declared week from today on, both values; a null one is no longer declared."""
+    store.set_week_settings(today, week_settings.parse(payload))
 
 
 def end_habit(store, habit_id: str, today: dt.date) -> None:

@@ -1066,6 +1066,22 @@ class HabitsView(TypedDict):
     habits: list[Habit]
 
 
+class WeekSettingsView(TypedDict):
+    """The week the athlete declares, and what holds where they declare nothing."""
+
+    #: The runs a week a trame starting now is shaped on: the declared ones, never more
+    #: than the days open.
+    runs_per_week: int
+    #: The runs a week declared; None: the days open hold.
+    runs_declared: int | None
+    #: The days a week the habits leave open to a run.
+    days_open: int
+    #: The ISO weekdays the long run goes on.
+    long_run_weekdays: list[int]
+    #: The weekdays declared; None: the rulebook's hold.
+    long_run_declared: list[int] | None
+
+
 class PlanWeek(TypedDict):
     week: str
     monday: str

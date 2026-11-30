@@ -362,6 +362,9 @@ class _Store:
     def stated_days(self, first, last):
         return []
 
+    def week_settings(self):
+        return []
+
     def observation_rows(self):
         return []
 

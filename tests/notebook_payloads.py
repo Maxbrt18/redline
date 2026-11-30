@@ -410,6 +410,9 @@ HABITS = {"habits": [{
     "ends_on": None, "kind": "other_sport", "minutes": None, "pace": None, "required": None,
     "sport": "Volley", "demanding": False, "run_too": False, "habit": True}]}
 
+WEEK_SETTINGS = {"runs_per_week": 5, "runs_declared": 5, "days_open": 6,
+                 "long_run_weekdays": [7], "long_run_declared": [7]}
+
 
 #: Each screen's payload and the shape its route declares, by the name of the route. The
 #: iOS app decodes the same payloads (tests/ios_contract.py exports them).
@@ -570,6 +573,7 @@ SCREENS = {
     "plan-proposal": (views.CycleProposalView, CYCLE_PROPOSAL),
     "reorganize": (views.ReorganizeView, REORGANIZE),
     "habits": (views.HabitsView, HABITS),
+    "week-settings": (views.WeekSettingsView, WEEK_SETTINGS),
     "weather": (views.Forecast, WEATHER),
     "entries": (views.EntriesView, ENTRIES),
     "entry": (views.EntryView, ENTRY_VIEW),

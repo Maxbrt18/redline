@@ -6014,6 +6014,48 @@ public extension Notebook {
         }
     }
 
+    struct WeekSettingsView: Codable, Hashable, Sendable {
+        public let runsPerWeek: Int
+        public let runsDeclared: Int?
+        public let daysOpen: Int
+        public let longRunWeekdays: [Int]
+        public let longRunDeclared: [Int]?
+
+        public init(runsPerWeek: Int, runsDeclared: Int? = nil, daysOpen: Int, longRunWeekdays: [Int], longRunDeclared: [Int]? = nil) {
+            self.runsPerWeek = runsPerWeek
+            self.runsDeclared = runsDeclared
+            self.daysOpen = daysOpen
+            self.longRunWeekdays = longRunWeekdays
+            self.longRunDeclared = longRunDeclared
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case runsPerWeek = "runs_per_week"
+            case runsDeclared = "runs_declared"
+            case daysOpen = "days_open"
+            case longRunWeekdays = "long_run_weekdays"
+            case longRunDeclared = "long_run_declared"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            runsPerWeek = try container.decode(Int.self, forKey: .runsPerWeek)
+            runsDeclared = try container.decode(Int?.self, forKey: .runsDeclared)
+            daysOpen = try container.decode(Int.self, forKey: .daysOpen)
+            longRunWeekdays = try container.decode([Int].self, forKey: .longRunWeekdays)
+            longRunDeclared = try container.decode([Int]?.self, forKey: .longRunDeclared)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(runsPerWeek, forKey: .runsPerWeek)
+            try container.encode(runsDeclared, forKey: .runsDeclared)
+            try container.encode(daysOpen, forKey: .daysOpen)
+            try container.encode(longRunWeekdays, forKey: .longRunWeekdays)
+            try container.encode(longRunDeclared, forKey: .longRunDeclared)
+        }
+    }
+
     struct PlanWeek: Codable, Hashable, Sendable {
         public let week: String
         public let monday: String
