@@ -107,3 +107,11 @@ def test_a_week_carries_its_own_first_times_then_the_ones_missed_while_it_has_ro
     if deload is not None:
         assert cycles.firsts_due(trame, deload.label, frozenset()) == ()
     assert cycles.firsts_due(trame, trame.weeks[-1].label, frozenset()) == (), "never in taper"
+
+
+def test_a_trame_carries_the_engine_s_generation_and_a_payload_without_one_reads_zero():
+    trame = _trames()["preparation"]
+    payload = _stored(cycles.payload_of(trame))
+    assert cycles.from_payload(payload).generation == generator.PLAN_GENERATION
+    del payload["version"]["generation"]
+    assert cycles.from_payload(payload).generation == 0

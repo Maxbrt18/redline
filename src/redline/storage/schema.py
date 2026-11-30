@@ -990,6 +990,9 @@ cycle_versions = sa.Table(
     sa.Column("goal", JSONB),
     #: The frozen inputs (`redline.model.cycles.hypotheses_of`).
     sa.Column("hypotheses", JSONB, nullable=False),
+    #: The plan engine's generation that wrote the trame
+    #: (`redline.model.plan_generator.PLAN_GENERATION`); 0 before it was frozen.
+    sa.Column("generation", sa.SmallInteger, nullable=False, server_default="0"),
     sa.Column("risks", JSONB, nullable=False, server_default=sa.text("'[]'::jsonb")),
     sa.Column("cause", JSONB, nullable=False),
     sa.Column("decision", JSONB),
@@ -998,6 +1001,7 @@ cycle_versions = sa.Table(
     sa.Column("settled_at", sa.DateTime(timezone=True)),
     sa.Column("expires_at", sa.DateTime(timezone=True)),
     sa.CheckConstraint("version >= 1", name="ck_cycle_versions_number"),
+    sa.CheckConstraint("generation >= 0", name="ck_cycle_versions_generation"),
     sa.CheckConstraint(f"kind IN ({voc.sql_values(voc.CycleKind)})",
                        name="ck_cycle_versions_kind"),
     sa.CheckConstraint(f"state IN ({voc.sql_values(voc.CycleVersionState)})",
