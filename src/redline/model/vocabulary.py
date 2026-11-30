@@ -615,7 +615,8 @@ class HypothesisKind(StrEnum):
     """What a preparation's version holds as long as it does (`redline.model.hypotheses`):
     the peak its volume and its long run climb to, the levels its key sessions reach, the
     first times its race requires, the time and the days a week the habits leave, the
-    race it prepares, the goal time and the calibration its paces are rendered from."""
+    race it prepares, the goal time and the calibration its paces are rendered from, the
+    plan engine's generation that wrote it."""
 
     VOLUME_HELD = "volume_held"
     LONG_RUN_HELD = "long_run_held"
@@ -626,6 +627,7 @@ class HypothesisKind(StrEnum):
     GOAL = "goal"
     GOAL_TIME = "goal_time"
     CALIBRATION = "calibration"
+    PLAN_GENERATION = "plan_generation"
 
 
 class HypothesisOutcome(StrEnum):
