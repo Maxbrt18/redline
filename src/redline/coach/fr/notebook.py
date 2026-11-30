@@ -88,6 +88,7 @@ ERRORS = {
     "week_over": "Cette semaine est terminée.",
     "bad_habit": "Habitude invalide.",
     "no_habit": "Habitude introuvable.",
+    "bad_week_settings": "Réglages de la semaine invalides.",
     "proposal_gone": "Cette proposition n’est plus valable : la semaine a changé.",
     "no_cycle_proposal": "Aucune proposition de préparation en attente.",
     "cycle_proposal_gone": "Cette préparation n’est plus ouverte : rien ne change.",

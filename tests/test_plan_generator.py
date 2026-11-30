@@ -377,6 +377,15 @@ def test_the_runs_a_week_give_the_week_its_qualities():
     assert not [risk for risk in five.risks if risk.kind == TrameRisk.FEW_RUNS]
 
 
+def test_runs_declared_above_the_days_open_hold_the_days_and_say_so():
+    above = _balanced(_runs(6, days_open=4))
+    assert {week.qualities for week in above.weeks} == {1}, "four days: one quality"
+    assert [(risk.value, risk.reference) for risk in above.risks
+            if risk.kind == TrameRisk.RUNS_ABOVE_DAYS] == [(6.0, 4.0)]
+    assert not [risk for risk in _balanced(_runs(4, days_open=6)).risks
+                if risk.kind == TrameRisk.RUNS_ABOVE_DAYS]
+
+
 def test_the_two_qualities_of_a_week_never_serve_one_intent_the_hard_one_first():
     trame = _balanced(_runs(5))
     for week in trame.weeks:

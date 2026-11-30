@@ -1,4 +1,5 @@
-"""How the athlete's days present themselves: weekly habits and days stated ahead."""
+"""How the athlete's days present themselves: weekly habits, days stated ahead, and the week
+they declare."""
 
 from __future__ import annotations
 
@@ -8,7 +9,9 @@ import uuid
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from ..schema import day_habits, stated_days
+from redline.model.week_settings import WeekSettings
+
+from ..schema import day_habits, stated_days, week_settings
 from ._common import StoreBase, _audit, _plain
 
 #: The columns a day state is written in, the same in both tables.
@@ -79,3 +82,25 @@ class Days(StoreBase):
                    uuid.uuid5(uuid.NAMESPACE_URL, f"days:{self.athlete_id}:{first}"),
                    {"first": first.isoformat(), "last": last.isoformat(),
                     "days": [{key: _plain(value) for key, value in row.items()} for row in rows]})
+
+    def week_settings(self) -> list[dict]:
+        """Every change of the declared week, oldest first."""
+        with self.database.engine.connect() as connection:
+            rows = connection.execute(sa.select(week_settings).where(
+                week_settings.c.athlete_id == self.athlete_id).order_by(
+                week_settings.c.starts_on)).mappings()
+            return [dict(row) for row in rows]
+
+    def set_week_settings(self, starts_on: dt.date, settings: WeekSettings,
+                          *, actor: str = "notebook") -> None:
+        """The declared week from `starts_on` on, replacing a change of that same day."""
+        values = {"runs_per_week": settings.runs_per_week,
+                  "long_run_weekdays": list(settings.long_run_weekdays) or None}
+        with self.database.engine.begin() as connection:
+            connection.execute(pg_insert(week_settings).values(
+                athlete_id=self.athlete_id, starts_on=starts_on, **values).on_conflict_do_update(
+                index_elements=["athlete_id", "starts_on"], set_=values))
+            _audit(connection, actor, "week.settings", "week_settings",
+                   uuid.uuid5(uuid.NAMESPACE_URL, f"week-settings:{self.athlete_id}:{starts_on}"),
+                   {"starts_on": starts_on.isoformat(), **values})
+

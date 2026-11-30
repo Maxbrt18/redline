@@ -88,6 +88,10 @@ public extension Endpoint where Value == Notebook.HabitsView {
     static var habits: Self { Self(path: ["habits"]) }
 }
 
+public extension Endpoint where Value == Notebook.WeekSettingsView {
+    static var weekSettings: Self { Self(path: ["week-settings"]) }
+}
+
 public extension Endpoint where Value == Notebook.EntriesView {
     /// A page of the archived cards, latest first; `offset` comes from the previous page.
     static func entries(offset: Int = 0) -> Self {
@@ -208,6 +212,13 @@ public struct NotebookClient: Sendable {
         let _: Notebook.Done = try await write(["habits", "end"], ["id": id])
     }
 
+    /// The week the athlete declares, from today on: both values, a nil one no longer
+    /// declared (the days open, the engine's long-run days hold).
+    public func setWeekSettings(runsPerWeek: Int?, longRunWeekdays: [Int]?) async throws(NotebookError) {
+        let _: Notebook.Done = try await write(["week-settings"],
+                                               WeekSettings(runsPerWeek: runsPerWeek, longRunWeekdays: longRunWeekdays))
+    }
+
     /// Hands the request to the coach, with the days stated and what the notebook computed.
     public func askCoach(_ week: String, days: [StatedDay], wish: String, context: String) async throws(NotebookError) {
         let _: Notebook.Done = try await write(["reorganize", "ask"], Asked(week: week, days: days, wish: wish, context: context))
@@ -295,6 +306,17 @@ public struct NotebookClient: Sendable {
 private struct WeekDays: Encodable {
     let week: String
     let days: [StatedDay]
+}
+
+/// A nil value is left out of the body: the server reads it as not declared.
+private struct WeekSettings: Encodable {
+    let runsPerWeek: Int?
+    let longRunWeekdays: [Int]?
+
+    enum CodingKeys: String, CodingKey {
+        case runsPerWeek = "runs_per_week"
+        case longRunWeekdays = "long_run_weekdays"
+    }
 }
 
 private struct Taken: Encodable {

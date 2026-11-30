@@ -1,0 +1,11 @@
+{
+  "runs_per_week": 5,
+  "runs_declared": 5,
+  "days_open": 6,
+  "long_run_weekdays": [
+    7
+  ],
+  "long_run_declared": [
+    7
+  ]
+}

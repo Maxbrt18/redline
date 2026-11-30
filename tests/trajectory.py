@@ -94,6 +94,9 @@ class Store:
     def stated_days(self, first: dt.date, last: dt.date) -> list[dict]:
         return []
 
+    def week_settings(self) -> list[dict]:
+        return []
+
     def pain_zones(self) -> list[dict]:
         return []
 

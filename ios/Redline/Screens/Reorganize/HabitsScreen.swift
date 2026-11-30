@@ -8,7 +8,7 @@ struct HabitsScreen: View {
 
     var body: some View {
         NotebookScreen(title: "Mes habitudes", session: session, model: ScreenModel(.habits), onTrack: false) { _ in
-            Intro(text: "Elles sont cochées d’avance sur tes jours, et le coach les lit quand il écrit ta semaine. Pour en créer une, touche un jour dans Réorganiser puis « Tous les … ».")
+            Intro(text: "Elles sont cochées d’avance sur tes jours, et le coach les lit quand il écrit ta semaine. Un jour sans course compte : le moteur ne place une sortie que sur un jour ouvert.")
         } content: { view in
             HabitsList(view: view, session: session)
         }
@@ -22,6 +22,7 @@ private struct HabitsList: View {
     @State private var stopping: String?
     @State private var confirming: String?
     @State private var failure: String?
+    @State private var adding = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private static let weekdays = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
@@ -37,6 +38,14 @@ private struct HabitsList: View {
                 }
             }
             if let failure { RequestFailure(text: failure).padding(.top, Space.xs) }
+            Button { adding = true } label: {
+                EntryLine(title: "Nouvelle habitude", detail: "un jour qui revient chaque semaine")
+            }
+            .buttonStyle(.plain)
+            .padding(.top, Space.l)
+        }
+        .sheet(isPresented: $adding) {
+            HabitSheet(session: session) { await reload() }
         }
         .padding(.bottom, Space.l)
     }
@@ -83,7 +92,7 @@ private struct HabitsList: View {
             get: { confirming == habit.id }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible) {
             Button("Arrêter l’habitude", role: .destructive) { Task { await stop(habit) } }
         } message: {
-            Text("Elle ne reviendra plus à partir d’aujourd’hui. Tu peux en recréer une depuis Réorganiser.")
+            Text("Elle ne reviendra plus à partir d’aujourd’hui. Tu peux en recréer une ici.")
         }
     }
 

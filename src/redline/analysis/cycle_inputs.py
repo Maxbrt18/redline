@@ -12,7 +12,8 @@ gathers, for a cycle starting the week after `today`,
   states them, and their easy pace over the recent weeks;
 - the calibration in force, and whether it is measured and recent;
 - the level each run lineage allows next, and the session types already run;
-- the days a week the habits leave open to a run.
+- the runs a week the athlete declares (`redline.model.week_settings`), else the days a
+  week the habits leave open to a run, and those days.
 
 And where the athlete stands for the transitions (`standing`): the same start before its
 floor, without the weeks a cycle planned low.
@@ -26,7 +27,7 @@ from collections.abc import Collection
 from typing import Any
 
 from redline.model import calibration as calibration_model
-from redline.model import iso_week, rulebook, session_kinds, week_days
+from redline.model import iso_week, rulebook, session_kinds, week_days, week_settings
 from redline.model.cycle_templates import CycleTemplates
 from redline.model.cycle_transitions import Standing
 from redline.model.errors import ConfigError
@@ -68,7 +69,7 @@ def minutes(store: Any, first: dt.date) -> int | None:
     return total
 
 
-def runs_per_week(store: Any, first: dt.date) -> int:
+def days_open(store: Any, first: dt.date) -> int:
     """The days of the week from `first` the habits leave open to a run: not off, nor
     taken by another sport that leaves no run."""
     days = [first + dt.timedelta(days=offset) for offset in range(7)]
@@ -80,6 +81,19 @@ def runs_per_week(store: Any, first: dt.date) -> int:
                 habit["kind"] == DayKind.OTHER_SPORT and not habit.get("run_too"))):
             closed += 1
     return len(days) - closed
+
+
+def week_runs(store: Any, first: dt.date) -> tuple[int, int]:
+    """The runs a week from `first` on: the ones the athlete declares, else the days open;
+    and the days the habits leave open."""
+    opened = days_open(store, first)
+    return week_settings.runs(week_settings.in_force(store.week_settings(), first), opened), opened
+
+
+def runs_per_week(store: Any, first: dt.date) -> int:
+    """The runs a week a trame from `first` is shaped on: never more than the days open."""
+    declared, opened = week_runs(store, first)
+    return min(declared, opened)
 
 
 def _easy_pace(rows: list[ledger.Row], today: dt.date) -> float | None:
@@ -221,4 +235,4 @@ def inputs(store: Any, templates: CycleTemplates, today: dt.date) -> Inputs:
                   calibrated, found.adopted_on if found else None,
                   lineages(store, book, today), parameters.quality_sessions_per_week,
                   parameters.transitions_per_week, types_run(store),
-                  runs_per_week(store, iso_week.monday(origin)))
+                  *week_runs(store, iso_week.monday(origin)))

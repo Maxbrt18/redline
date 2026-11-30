@@ -1141,6 +1141,23 @@ day_habits = sa.Table(
     sa.CheckConstraint("ends_on IS NULL OR starts_on <= ends_on", name="ck_day_habits_range"),
 )
 
+#: The week the athlete declares (`redline.model.week_settings`), from a day on; a change
+#: made the same day replaces that day's.
+week_settings = sa.Table(
+    "week_settings", metadata,
+    sa.Column("athlete_id", sa.Text, sa.ForeignKey("redline.athletes.id"), primary_key=True),
+    sa.Column("starts_on", sa.Date, primary_key=True),
+    sa.Column("runs_per_week", sa.SmallInteger),
+    sa.Column("long_run_weekdays", sa.ARRAY(sa.SmallInteger)),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=UTC_NOW),
+    sa.CheckConstraint("runs_per_week IS NULL OR runs_per_week BETWEEN 1 AND 7",
+                       name="ck_week_settings_runs"),
+    sa.CheckConstraint(
+        "long_run_weekdays IS NULL OR (cardinality(long_run_weekdays) BETWEEN 1 AND 7 AND "
+        "1 <= ALL(long_run_weekdays) AND 7 >= ALL(long_run_weekdays))",
+        name="ck_week_settings_long_run_weekdays"),
+)
+
 #: A day the athlete stated for a given week; it outweighs a habit on that date.
 stated_days = sa.Table(
     "stated_days", metadata,

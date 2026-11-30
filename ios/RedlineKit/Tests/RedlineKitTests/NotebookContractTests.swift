@@ -49,6 +49,10 @@ struct NotebookContractTests {
         try expectRoundTrip(Notebook.HabitsView.self, fixture: "habits")
     }
 
+    @Test func weekSettings() throws {
+        try expectRoundTrip(Notebook.WeekSettingsView.self, fixture: "week-settings")
+    }
+
     @Test func weather() throws {
         try expectRoundTrip(Notebook.Forecast.self, fixture: "weather")
     }

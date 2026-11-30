@@ -312,6 +312,28 @@ def test_the_habit_and_day_routes_keep_what_the_athlete_states(store, connect):
 
 
 @needs_database
+def test_the_week_settings_route_keeps_the_declared_week(store, connect):
+    seed_week(store)
+    client, _, _ = connect(dt.datetime(2026, 10, 7, 8, 0, tzinfo=PARIS))
+    assert client.post("/notebook-api/habits", json={"weekday": 1, "kind": "off"}
+                       ).status_code == 200
+    deduced = served(client, "week-settings")
+    assert contract.problems(views.WeekSettingsView, deduced) == []
+    assert (deduced["runs_per_week"], deduced["runs_declared"], deduced["days_open"]) == (
+        6, None, 6), "without a declaration, the days the habits leave open"
+    declared = {"runs_per_week": 4, "long_run_weekdays": [6]}
+    assert client.post("/notebook-api/week-settings", json=declared).status_code == 200
+    found = served(client, "week-settings")
+    assert (found["runs_per_week"], found["runs_declared"], found["long_run_weekdays"],
+            found["long_run_declared"]) == (4, 4, [6], [6])
+    assert client.post("/notebook-api/week-settings", json={"runs_per_week": 9}
+                       ).status_code == 400
+    above = client.post("/notebook-api/week-settings", json={"runs_per_week": 7})
+    assert above.status_code == 200
+    assert served(client, "week-settings")["runs_per_week"] == 6, "never above the days open"
+
+
+@needs_database
 def test_the_request_to_the_coach_goes_out_and_a_bad_one_does_not(store, connect):
     seed_week(store)
     client, _, _ = connect(dt.datetime(2026, 10, 7, 8, 0, tzinfo=PARIS))

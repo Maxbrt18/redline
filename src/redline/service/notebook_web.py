@@ -267,6 +267,19 @@ def register(app: Flask, notebook: NotebookService, psid: str, *,
             return jsonify(error=notebook_text.ERRORS["bad_habit"]), 400
         return jsonify(views.Done(status="ok"))
 
+    @app.get("/notebook-api/week-settings")
+    def notebook_week_settings():
+        return jsonify(notebook.week_settings())
+
+    @app.post("/notebook-api/week-settings")
+    def notebook_set_week_settings():
+        body = request.get_json(silent=True)
+        try:
+            notebook.set_week_settings(body)
+        except SchemaError:
+            return jsonify(error=notebook_text.ERRORS["bad_week_settings"]), 400
+        return jsonify(views.Done(status="ok"))
+
     @app.post("/notebook-api/habits/end")
     def notebook_end_habit():
         body = request.get_json(silent=True)

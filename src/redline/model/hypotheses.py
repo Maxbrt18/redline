@@ -25,8 +25,8 @@ can no longer be reached from where the athlete stands.
   falls.
 - Availability: the minutes the habits leave for a week changed, and a week ahead no
   longer fits them at the frozen easy pace, or a peak the time capped could now climb.
-- Runs a week: the days a week the habits leave open to a run changed; they shape every
-  week of the trame (`cycle_templates.WeekRule`).
+- Runs a week: the runs a week the trame is shaped on changed, declared by the athlete or
+  left open by the habits; they shape every week of the trame (`cycle_templates.WeekRule`).
   The days stated for one week are the draft's, never a hypothesis.
 - Goal: the race's day, distance, terrain or first times changed.
 - Plan generation: the engine that wrote the version is older than the one running
@@ -95,8 +95,8 @@ class Observed:
     goal: Goal | None
     #: The transition kinds already run.
     firsts_done: frozenset[str] = frozenset()
-    #: The days a week the habits leave open to a run, for the week after `today`; None:
-    #: not read.
+    #: The runs a week a trame would be shaped on, for the week after `today`; None: not
+    #: read.
     runs_per_week: int | None = None
     #: The generation of the plan engine running; None: not read.
     generation: int | None = None
@@ -227,7 +227,7 @@ def _capacity_km(minutes: int | None, pace_s: float) -> float | None:
 def _runs(trame: Trame, observed: Observed) -> Fallen | None:
     """The runs a week the habits leave changed: the week the trame was shaped on no
     longer holds."""
-    frozen, now = trame.hypotheses.runs_per_week, observed.runs_per_week
+    frozen, now = trame.hypotheses.runs(), observed.runs_per_week
     if frozen is None or now is None or now == frozen:
         return None
     return Fallen(HypothesisKind.RUNS_PER_WEEK, float(now), float(frozen))
