@@ -118,6 +118,9 @@ class TrameRisk(StrEnum):
     BELOW_DOMAIN = "below_domain"
     #: Fewer runs a week than the method's domain (`WeekRule.domain_runs_min`).
     FEW_RUNS = "few_runs"
+    #: More runs a week declared than the days the habits leave open: the week holds the
+    #: days.
+    RUNS_ABOVE_DAYS = "runs_above_days"
 
 
 @dataclass(frozen=True)
@@ -174,11 +177,20 @@ class Inputs:
     transitions_max: int = 1
     #: The session types the athlete has run: a type not among them is new (rule n8).
     types_run: tuple[str, ...] = ()
-    #: The days a week the athlete's habits leave open to a run; None: every day.
+    #: The runs a week the athlete declares, else the days their habits leave open;
+    #: None: every day.
     runs_per_week: int | None = None
+    #: The days a week the habits leave open to a run; None: not read.
+    days_open: int | None = None
 
     def lineage(self, intent: str) -> int | None:
         return dict(self.lineages).get(intent)
+
+    def runs(self) -> int | None:
+        """The runs a week the trame is shaped on: never more than the days open."""
+        if self.runs_per_week is None or self.days_open is None:
+            return self.runs_per_week
+        return min(self.runs_per_week, self.days_open)
 
 
 @dataclass(frozen=True)
@@ -510,7 +522,7 @@ def _keys(template: Preparation, weeks: Sequence[Week], server: _Server,
                          for slot in spec.slots if slot.heavy_max is not None}
     keys: list[Key] = []
     tapered = 0
-    one_quality = template.week.qualities(server.inputs.runs_per_week) <= 1
+    one_quality = template.week.qualities(server.inputs.runs()) <= 1
     for week in weeks:
         phase = template.phase(week.phase)
         if phase is None:
@@ -576,16 +588,21 @@ def _long_max(km_max: float, caps: Sequence[tuple[int, int]], inputs: Inputs) ->
     easy pace, the smallest cap under the first number of runs it names."""
     if not caps or not inputs.easy_pace_s:
         return km_max
-    runs = WEEK_DAYS if inputs.runs_per_week is None else inputs.runs_per_week
+    runs = inputs.runs()
+    runs = WEEK_DAYS if runs is None else runs
     minutes = max((cap for start, cap in caps if runs >= start), default=caps[0][1])
     return min(km_max, minutes * 60 / inputs.easy_pace_s)
 
 
 def _few_runs(week: WeekRule, inputs: Inputs) -> list[Risk]:
-    runs = inputs.runs_per_week
-    if runs is None or runs >= week.domain_runs_min:
-        return []
-    return [Risk(TrameRisk.FEW_RUNS, float(runs), float(week.domain_runs_min))]
+    """The week's runs under the method's domain, or declared above the days open."""
+    risks = []
+    declared, open_days, runs = inputs.runs_per_week, inputs.days_open, inputs.runs()
+    if declared is not None and open_days is not None and declared > open_days:
+        risks.append(Risk(TrameRisk.RUNS_ABOVE_DAYS, float(declared), float(open_days)))
+    if runs is not None and runs < week.domain_runs_min:
+        risks.append(Risk(TrameRisk.FEW_RUNS, float(runs), float(week.domain_runs_min)))
+    return risks
 
 
 def preparation(template: Preparation, goal: Goal, levers: Levers, inputs: Inputs,
@@ -599,7 +616,7 @@ def preparation(template: Preparation, goal: Goal, levers: Levers, inputs: Input
     deloads = _deloads(phases, levers.deload_every)
     qualities: list[int] = []
     for index, phase in enumerate(phases):
-        quality = _qualities(template, levers, phase, inputs.runs_per_week)
+        quality = _qualities(template, levers, phase, inputs.runs())
         if inputs.qualities_max is not None:
             quality = min(quality, inputs.qualities_max)
         qualities.append(min(quality, qualities[-1]) if index in deloads and qualities
@@ -752,7 +769,7 @@ def general(template: General, inputs: Inputs, catalogue: SessionTypes) -> Trame
     weeks: list[Week] = []
     keys: list[Key] = []
     server = _Server(catalogue, inputs)
-    qualities = min(template.week.qualities(inputs.runs_per_week), len(template.slots))
+    qualities = min(template.week.qualities(inputs.runs()), len(template.slots))
     if inputs.qualities_max is not None:
         qualities = min(qualities, inputs.qualities_max)
     long_max = _long_max(math.inf, template.long_run_minutes_by_runs, inputs)

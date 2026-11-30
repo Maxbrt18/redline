@@ -25,9 +25,13 @@ class Store(trajectory.Store):
     def __init__(self, *others, habits=(), calibrations=()):
         super().__init__(trajectory.HALF, trajectory.RACE_ON, others)
         self.habit_rows, self.calibrations = list(habits), list(calibrations)
+        self.settings: list[dict] = []
 
     def habits(self, on=None, until=None):
         return self.habit_rows
+
+    def week_settings(self):
+        return self.settings
 
     def calibration_rows(self):
         return self.calibrations
@@ -91,6 +95,18 @@ def test_the_habits_give_the_days_a_week_left_open_to_a_run():
     week = [_habit(1, "off"), _habit(3, "other_sport"), _habit(5, "other_sport", run_too=True),
             _habit(6, "easy", minutes=50)]
     assert cycle_inputs.inputs(store(habits=week), TEMPLATES, TODAY).runs_per_week == 5
+
+
+
+def test_the_runs_a_week_declared_shape_the_trame_never_above_the_days_open():
+    week = [_habit(1, "off"), _habit(3, "off")]
+    declared = store(habits=week)
+    declared.settings = [{"starts_on": TODAY, "runs_per_week": 4, "long_run_weekdays": None}]
+    found = cycle_inputs.inputs(declared, TEMPLATES, TODAY)
+    assert (found.runs_per_week, found.days_open, found.runs()) == (4, 5, 4)
+    declared.settings = [{"starts_on": TODAY, "runs_per_week": 7, "long_run_weekdays": None}]
+    above = cycle_inputs.inputs(declared, TEMPLATES, TODAY)
+    assert (above.runs_per_week, above.days_open, above.runs()) == (7, 5, 5)
 
 
 def test_the_habits_give_the_minutes_left_for_running_when_every_day_states_them():

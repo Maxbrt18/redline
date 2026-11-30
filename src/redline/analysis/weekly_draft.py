@@ -41,6 +41,7 @@ from redline.model import (
     session_kinds,
     session_types,
     week_days,
+    week_settings,
 )
 from redline.model import cycles as cycle_model
 from redline.model import program as strength_program
@@ -289,7 +290,7 @@ def frame(store: Any, week: str, today: dt.date) -> Frame | None:
     request = week_days.effective(week, store.habits(dates[0], dates[-1]),
                                   store.stated_days(dates[0], dates[-1]),
                                   week_days.Request({}, {}))
-    runs = version.trame.hypotheses.runs_per_week
+    runs = version.trame.hypotheses.runs()
     rule = cycle_templates.load(paths.vault_root()).week
     goal = race_model.active_goal(store)
     race = None
@@ -306,7 +307,9 @@ def frame(store: Any, week: str, today: dt.date) -> Frame | None:
         reorganize.Rules(runs_per_day=parameters.runs_per_day,
                          sessions_per_day=parameters.sessions_per_day,
                          load_margin_pct=parameters.reorganize_load_margin_pct,
-                         long_run_weekdays=parameters.long_run_weekdays,
+                         long_run_weekdays=week_settings.long_run_weekdays(
+                             week_settings.in_force(store.week_settings(), dates[0]),
+                             parameters.long_run_weekdays),
                          rest_before_long=runs is not None and rule.qualities(runs) <= 1,
                          hard_before_long=runs is None or runs >= rule.hard_apart_from_runs),
         _program(), race,
