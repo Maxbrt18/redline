@@ -307,7 +307,8 @@ def frame(store: Any, week: str, today: dt.date) -> Frame | None:
                          sessions_per_day=parameters.sessions_per_day,
                          load_margin_pct=parameters.reorganize_load_margin_pct,
                          long_run_weekdays=parameters.long_run_weekdays,
-                         rest_before_long=runs is not None and rule.qualities(runs) <= 1),
+                         rest_before_long=runs is not None and rule.qualities(runs) <= 1,
+                         hard_before_long=runs is None or runs >= rule.hard_apart_from_runs),
         _program(), race,
         cycle_model.firsts_due(version.trame, week, cycle_inputs.firsts_done(store)), runs,
         rule.short_jog_km(runs, version.trame.hypotheses.easy_pace_s))

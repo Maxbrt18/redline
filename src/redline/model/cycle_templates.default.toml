@@ -27,12 +27,15 @@ default_level = "maintain"
 
 # The week, from the runs the athlete holds: one quality up to four runs, two from five,
 # none at one; under three runs, the week is outside the method's domain; from seven, one
-# easy run is a 20 to 30 minute jog (conventions of the method).
+# easy run is a 20 to 30 minute jog; from four, the hard session goes as far before the
+# long run as the days allow, which at three is short enough to sit near it (conventions
+# of the method).
 [week]
 qualities_by_runs = [[1, 0], [2, 1], [5, 2]]
 domain_runs_min = 3
 short_jog_from_runs = 7
 short_jog_minutes = 25
+hard_apart_from_runs = 4
 
 # ------------------------------------------------------------------ preparations
 #

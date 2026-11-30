@@ -207,7 +207,8 @@ def _shaped(runs, open_days):
         found, keys=tuple(keys), runs=runs, short_jog_km=None, strength=(), firsts=(),
         request=request, race=None,
         bound=dataclasses.replace(found.bound, volume_km=60.0, long_run_km=18.0),
-        rules=reorganize.Rules(long_run_weekdays=(6, 7), rest_before_long=runs <= 4))
+        rules=reorganize.Rules(long_run_weekdays=(6, 7), rest_before_long=runs <= 4,
+                               hard_before_long=runs >= 4))
     roles = {key.position: str(key.slot_role) for key in keys}
     placed = {}
     for session in weekly_draft.draft(frame, STAMP)["sessions"]:
@@ -218,6 +219,7 @@ def _shaped(runs, open_days):
 
 
 @pytest.mark.parametrize(("runs", "open_days", "week"), [
+    (3, (2, 4, 6), {2: "reminder", 4: "hard", 6: "long"}),
     (4, (2, 4, 5, 7), {2: "hard", 4: "reminder", 5: "easy", 7: "long"}),
     (5, (2, 4, 5, 6, 7), {2: "hard", 4: "reminder", 5: "moderate", 6: "easy", 7: "long"}),
     (6, (2, 3, 4, 5, 6, 7), {2: "hard", 3: "easy", 4: "reminder", 5: "moderate", 6: "easy",
@@ -226,9 +228,4 @@ def _shaped(runs, open_days):
 def test_the_declared_days_give_the_method_s_week(runs, open_days, week):
     assert _shaped(runs, open_days) == week
 
-
-def test_three_runs_rest_the_eve_of_the_long_run_and_space_the_two_others():
-    placed = _shaped(3, (2, 4, 6))
-    assert placed[6] == "long" and 5 not in placed
-    assert {placed[2], placed[4]} == {"hard", "reminder"}
 

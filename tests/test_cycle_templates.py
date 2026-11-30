@@ -56,7 +56,7 @@ def test_every_sort_is_read_into_frozen_objects():
     assert (race.heavy_max, race.heavy_spacing_days) == (2, 7)
     assert specific.segments.share == Range(0.2, 0.5)
     assert half.long_run_minutes_by_runs == ((3, 60), (5, 80))
-    assert half.week == found.week == WeekRule(((1, 0), (2, 1), (5, 2)), 3, 7, 25)
+    assert half.week == found.week == WeekRule(((1, 0), (2, 1), (5, 2)), 3, 7, 25, 4)
     assert taper.weeks == Range(2, 2), "the taper lasts the template's taper weeks"
     assert found.default_level == GeneralLevel.MAINTAIN
     assert found.general_at(GeneralLevel.PROGRESS).ramp_max_pct == 8

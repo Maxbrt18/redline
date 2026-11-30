@@ -309,6 +309,9 @@ WEEK = Schema("[week]", [
     field("short_jog_from_runs", int, minimum=2, maximum=7,
           note="from this many runs a week, one easy run is a short jog"),
     field("short_jog_minutes", int, minimum=10, maximum=60, note="how long the short jog is"),
+    field("hard_apart_from_runs", int, minimum=1, maximum=7,
+          note="from this many runs a week, the hard session goes as far before the long "
+               "run as the days allow; under it, the long run is short enough to sit near"),
 ], check=_week_check)
 
 DECLARATION = Schema(INSTANCE_NAME, [
@@ -355,6 +358,9 @@ class WeekRule:
     #: From this many runs a week, one easy run is a short jog of `short_jog_minutes`.
     short_jog_from_runs: int = WEEK_DAYS
     short_jog_minutes: int = 25
+    #: From this many runs a week, the hard session goes as far before the long run as
+    #: the days allow.
+    hard_apart_from_runs: int = 4
 
     def short_jog_km(self, runs: int | None, easy_pace_s: float | None) -> float | None:
         """The short jog a week of `runs` runs adds, in km at the easy pace; None: none."""
@@ -528,7 +534,7 @@ def _deload(data: dict) -> Deload:
 def _week(data: dict) -> WeekRule:
     return WeekRule(tuple((runs, count) for runs, count in data["qualities_by_runs"]),
                     data["domain_runs_min"], data["short_jog_from_runs"],
-                    data["short_jog_minutes"])
+                    data["short_jog_minutes"], data["hard_apart_from_runs"])
 
 
 def _preparation(data: dict, week: WeekRule) -> Preparation:

@@ -29,8 +29,9 @@ after the long run's days and the group, before the moves, after the method's we
     (`Rules.rest_before_long`), else no quality there;
   - the reminder neither on the eve of the long run nor the day after the hard session;
   - an easy run between the hard session and the easier threshold;
-  - the hard session as far before the long run as the days allow, the easier threshold
-    as far from it, the reminder as far from the long run;
+  - the hard session as far before the long run as the days allow, when the week keeps
+    them apart (`Rules.hard_before_long`), the easier threshold as far from the hard one,
+    the reminder as far from the long run;
   - the runs spread over the week: the longest gap between two running days, the next
     week's first included, as short as the days allow.
 """
@@ -104,6 +105,8 @@ class Rules:
     pain_signal: bool = False
     #: The week rests the day before its long run; else only no quality goes there.
     rest_before_long: bool = False
+    #: The hard session goes as far before the long run as the days allow.
+    hard_before_long: bool = False
 
 
 @dataclass(frozen=True)
@@ -379,7 +382,7 @@ def _shape(placed: dict[str, dt.date], by_id: dict[str, Item], week: _Week) -> t
         between = sorted((hard, moderate))
         bent += not any(between[0] < date < between[1] and not by_id[item_id].demanding
                         for item_id, date in runs.items())
-    far = (-_days(long_day, hard) if long_day and hard else 0,
+    far = (-_days(long_day, hard) if long_day and hard and week.rules.hard_before_long else 0,
            -abs((moderate - hard).days) if hard and moderate else 0,
            -_days(long_day, reminder) if long_day and reminder else 0)
     days = sorted(set(runs.values()))
