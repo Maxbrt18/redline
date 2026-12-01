@@ -403,8 +403,9 @@ size = { unit = "reps", range = [4, 5] }
 
 # ------------------------------------------------------------------ VO2
 #
-# 5 km to 3 km efforts, rare; never 500 to 800 m at these efforts in the general
-# preparation, which keeps only short contacts.
+# 5 km to 3 km efforts, the single-pace hard session a development serves in turn with the
+# mixed one, RPE 8; never 500 to 800 m at these efforts in the general preparation, which
+# keeps only short contacts.
 
 # 6 to 8 x 1000 m at 5 km effort, progressive, recovery 2.5 to 3 min, walking allowed.
 [[type]]
@@ -412,9 +413,22 @@ slug = "vo2-1000s"
 intent = "vo2"
 fatigue = "heavy"
 phases = ["development", "specific"]
+rpe = [8.0, 8.0]
 blocks = [{ repeat = "size", progressive = true, segments = [
   { metres = 1000, domain = "effort_5k", recovery = { seconds = 150, kind = "walk" } } ] }]
 size = { unit = "reps", range = [6, 8] }
+
+# 10 to 12 x 400 m at 3 km effort; recovery by convention: 1 min, the short recovery of
+# the threshold's 400 m.
+[[type]]
+slug = "vo2-400s"
+intent = "vo2"
+fatigue = "moderate"
+phases = ["development", "specific"]
+rpe = [8.0, 8.0]
+blocks = [{ repeat = "size", segments = [
+  { metres = 400, domain = "effort_3k", recovery = { seconds = 60, kind = "jog" } } ] }]
+size = { unit = "reps", range = [10, 12] }
 
 # ------------------------------------------------------------------ hills
 #

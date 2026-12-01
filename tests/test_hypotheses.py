@@ -31,13 +31,13 @@ INPUTS = generator.Inputs("2031-W02", 40, 14, 50, 10, 10, minutes_per_week=360,
                           lineages=(("threshold", 1),), types_run=("threshold-3min",))
 #: A Wednesday of the specific block, two build weeks before the peak (2031-W12).
 SPECIFIC_DAY = dt.date(2031, 3, 5)
-#: The threshold's last level before the taper, in the deload of 2031-W11.
+#: The threshold's last level before the taper, in 2031-W12.
 PLANNED_THRESHOLD = 3
 
 
 #: The catalogue whose race pace is its repetitions alone: the specific block's hard slot
-#: then falls back on the threshold in the weeks they do not serve, and the threshold runs
-#: through both phases.
+#: then falls back on the threshold in the weeks they do not serve, beside the threshold
+#: of the moderate slot.
 REPETITIONS = dataclasses.replace(CATALOGUE, types=tuple(
     kind for kind in CATALOGUE.types
     if kind.intent != SessionIntent.RACE_PACE or session_types.repeated(kind)))
@@ -139,11 +139,11 @@ def test_two_weeks_whose_long_runs_the_step_cannot_lift_drop_the_long_run():
 
 def test_a_lineage_too_many_levels_behind_its_last_planned_one_drops_its_position():
     trame = _trame(catalogue=REPETITIONS)
-    review = hypotheses.check(trame, _observed(trame, lineages=(("threshold", 2),)))
+    review = hypotheses.check(trame, _observed(trame, lineages=(("threshold", 1),)))
     assert review.outcome == HypothesisOutcome.REPLAN
-    # The threshold's last key session before the taper is the deload of 2031-W11, at
-    # level 3: from 2031-W10, no exposure outside the deloads is left to climb from 2.
-    assert review.fallen == (Fallen(HypothesisKind.LINEAGE_POSITION, 1.0, 0.0, "threshold"),)
+    # The threshold's last key session before the taper is 2031-W12, at level 3: from
+    # 2031-W10, one exposure outside the deloads is left to climb two levels from 1.
+    assert review.fallen == (Fallen(HypothesisKind.LINEAGE_POSITION, 2.0, 1.0, "threshold"),)
 
 
 def test_a_lineage_one_level_behind_with_one_exposure_to_climb_holds():
@@ -151,7 +151,7 @@ def test_a_lineage_one_level_behind_with_one_exposure_to_climb_holds():
     day = dt.date(2031, 2, 5)
     review = hypotheses.check(trame, _observed(trame, day, lineages=(("threshold", 2),)))
     assert HypothesisKind.LINEAGE_POSITION not in _kinds(review), \
-        "2031-W06 and 2031-W08 are left: one climb from 2 reaches the 3 planned"
+        "the specific block's exposures are all left: one climb from 2 reaches the 3 planned"
 
 
 def test_a_lineage_ahead_of_its_trame_holds():

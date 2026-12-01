@@ -106,7 +106,7 @@ REBUILD_WEEKS_MAX = 16
 #: generated from the same inputs, template and catalogue bumps it and writes its line in
 #: `redline.coach.fr.cycle.GENERATIONS`. A preparation written by an older generation asks
 #: for a replan (`redline.model.hypotheses`).
-PLAN_GENERATION = 3
+PLAN_GENERATION = 4
 #: The Monday a slot's turns count weeks from.
 TURNS_FROM = dt.date(2001, 1, 1)
 

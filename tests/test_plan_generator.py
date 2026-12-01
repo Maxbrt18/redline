@@ -172,6 +172,13 @@ def test_the_same_inputs_give_the_same_trame(generated):
 # ------------------------------------------------------------------ the rules one by one
 
 
+def _specific(inputs=INPUTS, template=HALF, catalogue=CATALOGUE, distance=21.1):
+    """The candidate that serves its second quality from the development on."""
+    return generator.preparation(template, Goal(RACE, distance),
+                                 generator.candidate_levers(template)["specific"], inputs,
+                                 catalogue, candidate="specific")
+
+
 def _balanced(inputs=INPUTS, template=HALF, catalogue=CATALOGUE):
     return generator.preparation(template, Goal(RACE, 21.1),
                                  generator.candidate_levers(template)["balanced"], inputs,
@@ -212,7 +219,10 @@ def test_an_intent_s_level_climbs_one_step_on_a_week_that_holds_its_volume():
     assert served[0][1] == 0
     weeks = [week.label for week in trame.weeks]
     for (_, low), (week, high) in itertools.pairwise(served):
-        previous = trame.weeks[weeks.index(week.label) - 1]
+        # A deload cuts the volume it comes back to: the week after it is read against the
+        # last week that built.
+        previous = next(earlier for earlier in reversed(trame.weeks[:weeks.index(week.label)])
+                        if not earlier.deload)
         assert high - low in (0, 1), week.label
         if week.deload or week.volume_km > previous.volume_km:
             assert high == low, week.label
@@ -222,7 +232,8 @@ def test_an_intent_s_level_climbs_one_step_on_a_week_that_holds_its_volume():
 def test_the_level_belongs_to_the_intent_across_the_phases():
     without = dataclasses.replace(CATALOGUE, types=tuple(
         kind for kind in CATALOGUE.types if kind.intent != SessionIntent.RACE_PACE))
-    trame = _balanced(catalogue=without)
+    # The specific candidate serves its second quality, a threshold, from the development.
+    trame = _specific(_runs(5), catalogue=without)
     development = _levels(trame, SessionIntent.THRESHOLD, PlanPhase.DEVELOPMENT)
     specific = _levels(trame, SessionIntent.THRESHOLD, PlanPhase.SPECIFIC)
     assert specific[0][1] >= development[-1][1] > 0, "the specific block does not start over"
@@ -481,7 +492,7 @@ def test_every_week_carries_one_reminder_never_a_quality_that_alternates():
 
 
 def test_the_specific_block_holds_the_volume_and_climbs_the_levels():
-    trame = _balanced(_runs(5, types_run=("s1-repetitions",)))
+    trame = _balanced(_runs(5, types_run=THRESHOLDS))
     specific = [week for week in trame.weeks
                 if week.phase == PlanPhase.SPECIFIC and not week.deload]
     assert len({week.volume_km for week in specific}) == 1, "the volume holds"
@@ -492,11 +503,10 @@ def test_the_specific_block_holds_the_volume_and_climbs_the_levels():
 
 
 def test_a_slot_serves_the_type_served_least_recently():
-    trame = _balanced(_runs(4))
-    hard = [key.session_type for key in trame.keys if key.slot_role == SlotRole.HARD
-            and trame.week(key.week).phase == PlanPhase.DEVELOPMENT]
-    assert tuple(hard[:6]) == THRESHOLDS, "every type once, in the catalogue's order"
-    assert all(before != after for before, after in itertools.pairwise(hard))
+    trame = _specific(_runs(5))
+    moderate = [key.session_type for key in trame.keys if key.slot_role == SlotRole.MODERATE]
+    assert tuple(moderate[:6]) == THRESHOLDS, "every type once, in the catalogue's order"
+    assert all(before != after for before, after in itertools.pairwise(moderate))
 
 
 def test_the_heavy_sessions_come_last_spaced_and_never_in_a_deload():
@@ -540,3 +550,65 @@ def test_a_flagship_session_is_a_type_the_catalogue_declares_flagship():
         "goal-pace-10min"}
     assert {key.session_type for key in _balanced(_runs(5)).keys
             if key.role == KeyRole.FLAGSHIP} == {"race-pace-blocks"}
+
+
+def _intents(trame, role, phase):
+    return [key.intent for key in trame.keys if key.slot_role == role
+            and trame.week(key.week).phase == phase]
+
+
+@pytest.mark.parametrize("distance", [10, 21.1])
+@pytest.mark.parametrize("runs", [3, 5])
+def test_the_development_hard_session_turns_between_mixed_and_vo2(distance, runs):
+    template = TEMPLATES.preparation_for(distance, RaceTerrain.ROAD)
+    trame = _specific(_runs(runs), template, distance=distance)
+    hard = _intents(trame, SlotRole.HARD, PlanPhase.DEVELOPMENT)
+    assert set(hard) == {SessionIntent.MIXED, SessionIntent.VO2}
+    assert hard.count(SessionIntent.VO2) <= -(-len(hard) // 3), "a mono every third week"
+    vo2 = [key for key in trame.keys if key.intent == SessionIntent.VO2]
+    assert {key.workout for key in vo2} == {"vo2"}
+    assert {key.session_type for key in vo2} <= {"vo2-1000s", "vo2-400s"}
+
+
+def test_the_second_quality_is_a_threshold_between_marathon_and_half_effort_when_specific():
+    trame = _specific(_runs(5))
+    moderate = [key for key in trame.keys if key.slot_role == SlotRole.MODERATE]
+    assert {key.intent for key in moderate} == {SessionIntent.THRESHOLD}
+    bands = {trame.week(key.week).phase: (key.intensity.band.low, key.intensity.band.high)
+             for key in moderate if key.intensity is not None}
+    assert bands == {PlanPhase.DEVELOPMENT: (90, 95), PlanPhase.SPECIFIC: (86, 93)}
+
+
+def test_a_marathon_of_four_runs_or_fewer_takes_threshold_intervals_for_its_one_quality():
+    marathon = TEMPLATES.preparation_for(42.2, RaceTerrain.ROAD)
+    four = _specific(_runs(4), marathon, distance=42.2)
+    assert set(_intents(four, SlotRole.HARD, PlanPhase.DEVELOPMENT)) == \
+        {SessionIntent.THRESHOLD}
+    five = _specific(_runs(5), marathon, distance=42.2)
+    assert set(_intents(five, SlotRole.HARD, PlanPhase.DEVELOPMENT)) == \
+        {SessionIntent.MIXED, SessionIntent.VO2}
+    assert set(_intents(five, SlotRole.MODERATE, PlanPhase.DEVELOPMENT)) == \
+        {SessionIntent.THRESHOLD}
+
+
+@pytest.mark.parametrize(("distance", "phases"), [
+    (30, (PlanPhase.SPECIFIC,)), (80, (PlanPhase.DEVELOPMENT, PlanPhase.SPECIFIC))])
+def test_trail_and_ultra_serve_a_threshold_beside_their_hills_from_five_runs(distance, phases):
+    template = TEMPLATES.preparation_for(distance, RaceTerrain.TRAIL)
+    trame = _specific(_runs(5), template, distance=distance)
+    for phase in phases:
+        assert set(_intents(trame, SlotRole.HARD, phase)) == {SessionIntent.HILLS}
+        assert set(_intents(trame, SlotRole.MODERATE, phase)) == {SessionIntent.THRESHOLD}
+        assert {week.qualities for week in trame.weeks if week.phase == phase} == {2}
+    three = _specific(_runs(3), template, distance=distance)
+    assert not _intents(three, SlotRole.MODERATE, phases[-1]), "one quality under five runs"
+
+
+@pytest.mark.parametrize("runs", [3, 4, 5, 6])
+def test_every_slot_of_every_template_finds_a_session_type(runs):
+    for distance, terrain in GOALS:
+        template = TEMPLATES.preparation_for(distance, terrain)
+        for trame in generator.candidates(template, Goal(RACE, distance), _runs(runs),
+                                          CATALOGUE):
+            assert TrameRisk.NO_SESSION_TYPE not in {risk.kind for risk in trame.risks}, \
+                f"{template.slug} {trame.candidate} at {runs} runs"

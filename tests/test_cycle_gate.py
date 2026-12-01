@@ -166,8 +166,10 @@ def test_a_session_runs_its_key_session_within_its_level_one_beyond_with_an_over
 
 def _threshold_week():
     template = TEMPLATES.preparation_for(21.1, RaceTerrain.ROAD)
+    # From five runs a week, the specific block's second quality is a threshold.
+    five = dataclasses.replace(INPUTS, runs_per_week=5)
     trame = generator.candidates(template, generator.Goal(dt.date(2031, 3, 30), 21.1),
-                                 INPUTS, CATALOGUE)[1]
+                                 five, CATALOGUE)[1]
     key = next(key for key in trame.keys if key.intent == "threshold" and key.level)
     version = _version(trame)
     return cycle_gate.Frame(version, version.week(key.week), PACING), key
@@ -208,12 +210,12 @@ def test_a_threshold_pace_is_held_to_the_band_of_the_repetitions_the_session_run
                                     CATALOGUE))
     kind = CATALOGUE.named("threshold-10min")
     size = session_types.size_at(kind, key.level, CATALOGUE.levels, frame.week.volume_km)
-    # 262 s/km: within the band of a 3-minute repetition, faster than a 10-minute one's.
+    # 270 s/km: within the band of a 3-minute repetition, faster than a 10-minute one's.
     long = _session("q-1", "threshold", key_position=key.position, reps=size,
                     rep_seconds=600, recovery_seconds=90, session_type="threshold-10min",
-                    level=key.level, rep_pace_s=262)
+                    level=key.level, rep_pace_s=270)
     [refused] = cycle_gate.errors(frame, _revision(20, long), None)
-    assert "outside the key session's band (271-286 s/km)" in refused
+    assert "outside the key session's band (277-299 s/km)" in refused
     kind = CATALOGUE.named("threshold-3min")
     short = {**long, "reps": session_types.size_at(kind, key.level, CATALOGUE.levels,
                                                    frame.week.volume_km),
