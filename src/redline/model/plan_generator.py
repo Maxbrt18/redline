@@ -30,6 +30,8 @@ block, taper (the weeks before the window are the general preparation):
   run within the minutes its runs a week allow, where the template caps them;
 - a phase climbs the volume (build weeks alternate between the volume and the levels) or
   the quality (the volume holds, every build week climbs the levels);
+- the long run takes its phase's formats once it reaches its ceiling: the cap its runs a
+  week give it, or its phase's share of the peak, whichever holds it first;
 - a key session serves its slot's first intent a type serves, at its level: what
   progresses is the intent's level, never a session (`redline.model.session_types`). The
   level starts where the intent's lineage stands, else at 0, belongs to the intent across
@@ -96,7 +98,7 @@ from .vocabulary import (
 
 #: A trame's figures are rounded to 0.1 km.
 ROUND_KM = 1
-#: A long run within this of its cap has reached it.
+#: A long run within this of its ceiling has reached it.
 EPSILON_KM = 0.05
 #: The phases whose weeks build.
 BUILD_PHASES = (PlanPhase.DEVELOPMENT, PlanPhase.SPECIFIC)
@@ -106,7 +108,7 @@ REBUILD_WEEKS_MAX = 16
 #: generated from the same inputs, template and catalogue bumps it and writes its line in
 #: `redline.coach.fr.cycle.GENERATIONS`. A preparation written by an older generation asks
 #: for a replan (`redline.model.hypotheses`).
-PLAN_GENERATION = 4
+PLAN_GENERATION = 5
 #: The Monday a slot's turns count weeks from.
 TURNS_FROM = dt.date(2001, 1, 1)
 
@@ -713,7 +715,10 @@ def preparation(template: Preparation, goal: Goal, levers: Levers, inputs: Input
         segment = None
         if spec and spec.long_runs and turn not in (_Turn.DELOAD, _Turn.TAPER) and week_long:
             own = [week for week in range(len(phases)) if phases[week] == phase]
-            segment = _portion(spec.long_runs, label, week_long >= long_max - EPSILON_KM,
+            # The longest the phase lets the long run reach: its cap, or its share of the
+            # peak, whichever holds it first.
+            ceiling = min(long_max, peak * share) if share else long_max
+            segment = _portion(spec.long_runs, label, week_long >= ceiling - EPSILON_KM,
                                week_long, own.index(index) / max(len(own) - 1, 1))
         weeks.append(Week(label, phase, turn == _Turn.DELOAD, _km(week_volume), _km(week_long),
                           qualities[index], segment))
@@ -829,7 +834,10 @@ def general(template: General, inputs: Inputs, catalogue: SessionTypes) -> Trame
         volume = min(target, volume * (1 + ramp / 100)) if target > volume else target
         long_run = min(inputs.start_long_km * (1 + inputs.long_step_max_pct / 100) ** index,
                        volume * template.long_run_share_max, long_max)
-        segment = (_portion(template.long_runs, label, long_run >= long_max - EPSILON_KM,
+        # The longest the block lets the long run reach: its cap, or its share of the volume
+        # the block climbs to, whichever holds it first.
+        ceiling = min(long_max, target * template.long_run_share_max)
+        segment = (_portion(template.long_runs, label, long_run >= ceiling - EPSILON_KM,
                             long_run, index / max(template.block_weeks - 1, 1))
                    if template.long_runs and long_run else None)
         week = Week(label, PlanPhase.GENERAL, False, _km(volume), _km(long_run), qualities,

@@ -15,7 +15,8 @@
 #   (Jones et al. 2019); the first threshold near 82 % of CS (Hunter et al. 2024);
 # - general preparation, conventions of the method: at least one first-threshold session
 #   a week, started easy, 20 to 30 % in reserve; volume at 70 to 80 % of the highest held
-#   for higher-volume runners, at it for low-volume ones; short long run; deloads in
+#   for higher-volume runners, at it for low-volume ones; a long run of 25 to 30 % of the
+#   week (Daniels), the light level at the lower end; deloads in
 #   blocks of 2 to 4 days rather than weeks; a domain of at least 40 to 50 km a week (the
 #   elite review of Casado et al. 2022 describes two quality sessions a week instead);
 # - the week, conventions of the method: one quality up to four runs a week, a hard one
@@ -75,11 +76,12 @@ goal_pace = { ref = "goal_pace", band = [99, 101] }
 # ------------------------------------------------------------------ long run formats
 #
 # A long run is easy, or ends on a portion run at an effort, its share of the long run
-# growing from the phase's first week to its last. Below the cap its runs a week give it,
-# a long run grows in duration; at its cap, outside a marathon's specific block, it grows
-# in intensity instead, never above the marathon effort (conventions of the method): a
-# finish rising to the first threshold, an easy one, a finish at the marathon effort, in
-# turn. The goal pace keeps the share of the specific block's long run it had.
+# growing from the phase's first week to its last. Below its ceiling, the cap its runs a
+# week give it or its phase's share of the volume, whichever holds it first, a long run
+# grows in duration; at its ceiling, outside a marathon's specific block, it grows in
+# intensity instead, never above the marathon effort (conventions of the method): a finish
+# rising to the first threshold, an easy one, a finish at the marathon effort, in turn. The
+# goal pace keeps the share of the specific block's long run it had.
 
 [[long_run_format]]
 slug = "easy"
@@ -527,7 +529,7 @@ deload_days = [2, 4]
 block_weeks = 4
 volume_pct = [70, 80]
 band_from_km = 40
-long_run_share_max = 0.25
+long_run_share_max = 0.30
 long_run_minutes_by_runs = [[3, 60], [4, 75], [5, 80], [6, 85]]
 min_held_km = 40
 long_run_turns = ["progressive", "easy", "marathon-finish"]
@@ -560,7 +562,7 @@ deload_days = [2, 4]
 block_weeks = 4
 volume_pct = [80, 100]
 band_from_km = 40
-long_run_share_max = 0.25
+long_run_share_max = 0.30
 long_run_minutes_by_runs = [[3, 60], [4, 75], [5, 80], [6, 85]]
 min_held_km = 40
 ramp_max_pct = 8

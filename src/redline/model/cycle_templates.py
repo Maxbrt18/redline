@@ -129,7 +129,7 @@ LONG_RUN_TURNS = (
           item=field("format", str, pattern=formats.SLUG),
           note="the long run's formats, week after week in turn; absent, an easy long run"),
     field("long_run_from_cap", bool, required=False,
-          note="the long run takes its turns only once it reaches its cap; easy before"),
+          note="the long run takes its turns only once it reaches its ceiling; easy before"),
 )
 
 
@@ -587,7 +587,8 @@ class LongRuns:
     """The formats a phase's long runs take, week after week in turn."""
 
     turns: tuple[LongRunFormat, ...]
-    #: The turns start once the long run reaches its cap; easy before.
+    #: The turns start once the long run reaches its ceiling, the cap its runs a week give
+    #: it or its phase's share of the volume, whichever holds it first; easy before.
     from_cap: bool = False
 
     def format_for(self, turn: int, capped: bool) -> LongRunFormat | None:
