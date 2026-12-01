@@ -97,8 +97,6 @@ min_confidence = 60
 # Flask routes: called by the framework, never by the code.
 ignore_decorators = ["@app.get", "@app.post", "@app.before_request", "@app.after_request", "@app.errorhandler"]
 ignore_names = [
-    # A risk of the versions generated from doses: read back from them by its value.
-    "ARRIVAL_UNREACHED",
     # Read by tests/ios_contract.py, which writes it into the app's Swift catalogue.
     "for_app",
     # Declaration of the triggers the database must carry, checked against it.

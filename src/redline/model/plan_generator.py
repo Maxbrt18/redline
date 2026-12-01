@@ -110,6 +110,10 @@ REBUILD_WEEKS_MAX = 16
 #: `redline.coach.fr.cycle.GENERATIONS`. A preparation written by an older generation asks
 #: for a replan (`redline.model.hypotheses`).
 PLAN_GENERATION = 6
+#: The oldest generation whose weeks the engine still holds to: key sessions served from
+#: session types (generation 1). A version written before it is written anew by the
+#: planner's next pass (`redline.analysis.cycle_choice.regenerated`).
+OLDEST_GENERATION = 1
 #: The Monday a slot's turns count weeks from.
 TURNS_FROM = dt.date(2001, 1, 1)
 
@@ -126,8 +130,6 @@ class TrameRisk(StrEnum):
     #: The ramp over the development's volume weeks caps the peak below the template's
     #: share of the volume held: a higher start would let it climb further.
     RAMP_BOUND = "ramp_bound"
-    #: A key session of a version generated from doses could not reach its arrival.
-    ARRIVAL_UNREACHED = "arrival_unreached"
     #: No session type of the catalogue is eligible for a key session's week.
     NO_SESSION_TYPE = "no_session_type"
     #: A first time the race requires finds no build week to hold it.
@@ -149,7 +151,7 @@ class Risk:
     #: The key session's workout and phase, for a risk of one key session.
     workout: str = ""
     phase: PlanPhase | None = None
-    #: The intent of the key session; empty for a risk of a version generated from doses.
+    #: The intent of the key session; empty for a risk of the trame as a whole.
     intent: str = ""
 
 
@@ -252,8 +254,7 @@ class Week:
 class Key:
     """A key session of the trame, in its week: a session type served at its intent's
     level, the dose its size gives for a type of one repeated segment, else its blocks
-    expanded at its size. A key session of a version generated from doses has a dose and
-    no type."""
+    expanded at its size. A test or a first time serves no type."""
 
     week: str
     position: int

@@ -251,9 +251,6 @@ enum PlanWords {
         case .windowShort: return "Fenêtre de \(value) semaines pour \(reference) au minimum."
         case .specificShort: return "Spécifique de \(value) semaines pour \(reference) demandées."
         case .timeBound: return "Le temps disponible plafonne le pic à \(value) km : la rampe aurait permis \(reference)."
-        case .arrivalUnreached:
-            let name = Notebook.kinds[risk.workout]?.name ?? risk.workout
-            return "\(name) finit à \(value) cran\(risk.value > 1 ? "s" : "") de son arrivée."
         case .firstUnplaced: return "Une première fois exigée par la course ne trouve aucune semaine de construction avant l’affûtage."
         case .belowDomain: return "Plus haut volume tenu \(value) km, sous le domaine du gabarit (\(reference) km)."
         case .rampBound: return "La montée progressive plafonne le pic à \(value) km : le gabarit aurait permis \(reference)."

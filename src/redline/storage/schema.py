@@ -1095,7 +1095,7 @@ cycle_key_sessions = sa.Table(
     #: The transition kind a first time stands for; NULL for any other role.
     sa.Column("transition", sa.Text),
     #: The session type served, at its intent's level and its size, all four or none:
-    #: none for a test, a first time, or a key session of a version generated from doses.
+    #: none for a test, a first time, or a key session written before the session types.
     sa.Column("intent", sa.Text),
     sa.Column("session_type", sa.Text),
     sa.Column("level", sa.SmallInteger),

@@ -20,6 +20,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from redline.analysis import (
     calibration,
+    cycle_choice,
     cycle_inputs,
     cycle_review,
     ledger,
@@ -43,6 +44,7 @@ from redline.model import (
     session_types,
 )
 from redline.model import efforts as effort_model
+from redline.model import plan_generator as generator
 from redline.model import race as race_model
 from redline.model import vocabulary as voc
 from redline.model.errors import RedlineError, StorageError
@@ -947,6 +949,8 @@ class PostgresStateStore(StateStore):
                 actor="intelligence")
             if transition.cause != voc.CycleCause.MIGRATION:
                 created += int(store.announce_cycle_in(connection, version, utc))
+        elif before is not None and before.trame.generation < generator.OLDEST_GENERATION:
+            created += PostgresStateStore._regenerate(connection, store, before, today, utc)
         goal = race_model.active_goal(store)
         prefix = f"{hypotheses.REVIEW_PREFIX}{goal.key}:" if goal is not None else ""
         reviewed = bool(prefix) and PostgresStateStore._reviewed(connection, prefix)
@@ -968,6 +972,21 @@ class PostgresStateStore(StateStore):
             created += PostgresStateStore._ask_replan(connection, store, templates, active,
                                                       goal, today, planned_low, utc)
         return created
+
+    @staticmethod
+    def _regenerate(connection, store: OperationalStore, active, today: dt.date,
+                    utc: dt.datetime) -> int:
+        """A version older than the engine holds, written anew from the week after today
+        with its levers and level, in force at once and announced: the athlete's consent
+        stays with the version it replaces, and the weeks already run never change."""
+        trame = cycle_choice.regenerated(store, active, today)
+        if trame is None:
+            return 0
+        version = store.apply_transition_in(
+            connection, trame, voc.CycleCause.REPLAN, level=active.level,
+            race_key=active.race_key, fallen=(str(voc.HypothesisKind.PLAN_GENERATION),),
+            actor="intelligence")
+        return int(store.announce_cycle_in(connection, version, utc))
 
     @staticmethod
     def _remember_review(connection, key: str) -> bool:

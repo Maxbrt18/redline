@@ -6487,7 +6487,6 @@ public extension Notebook {
             case specificShort
             case timeBound
             case rampBound
-            case arrivalUnreached
             case noSessionType
             case firstUnplaced
             case belowDomain
@@ -6502,7 +6501,6 @@ public extension Notebook {
                 case "specific_short": self = .specificShort
                 case "time_bound": self = .timeBound
                 case "ramp_bound": self = .rampBound
-                case "arrival_unreached": self = .arrivalUnreached
                 case "no_session_type": self = .noSessionType
                 case "first_unplaced": self = .firstUnplaced
                 case "below_domain": self = .belowDomain
@@ -6518,7 +6516,6 @@ public extension Notebook {
                 case .specificShort: "specific_short"
                 case .timeBound: "time_bound"
                 case .rampBound: "ramp_bound"
-                case .arrivalUnreached: "arrival_unreached"
                 case .noSessionType: "no_session_type"
                 case .firstUnplaced: "first_unplaced"
                 case .belowDomain: "below_domain"

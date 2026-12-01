@@ -476,3 +476,41 @@ def test_a_week_the_coach_wrote_is_left_to_the_coach(store):
         dt.datetime(2030, 3, 18, 6, tzinfo=dt.UTC))
     [kept] = store.load_plan("2030-W12")["revisions"]
     assert (kept.get("decision") or {}).get("by") != "engine"
+
+
+def test_a_general_block_older_than_the_engine_holds_is_written_anew_once(store):
+    import dataclasses
+    old = _apply(store, dataclasses.replace(_general("2030-W10"), generation=0),
+                 CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
+    state = PostgresStateStore(store.database)
+    state.materialize_intelligence(NOW)
+    found = store.active_cycle()
+    assert found.trame.generation == generator.PLAN_GENERATION
+    assert (found.cycle_key, found.version, found.cause) == (old.cycle_key, 2,
+                                                               CycleCause.REPLAN)
+    assert found.level == GeneralLevel.MAINTAIN and found.trame.weeks[0].label == "2030-W12"
+    assert _cause(store, found.id) == {"kind": "replan", "fallen": ["plan_generation"]}
+    assert [job for job in state.proactive.jobs(active_only=True)
+            if job["kind"] == "cycle_transition"]
+    state.materialize_intelligence(NOW)
+    assert store.active_cycle().id == found.id, "written anew once"
+
+
+def test_a_preparation_older_than_the_engine_holds_is_replanned_with_its_levers(store):
+    import dataclasses
+    _goal(store)
+    _apply(store, _general("2030-W10"), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
+    old_trame = dataclasses.replace(_proposal_trame(), generation=0)
+    with store.database.transaction() as connection:
+        proposed = store.propose_cycle_in(connection, old_trame, {"by": "judgment"}, "half",
+                                          NOW + dt.timedelta(days=7))
+        old = store.take_cycle_in(connection, proposed.id, NOW)
+    PostgresStateStore(store.database).materialize_intelligence(NOW)
+    found = store.active_cycle()
+    assert found.kind == CycleKind.PREPARATION and found.race_key == "half"
+    assert (found.cycle_key, found.cause) == (old.cycle_key, CycleCause.REPLAN)
+    assert found.trame.generation == generator.PLAN_GENERATION
+    assert (found.trame.candidate, found.trame.levers) == (old.trame.candidate,
+                                                           old.trame.levers)
+    assert all(key.session_type is not None for key in found.trame.keys
+               if key.role not in ("test", "first"))

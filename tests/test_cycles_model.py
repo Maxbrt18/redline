@@ -62,7 +62,7 @@ def test_a_trame_read_back_from_its_rows_is_the_same_trame(kind):
     assert found.last_week == trame.weeks[-1].label
 
 
-def test_a_version_generated_from_doses_reads_back_its_doses_without_a_level():
+def test_a_version_written_before_the_session_types_reads_back_as_history():
     trame = _trames()["preparation"]
     values = cycles.version_values(trame)
     values["hypotheses"] = {**values["hypotheses"], "types_run": None,
@@ -76,7 +76,7 @@ def test_a_version_generated_from_doses_reads_back_its_doses_without_a_level():
            "cause": {"kind": "transition"}, "race_key": None, "level": None}
     found = cycles.from_rows(row, _stored(cycles.week_values(trame)), _stored(keys)).trame
     assert found.hypotheses.lineages == () and found.hypotheses.types_run == ()
-    assert [risk.kind for risk in found.risks] == [generator.TrameRisk.ARRIVAL_UNREACHED]
+    assert found.risks == (), "a risk the engine no longer writes is not read"
     key = next(key for key in found.keys if key.dose is not None)
     assert (key.session_type, key.level) == (None, None) and key.dose.get("reps")
 

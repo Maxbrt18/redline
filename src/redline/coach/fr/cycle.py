@@ -29,7 +29,6 @@ RISK_TEXT = {
     "specific_short": "spécifique de {value:g} sem. pour {reference:g} demandées",
     "time_bound": "le temps disponible plafonne le pic à {value:g} km (la rampe "
                   "permettait {reference:g})",
-    "arrival_unreached": "{workout} ({phase}) finit à {value:g} cran(s) de son arrivée",
     "first_unplaced": "{workout} : aucune semaine de construction ne peut porter cette "
                       "première fois avant l'affûtage",
     "below_domain": "plus haut volume tenu {value:g} km, sous le domaine du gabarit "

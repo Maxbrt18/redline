@@ -49,6 +49,9 @@ from .vocabulary import (
 #: The kinds of cycle whose every week is planned low.
 LOW_KINDS = (CycleKind.RECOVERY, CycleKind.REBUILD)
 
+#: The risks this engine writes.
+KNOWN_RISKS = frozenset(str(kind) for kind in TrameRisk)
+
 
 @dataclass(frozen=True)
 class CycleVersion:
@@ -226,11 +229,13 @@ def trame_of(version: dict, weeks: list[dict], keys: list[dict]) -> Trame:
     """The trame a version's rows hold."""
     levers = version.get("levers")
     goal = version.get("goal")
+    # A version written before the session types may carry a risk this engine no longer
+    # writes (`arrival_unreached`): it is history, not read.
     risks = tuple(Risk(TrameRisk(risk["kind"]), float(risk["value"]), float(risk["reference"]),
                        risk.get("workout") or "",
                        PlanPhase(risk["phase"]) if risk.get("phase") else None,
                        risk.get("intent") or "")
-                  for risk in version.get("risks") or [])
+                  for risk in version.get("risks") or [] if risk["kind"] in KNOWN_RISKS)
     ordered_keys = sorted(keys, key=lambda row: (row["iso_week"], row["position"]))
     return Trame(
         CycleKind(version["kind"]), version["template"], version.get("candidate") or "",
