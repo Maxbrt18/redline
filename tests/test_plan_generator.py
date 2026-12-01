@@ -641,3 +641,24 @@ def test_the_general_long_run_takes_thirty_percent_of_the_week_the_light_level_a
         assert all(abs(week.long_run_km - week.volume_km * share) <= ROUNDING_KM
                    for week in block.weeks), level
 
+
+def test_a_specific_block_climbs_its_long_run_a_step_a_week_towards_its_share():
+    marathon = TEMPLATES.preparation_for(42.2, RaceTerrain.ROAD)
+    inputs = _runs(5, start_km=60, start_long_km=22, held_km=65, easy_pace_s=320)
+    trame = _balanced(inputs, marathon)
+    specific = [week for week in trame.weeks if week.phase == PlanPhase.SPECIFIC]
+    built = [week for week in specific if not week.deload]
+    assert len({week.volume_km for week in built}) == 1, "the volume holds"
+    longs = [week.long_run_km for week in built]
+    assert longs == sorted(longs) and longs[-1] > longs[0], "the long run climbs"
+    assert all(after <= before * 1.1 + ROUNDING_KM
+               for before, after in itertools.pairwise(longs)), "a step at most"
+    assert longs[-1] <= min(marathon.long_run_km_max, built[0].volume_km * 0.35) + ROUNDING_KM
+    development = max(week.long_run_km for week in trame.weeks
+                      if week.phase == PlanPhase.DEVELOPMENT)
+    assert longs[0] == development, "the week that adds a quality holds the long run"
+    short = TEMPLATES.preparation_for(10, RaceTerrain.ROAD)
+    ten = _balanced(_runs(5), short)
+    assert len({week.long_run_km for week in ten.weeks
+                if week.phase == PlanPhase.SPECIFIC and not week.deload}) == 1, \
+        "a specific block whose share is the development's holds the long run"

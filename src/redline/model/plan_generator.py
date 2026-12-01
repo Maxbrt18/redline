@@ -29,7 +29,8 @@ block, taper (the weeks before the window are the general preparation):
   run (strides or short hills, at the bottom of their range), never a quality; the long
   run within the minutes its runs a week allow, where the template caps them;
 - a phase climbs the volume (build weeks alternate between the volume and the levels) or
-  the quality (the volume holds, every build week climbs the levels);
+  the quality (the volume holds, every build week climbs the levels, and the long run a
+  step towards its phase's share, the easy runs shortening around it);
 - the long run takes its phase's formats once it reaches its ceiling: the cap its runs a
   week give it, or its phase's share of the peak, whichever holds it first;
 - a key session serves its slot's first intent a type serves, at its level: what
@@ -700,6 +701,11 @@ def preparation(template: Preparation, goal: Goal, levers: Levers, inputs: Input
                              volume * (1 + inputs.ramp_max_pct / 100)), volume)
             long_run = max(min(inputs.start_long_km + (long_peak - inputs.start_long_km) * way,
                                long_run * (1 + inputs.long_step_max_pct / 100)), long_run)
+        elif turn == _Turn.DOSES and spec and spec.climbs == Climbs.QUALITY and share:
+            # A phase that climbs the quality holds the volume, and lets the long run climb a
+            # step towards its own share, the easy runs shortening around it.
+            long_run = max(min(long_run * (1 + inputs.long_step_max_pct / 100), long_max,
+                               volume * share), long_run)
         if turn == _Turn.TAPER:
             drop = next(tapers)
             week_volume = volume * (1 - drop)

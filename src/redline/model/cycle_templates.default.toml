@@ -80,8 +80,10 @@ goal_pace = { ref = "goal_pace", band = [99, 101] }
 # week give it or its phase's share of the volume, whichever holds it first, a long run
 # grows in duration; at its ceiling, outside a marathon's specific block, it grows in
 # intensity instead, never above the marathon effort (conventions of the method): a finish
-# rising to the first threshold, an easy one, a finish at the marathon effort, in turn. The
-# goal pace keeps the share of the specific block's long run it had.
+# rising to the first threshold, an easy one, a finish at the marathon effort, in turn. A
+# specific block whose share of the volume is higher lets the long run climb a step each
+# build week, the volume holding. The goal pace keeps the share of the specific block's
+# long run it had.
 
 [[long_run_format]]
 slug = "easy"
