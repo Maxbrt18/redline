@@ -34,6 +34,11 @@ RISK_TEXT = {
                       "première fois avant l'affûtage",
     "below_domain": "plus haut volume tenu {value:g} km, sous le domaine du gabarit "
                     "({reference:g} km)",
+    "no_session_type": "aucun type de séance du catalogue ne sert {intent} ({phase})",
+    "few_runs": "{value:g} sorties par semaine, sous le domaine de la méthode "
+                "({reference:g} au moins)",
+    "runs_above_days": "{value:g} sorties déclarées pour {reference:g} jours ouverts : la "
+                       "semaine suit les jours",
 }
 WEEK = "  {week} {phase}{deload} : {volume:g} km, SL {long_run}{segment}{keys}"
 DELOAD = " (décharge)"

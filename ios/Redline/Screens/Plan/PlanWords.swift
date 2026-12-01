@@ -256,6 +256,9 @@ enum PlanWords {
             return "\(name) finit à \(value) cran\(risk.value > 1 ? "s" : "") de son arrivée."
         case .firstUnplaced: return "Une première fois exigée par la course ne trouve aucune semaine de construction avant l’affûtage."
         case .belowDomain: return "Plus haut volume tenu \(value) km, sous le domaine du gabarit (\(reference) km)."
+        case .noSessionType: return "Une qualité ne trouve aucun type de séance au catalogue."
+        case .fewRuns: return "\(value) sorties par semaine, sous les \(reference) que la méthode demande au moins."
+        case .runsAboveDays: return "\(value) sorties déclarées pour \(reference) jours ouverts : la semaine suit les jours."
         case .unknown(let value): return value
         }
     }

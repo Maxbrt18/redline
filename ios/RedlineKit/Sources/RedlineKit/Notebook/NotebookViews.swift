@@ -6487,8 +6487,11 @@ public extension Notebook {
             case specificShort
             case timeBound
             case arrivalUnreached
+            case noSessionType
             case firstUnplaced
             case belowDomain
+            case fewRuns
+            case runsAboveDays
             /// A value this build does not know yet: the server is newer than the app.
             case unknown(String)
     
@@ -6498,8 +6501,11 @@ public extension Notebook {
                 case "specific_short": self = .specificShort
                 case "time_bound": self = .timeBound
                 case "arrival_unreached": self = .arrivalUnreached
+                case "no_session_type": self = .noSessionType
                 case "first_unplaced": self = .firstUnplaced
                 case "below_domain": self = .belowDomain
+                case "few_runs": self = .fewRuns
+                case "runs_above_days": self = .runsAboveDays
                 default: self = .unknown(rawValue)
                 }
             }
@@ -6510,8 +6516,11 @@ public extension Notebook {
                 case .specificShort: "specific_short"
                 case .timeBound: "time_bound"
                 case .arrivalUnreached: "arrival_unreached"
+                case .noSessionType: "no_session_type"
                 case .firstUnplaced: "first_unplaced"
                 case .belowDomain: "below_domain"
+                case .fewRuns: "few_runs"
+                case .runsAboveDays: "runs_above_days"
                 case .unknown(let rawValue): rawValue
                 }
             }
