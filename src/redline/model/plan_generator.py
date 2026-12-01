@@ -20,7 +20,7 @@ block, taper (the weeks before the window are the general preparation):
   deload cuts the last build week by the template's cut;
 - the proposed peak is the lowest of what the ramp reaches, what the athlete's available
   time holds at their easy pace, and the template's share of the highest volume held: a
-  lower peak may be chosen, never a higher one;
+  lower peak may be chosen, never a higher one; the time or the ramp holding it is a risk;
 - the taper cuts progressively, from the bottom of its band to the top, so its mean drop
   stays within the band;
 - the week follows the runs the athlete's habits leave open (`WeekRule`): its quality
@@ -57,7 +57,7 @@ block, taper (the weeks before the window are the general preparation):
 
 The general preparation is a block of `block_weeks` within its level's volume band, its
 slots served as a preparation's, the levels climbing each week whose volume does not
-rise; its deloads are triggered by signals, outside the trame. A recovery
+rise, unless the level holds them (`levels_hold`); its deloads are triggered by signals, outside the trame. A recovery
 comes back within its band after a race; a rebuild climbs from its floor to the volume
 held.
 """
@@ -109,7 +109,7 @@ REBUILD_WEEKS_MAX = 16
 #: generated from the same inputs, template and catalogue bumps it and writes its line in
 #: `redline.coach.fr.cycle.GENERATIONS`. A preparation written by an older generation asks
 #: for a replan (`redline.model.hypotheses`).
-PLAN_GENERATION = 5
+PLAN_GENERATION = 6
 #: The Monday a slot's turns count weeks from.
 TURNS_FROM = dt.date(2001, 1, 1)
 
@@ -123,6 +123,9 @@ class TrameRisk(StrEnum):
     SPECIFIC_SHORT = "specific_short"
     #: The athlete's available time caps the peak below what the ramp would reach.
     TIME_BOUND = "time_bound"
+    #: The ramp over the development's volume weeks caps the peak below the template's
+    #: share of the volume held: a higher start would let it climb further.
+    RAMP_BOUND = "ramp_bound"
     #: A key session of a version generated from doses could not reach its arrival.
     ARRIVAL_UNREACHED = "arrival_unreached"
     #: No session type of the catalogue is eligible for a key session's week.
@@ -368,11 +371,13 @@ def _peak(template: Preparation, inputs: Inputs, builds: int) -> tuple[float, li
     held = template.peak_pct_of_held / 100 * max(inputs.held_km, inputs.start_km)
     risks = []
     peak = min(reach, held)
-    if inputs.minutes_per_week is not None and inputs.easy_pace_s:
-        time = inputs.minutes_per_week * 60 / inputs.easy_pace_s
-        if time < peak:
-            risks.append(Risk(TrameRisk.TIME_BOUND, _km(time), _km(peak)))
-            peak = time
+    time = (inputs.minutes_per_week * 60 / inputs.easy_pace_s
+            if inputs.minutes_per_week is not None and inputs.easy_pace_s else None)
+    if time is not None and time < peak:
+        risks.append(Risk(TrameRisk.TIME_BOUND, _km(time), _km(peak)))
+        peak = time
+    elif _km(reach) < _km(held) and reach > inputs.start_km:
+        risks.append(Risk(TrameRisk.RAMP_BOUND, _km(reach), _km(held)))
     return max(peak, inputs.start_km), risks
 
 
@@ -850,7 +855,8 @@ def general(template: General, inputs: Inputs, catalogue: SessionTypes) -> Trame
                     segment)
         held = bool(weeks) and week.volume_km <= weeks[-1].volume_km
         weeks.append(week)
-        keys += serve_week(server, template.slots, week, climbs=held,
+        keys += serve_week(server, template.slots, week,
+                           climbs=held and not template.levels_hold,
                            lighter=qualities <= 1 and segment is not None)
     return Trame(CycleKind.GENERAL, str(template.level), "", tuple(weeks), tuple(keys),
                  tuple(server.risks + _few_runs(template.week, inputs)), inputs,

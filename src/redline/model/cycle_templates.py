@@ -348,6 +348,8 @@ GENERAL = Schema("[[general]]", [
     field("min_held_km", float, minimum=0),
     field("ramp_max_pct", float, required=False, minimum=0, maximum=20),
     field("slot", list, required=False, maximum=2, item=field("slot", dict, schema=SLOT)),
+    field("levels_hold", bool, required=False,
+          note="the slots' levels never climb within the block: a level to maintain"),
     *LONG_RUN_TURNS,
 ], check=_all(_ordered("volume_pct", "deload_every_weeks", "deload_days"), _deload_check,
               _slots_check, _general_check, _caps_check))
@@ -670,6 +672,8 @@ class General:
     long_run_minutes_by_runs: tuple[tuple[int, int], ...] = ()
     week: WeekRule = WeekRule()
     long_runs: LongRuns | None = None
+    #: The slots' levels never climb within the block.
+    levels_hold: bool = False
 
 
 @dataclass(frozen=True)
@@ -807,7 +811,7 @@ def _general(data: dict, week: WeekRule, formats: dict[str, LongRunFormat]) -> G
                    Range.of(data["volume_pct"]), float(data["band_from_km"]),
                    float(data["long_run_share_max"]), float(data["min_held_km"]),
                    _slots(data), None if ramp is None else float(ramp), _caps(data), week,
-                   _long_runs(data, formats))
+                   _long_runs(data, formats), bool(data.get("levels_hold")))
 
 
 def _turn_problems(payload: dict, formats: dict[str, LongRunFormat]) -> list[str]:
