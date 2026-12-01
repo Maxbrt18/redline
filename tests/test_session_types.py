@@ -31,7 +31,6 @@ intent = "first_threshold"
 fatigue = "moderate"
 phases = ["general", "development"]
 rpe = [6.0, 6.5]
-reserve_pct = 25
 blocks = [{ repeat = "size", progressive = true, segments = [
   { seconds = 600, domain = "first_threshold", recovery = { seconds = 60, kind = "jog" } } ] }]
 size = { unit = "reps", range = [2, 4] }
@@ -116,7 +115,7 @@ def test_every_type_is_read_into_frozen_objects():
     assert (reps.intent, reps.fatigue, reps.phases) == (
         SessionIntent.FIRST_THRESHOLD, FatigueClass.MODERATE,
         (PlanPhase.GENERAL, PlanPhase.DEVELOPMENT))
-    assert reps.rpe == Range(6.0, 6.5) and reps.reserve_pct == 25
+    assert reps.rpe == Range(6.0, 6.5)
     [block] = reps.blocks
     assert block.repeat == SIZE and block.progressive
     assert block.segments[0].recovery == Recovery(RecoveryKind.JOG, seconds=60)
@@ -170,11 +169,9 @@ def test_a_race_bound_type_lists_only_preparation_phases():
             "window_days, race_km, a goal_pace segment need.* no phase general")
 
 
-def test_a_flagship_is_heavy_and_the_stop_rule_above_the_rpe_aimed_at():
+def test_a_flagship_is_heavy():
     refused('fatigue = "heavy"\nflagship = true', 'fatigue = "moderate"\nflagship = true',
             "a flagship session is heavy")
-    refused("reserve_pct = 25", "reserve_pct = 25\nstop_rpe = 6.0",
-            "stop_rpe 6 below the RPE aimed at")
 
 
 @pytest.mark.parametrize(("old", "new", "match"), [
@@ -286,7 +283,10 @@ def test_expanding_a_type_puts_its_size_where_it_is_written():
 def test_fast_minutes_expand_to_exactly_their_minutes(kind):
     for level in range(ENGINE.levels + 1):
         size = session_types.size_at(kind, level, ENGINE.levels, 50)
-        assert session_types.fast_seconds(session_types.expand(kind, size)) == size * 60
+        blocks = session_types.expand(kind, size)
+        fast = sum(int(block.repeat) * sum(segment.seconds or 0 for segment in block.segments)
+                   for block in blocks)
+        assert fast == size * 60
 
 
 def test_only_the_types_of_one_repeated_segment_carry_a_dose():

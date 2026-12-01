@@ -352,7 +352,7 @@ title = "Transition"
 text = "séance dont la nature sort des {transition_lookback_days} derniers jours (1re qualité, 1er bloc descente, terrain neuf). {transitions_per_week} par semaine au plus, sous-dosée, plafond écrit avant."
 grade = "pari"
 owner = "coaching/protocols.md"
-enforced_by = "redline week-plan revise (champ transition) ; redline feasibility (à rebours)"
+enforced_by = "redline week-plan revise (champ transition) ; les premières fois d'une course, placées par la trame de sa préparation"
 
 [[rules]]
 id = "po"

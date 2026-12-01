@@ -255,9 +255,6 @@ def _type_check(data: dict) -> list[str]:
         problems.append(f"{', '.join(raced)} need(s) a race: no phase {', '.join(outside)}")
     if data.get("flagship") and data["fatigue"] != FatigueClass.HEAVY:
         problems.append("a flagship session is heavy")
-    if data.get("stop_rpe") is not None and data.get("rpe") is not None \
-            and data["stop_rpe"] < data["rpe"][1]:
-        problems.append(f"stop_rpe {data['stop_rpe']:g} below the RPE aimed at {data['rpe']}")
     unit = SizeUnit(data["size"]["unit"])
     markers = _markers(data)
     if unit == SizeUnit.FIXED:
@@ -290,10 +287,6 @@ TYPE = Schema("[[type]]", [
     field("min_runs", int, required=False, minimum=1, maximum=7,
           note="the fewest runs a week the type is served from"),
     _range("rpe", float, 1, 10, note="the effort aimed at, on the 1-10 scale"),
-    field("reserve_pct", int, required=False, minimum=0, maximum=50,
-          note="the share of the session left in reserve"),
-    field("stop_rpe", float, required=False, minimum=1, maximum=10,
-          note="the session stops when the effort goes past it"),
     field("flagship", bool, required=False),
     field("entry_level", int, required=False, minimum=0),
     field("blocks", list, minimum=1, maximum=12, item=field("block", dict, schema=BLOCK)),
@@ -361,8 +354,6 @@ class SessionType:
     race_km: Range | None = None
     min_weekly_km: float | None = None
     rpe: Range | None = None
-    reserve_pct: int | None = None
-    stop_rpe: float | None = None
     flagship: bool = False
     #: The level a fixed form is served from; None for a sized one, served from 0.
     entry_level: int | None = None
@@ -536,13 +527,6 @@ def blocks_of(stored: Sequence[dict[str, Any]]) -> tuple[Block, ...]:
                        bool(block.get("progressive"))) for block in stored)
 
 
-def fast_seconds(blocks: Sequence[Block]) -> int:
-    """The seconds of fast volume of expanded blocks given in seconds: their segments,
-    without their recoveries."""
-    return sum(int(block.repeat) * sum(segment.seconds or 0 for segment in block.segments)
-               for block in blocks)
-
-
 def _optional_range(values: Sequence[float] | None) -> Range | None:
     return None if values is None else Range.of(values)
 
@@ -568,7 +552,7 @@ def _size(data: dict) -> Size:
 
 
 def _type(data: dict) -> SessionType:
-    stop, weekly = data.get("stop_rpe"), data.get("min_weekly_km")
+    weekly = data.get("min_weekly_km")
     return SessionType(
         data["slug"], SessionIntent(data["intent"]), FatigueClass(data["fatigue"]),
         tuple(PlanPhase(phase) for phase in data["phases"]),
@@ -576,8 +560,7 @@ def _type(data: dict) -> SessionType:
                     bool(block.get("progressive"))) for block in data["blocks"]),
         _size(data["size"]), _optional_range(data.get("window_days")),
         _optional_range(data.get("race_km")), None if weekly is None else float(weekly),
-        _optional_range(data.get("rpe")), data.get("reserve_pct"),
-        None if stop is None else float(stop), bool(data.get("flagship")),
+        _optional_range(data.get("rpe")), bool(data.get("flagship")),
         data.get("entry_level"), data.get("min_runs"))
 
 

@@ -63,11 +63,11 @@ PERMIT_GRADED_PARAMETERS = ("permit_tolerance_min", "permit_tolerance_pct",
 #: The raw-duration guard, which also counts the envelope in load: only on top of
 #: `PERMIT_GRADED_PARAMETERS`, whose tolerance and minor gap it then reads in load.
 PERMIT_LOAD_PARAMETER = "permit_raw_guard_pct"
-#: The expected-RPE method (`redline.analysis.expected_rpe`), declared together or not at
-#: all; in this order, the fields of its `Settings`.
 #: The climb of a cycle's trame (`redline.model.plan_generator`), declared together; the
 #: keys keep the names the instances declare.
 SKELETON_PARAMETERS = ("skeleton_ramp_max_pct", "skeleton_long_step_max_pct")
+#: The expected-RPE method (`redline.analysis.expected_rpe`), declared together or not at
+#: all; in this order, the fields of its `Settings`.
 RPE_MODEL_PARAMETERS = ("rpe_model_weeks", "rpe_model_min_sessions",
                         "rpe_model_settled_sessions", "rpe_range_width",
                         "rpe_range_width_unsettled", "rpe_intensity_exponent")
