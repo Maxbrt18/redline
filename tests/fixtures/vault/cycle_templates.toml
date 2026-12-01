@@ -1,6 +1,6 @@
-# The test vault's cycle templates, version 5: every sort and field of the format, with
+# The test vault's cycle templates, version 6: every sort and field of the format, with
 # fictional values. They test the format; the engine's own values are sourced apart.
-version = 5
+version = 6
 default_level = "maintain"
 
 [week]
@@ -13,6 +13,16 @@ hard_apart_from_runs = 4
 [pace]
 threshold_pct_by_seconds = [[60, 104], [300, 100], [900, 95]]
 by_duration_pct_by_seconds = [[30, 104, 108], [600, 85, 90]]
+
+[pace.domains]
+steady = { ref = "critical_speed", band = [78, 82] }
+first_threshold = { ref = "first_threshold", band = [95, 100] }
+effort_marathon = { ref = "critical_speed", band = [82, 86] }
+effort_half = { ref = "critical_speed", band = [90, 93] }
+effort_10k = { ref = "critical_speed", band = [96, 99] }
+effort_5k = { ref = "critical_speed", band = [101, 104] }
+effort_3k = { ref = "critical_speed", band = [105, 108] }
+goal_pace = { ref = "goal_pace", band = [99, 101] }
 
 [[preparation]]
 slug = "half-road"
@@ -90,6 +100,12 @@ min_held_km = 40
 
   [[general.slot]]
   role = "hard"
+  turns = ["mixed", "first_threshold"]
+  turns_from_runs = 5
+
+    [[general.slot.serve]]
+    intent = "mixed"
+    intensity = { ref = "rpe", band = [7, 8] }
 
     [[general.slot.serve]]
     intent = "first_threshold"

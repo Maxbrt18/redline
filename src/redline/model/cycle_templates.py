@@ -40,6 +40,7 @@ from .vocabulary import (
     DeloadMode,
     GeneralLevel,
     IntensityRef,
+    PaceDomain,
     PlanPhase,
     RaceTerrain,
     SessionIntent,
@@ -48,7 +49,7 @@ from .vocabulary import (
 
 DEFAULT = Path(__file__).with_name("cycle_templates.default.toml")
 INSTANCE_NAME = "cycle_templates.toml"
-VERSION = 5
+VERSION = 6
 #: The phases of a preparation's window, in the order they run; the taper ends it.
 PREPARATION_PHASES = (PlanPhase.DEVELOPMENT, PlanPhase.SPECIFIC, PlanPhase.TAPER)
 #: The bounds a band may take, by reference: % of a speed, the 1-10 effort scale, zones.
@@ -121,6 +122,11 @@ SERVE = Schema("serve", [
 def _slot_check(data: dict) -> list[str]:
     intents = [serve["intent"] for serve in data["serve"]]
     problems = [] if len(set(intents)) == len(intents) else [f"serve {intents}: each once"]
+    turns = data.get("turns")
+    if (turns is None) != (data.get("turns_from_runs") is None):
+        problems.append("turns and turns_from_runs go together")
+    problems += [f"turns: {intent} is not an intent the slot serves"
+                 for intent in dict.fromkeys(turns or ()) if intent not in intents]
     if (data.get("heavy_max") is None) != (data.get("heavy_spacing_days") is None):
         problems.append("heavy_max and heavy_spacing_days go together")
     return problems
@@ -135,6 +141,11 @@ SLOT = Schema("slot", [
           note="the heavy sessions the slot serves over the preparation"),
     field("heavy_spacing_days", int, required=False, minimum=1, maximum=28,
           note="the fewest days between two heavy sessions"),
+    field("turns", list, required=False, minimum=2, maximum=6,
+          item=field("turns", str, choices=SLOT_INTENTS),
+          note="the intent tried first, week after week in turn, from turns_from_runs on"),
+    field("turns_from_runs", int, required=False, minimum=1, maximum=7,
+          note="the runs a week from which the slot takes its turns"),
 ], check=_slot_check)
 
 
@@ -365,6 +376,13 @@ def _pace_check(data: dict) -> list[str]:
                               data["by_duration_pct_by_seconds"], 3, *bounds))
 
 
+#: The domains a segment of a session type is rendered from by `[pace.domains]`: every one
+#: but the one its duration renders and the sprint, run at a share of top speed.
+TABLE_DOMAINS = tuple(domain for domain in PaceDomain
+                      if domain not in (PaceDomain.BY_DURATION, PaceDomain.SPRINT))
+DOMAINS = Schema("[pace.domains]", [
+    field(str(domain), dict, schema=INTENSITY) for domain in TABLE_DOMAINS])
+
 PACE = Schema("[pace]", [
     _curve("threshold_pct_by_seconds", 2,
            note="[repetition seconds, % of the band's speed] points, a straight line between "
@@ -373,6 +391,8 @@ PACE = Schema("[pace]", [
     _curve("by_duration_pct_by_seconds", 3,
            note="[segment seconds, minimum %, maximum % of the critical speed] points, a "
                 "straight line between two, held beyond: the band of a by_duration segment"),
+    field("domains", dict, schema=DOMAINS,
+          note="the intensity each effort domain of a segment is rendered from"),
 ], check=_pace_check)
 
 DECLARATION = Schema(INSTANCE_NAME, [
@@ -431,6 +451,8 @@ class PaceTables:
     #: (segment seconds, minimum % of the critical speed), and the maximum.
     by_duration_low: Points
     by_duration_high: Points
+    #: The intensity each domain of `TABLE_DOMAINS` is rendered from.
+    domains: tuple[tuple[PaceDomain, Intensity], ...] = ()
 
     def threshold_pct(self, seconds: float) -> float:
         """The % of a critical-speed band's speed a repetition of `seconds` runs at."""
@@ -440,6 +462,11 @@ class PaceTables:
         """The band, in % of the critical speed, of a segment run by its duration."""
         return Range(along(self.by_duration_low, seconds),
                      along(self.by_duration_high, seconds))
+
+    def domain(self, found: PaceDomain) -> Intensity | None:
+        """The intensity a segment of the domain is rendered from; None for a domain its
+        duration renders or for the sprint."""
+        return next((value for name, value in self.domains if name == found), None)
 
 
 #: The days of a week, the most runs it may hold.
@@ -492,6 +519,20 @@ class KeySlot:
     #: between two; None: no quota.
     heavy_max: int | None = None
     heavy_spacing_days: int | None = None
+    #: From `turns_from_runs` runs a week, the intent tried first, week after week in
+    #: turn; under it, or without turns, the order of `serve`.
+    turns: tuple[SessionIntent, ...] = ()
+    turns_from_runs: int | None = None
+
+    def order(self, runs: int | None, turn: int) -> tuple[Serve, ...]:
+        """The intents tried in a week of `runs` runs, the slot's `turn`-th: its turn's
+        intent first when it takes turns, then the others in their order."""
+        if not self.turns or self.turns_from_runs is None or runs is None \
+                or runs < self.turns_from_runs:
+            return self.serve
+        first = self.turns[turn % len(self.turns)]
+        return (*(serve for serve in self.serve if serve.intent == first),
+                *(serve for serve in self.serve if serve.intent != first))
 
 
 @dataclass(frozen=True)
@@ -624,7 +665,9 @@ def _slots(data: dict) -> tuple[KeySlot, ...]:
                          tuple(Serve(SessionIntent(serve["intent"]),
                                      _intensity(serve["intensity"]))
                                for serve in slot["serve"]),
-                         slot.get("heavy_max"), slot.get("heavy_spacing_days"))
+                         slot.get("heavy_max"), slot.get("heavy_spacing_days"),
+                         tuple(SessionIntent(intent) for intent in slot.get("turns") or ()),
+                         slot.get("turns_from_runs"))
                  for slot in data.get("slot") or [])
 
 
@@ -645,7 +688,9 @@ def _points(data: Sequence[Sequence[float]], column: int = 1) -> Points:
 def _pace(data: dict) -> PaceTables:
     by_duration = data["by_duration_pct_by_seconds"]
     return PaceTables(_points(data["threshold_pct_by_seconds"]), _points(by_duration),
-                      _points(by_duration, 2))
+                      _points(by_duration, 2),
+                      tuple((domain, _intensity(data["domains"][str(domain)]))
+                            for domain in TABLE_DOMAINS))
 
 
 def _week(data: dict) -> WeekRule:

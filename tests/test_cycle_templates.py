@@ -1,4 +1,4 @@
-"""The cycle templates, version 5: every sort parsed into frozen objects, every rule
+"""The cycle templates, version 6: every sort parsed into frozen objects, every rule
 refused with where it fails."""
 
 from __future__ import annotations
@@ -7,13 +7,14 @@ import pytest
 from conftest import TEST_VAULT
 
 from redline.model import cycle_templates
-from redline.model.cycle_templates import Range, TemplateError, WeekRule
+from redline.model.cycle_templates import Intensity, Range, TemplateError, WeekRule
 from redline.model.vocabulary import (
     Climbs,
     CycleKind,
     DeloadMode,
     GeneralLevel,
     IntensityRef,
+    PaceDomain,
     PlanPhase,
     RaceTerrain,
     SessionIntent,
@@ -111,7 +112,7 @@ def test_the_instance_file_is_read_when_it_exists(tmp_path):
 
 
 def test_the_file_says_its_version_and_declares_every_sort():
-    refused("version = 5", "version = 4", "this engine reads version 5")
+    refused("version = 6", "version = 5", "this engine reads version 6")
     refused("[[rebuild]]\nfloor_pct = 50\nramp_max_pct = 10\nlong_run_share_max = 0.25\n", "",
             "'rebuild' missing")
     assert set(cycle_templates.SORTS) == set(CycleKind)
@@ -219,8 +220,8 @@ def _checked(root):
 def test_vault_check_reads_the_instance_templates_or_the_engine_s(tmp_path):
     assert _checked(TEST_VAULT).failed == 0
     assert _checked(tmp_path).failed == 0, "an instance without the file reads the engine's"
-    (tmp_path / cycle_templates.INSTANCE_NAME).write_text(TEXT.replace("version = 5",
-                                                                       "version = 4"))
+    (tmp_path / cycle_templates.INSTANCE_NAME).write_text(TEXT.replace("version = 6",
+                                                                       "version = 5"))
     assert _checked(tmp_path).failed == 1
 
 
@@ -233,3 +234,30 @@ def test_the_engine_s_templates_serve_every_distance_and_level():
     assert found.preparation_for(80, RaceTerrain.TRAIL).slug == "ultra"
     assert {template.level for template in found.general} == set(GeneralLevel)
     assert found.recovery_after(21.1).distance_km_max == 25
+
+
+def test_a_slot_takes_turns_among_its_intents_from_a_number_of_runs():
+    [maintain] = [general for general in parse().general if general.level == "maintain"]
+    hard = next(slot for slot in maintain.slots if slot.role == SlotRole.HARD)
+    assert hard.turns == (SessionIntent.MIXED, SessionIntent.FIRST_THRESHOLD)
+    assert [serve.intent for serve in hard.order(4, 1)] == [
+        SessionIntent.MIXED, SessionIntent.FIRST_THRESHOLD], "under its runs, its order"
+    assert [serve.intent for serve in hard.order(5, 1)] == [
+        SessionIntent.FIRST_THRESHOLD, SessionIntent.MIXED], "the second turn first"
+    assert hard.order(None, 1) == hard.serve
+    refused("  turns_from_runs = 5\n", "", "turns and turns_from_runs go together")
+    refused('turns = ["mixed", "first_threshold"]', 'turns = ["mixed", "threshold"]',
+            "threshold is not an intent the slot serves")
+
+
+def test_every_effort_domain_declares_the_intensity_it_is_rendered_from():
+    pace = parse().pace
+    assert pace.domain(PaceDomain.EFFORT_10K) == Intensity(IntensityRef.CRITICAL_SPEED,
+                                                           Range(96, 99))
+    assert pace.domain(PaceDomain.GOAL_PACE) == Intensity(IntensityRef.GOAL_PACE,
+                                                          Range(99, 101))
+    assert pace.domain(PaceDomain.BY_DURATION) is None and pace.domain(PaceDomain.SPRINT) is None
+    refused('effort_3k = { ref = "critical_speed", band = [105, 108] }\n', "",
+            "effort_3k")
+    refused('effort_5k = { ref = "critical_speed", band = [101, 104] }',
+            'effort_5k = { ref = "critical_speed", band = [101, 140] }', "from 50 to 130")
