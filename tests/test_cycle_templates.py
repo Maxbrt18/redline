@@ -1,4 +1,4 @@
-"""The cycle templates, version 4: every sort parsed into frozen objects, every rule
+"""The cycle templates, version 5: every sort parsed into frozen objects, every rule
 refused with where it fails."""
 
 from __future__ import annotations
@@ -65,13 +65,53 @@ def test_every_sort_is_read_into_frozen_objects():
     assert (found.rebuild.floor_pct, found.rebuild.ramp_max_pct) == (50, 10)
 
 
+def test_the_pace_tables_move_a_band_along_a_straight_line_held_beyond_its_ends():
+    found = parse()
+    assert found.pace.threshold_pct(30) == found.pace.threshold_pct(60) == 104
+    assert found.pace.threshold_pct(180) == pytest.approx(102)
+    assert found.pace.threshold_pct(300) == 100
+    assert found.pace.threshold_pct(600) == pytest.approx(97.5)
+    assert found.pace.threshold_pct(3600) == 95
+    assert found.pace.by_duration(30) == Range(104, 108)
+    assert found.pace.by_duration(315) == Range(94.5, 99)
+    assert found.pace.by_duration(1200) == Range(85, 90)
+
+
+def test_the_goal_pace_rises_to_the_goal_as_the_race_comes():
+    [half] = parse().preparation
+    assert half.goal_pace_pct(70) == 95, "held beyond its furthest point"
+    assert half.goal_pace_pct(35) == pytest.approx(97.5)
+    assert half.goal_pace_pct(21) == half.goal_pace_pct(3) == 100
+    unramped = parse(TEXT.replace("goal_pace_pct_by_weeks = [[3, 100], [7, 95]]\n", ""))
+    assert unramped.preparation[0].goal_pace_pct(70) == 100, "absent, the band itself"
+
+
+@pytest.mark.parametrize(("old", "new", "match"), [
+    ("threshold_pct_by_seconds = [[60, 104], [300, 100], [900, 95]]",
+     "threshold_pct_by_seconds = [[300, 100], [60, 104], [900, 95]]", "x positive and rising"),
+    ("threshold_pct_by_seconds = [[60, 104], [300, 100], [900, 95]]",
+     "threshold_pct_by_seconds = [[60, 100], [300, 104]]", "never rises"),
+    ("threshold_pct_by_seconds = [[60, 104], [300, 100], [900, 95]]",
+     "threshold_pct_by_seconds = [[60, 140]]", "from 50 to 130"),
+    ("by_duration_pct_by_seconds = [[30, 104, 108], [600, 85, 90]]",
+     "by_duration_pct_by_seconds = [[30, 108, 104]]", "in order"),
+    ("by_duration_pct_by_seconds = [[30, 104, 108], [600, 85, 90]]",
+     "by_duration_pct_by_seconds = [[30, 104]]", "minimum 3"),
+    ("goal_pace_pct_by_weeks = [[3, 100], [7, 95]]",
+     "goal_pace_pct_by_weeks = [[3, 95], [7, 100]]", "never rises"),
+    ("[pace]\n", "[pacing]\n", "unknown"),
+])
+def test_a_pace_curve_rises_in_x_and_never_in_pace(old, new, match):
+    refused(old, new, match)
+
+
 def test_the_instance_file_is_read_when_it_exists(tmp_path):
     assert cycle_templates.load_instance(TEST_VAULT) == parse()
     assert cycle_templates.load_instance(tmp_path) is None
 
 
 def test_the_file_says_its_version_and_declares_every_sort():
-    refused("version = 4", "version = 3", "this engine reads version 4")
+    refused("version = 5", "version = 4", "this engine reads version 5")
     refused("[[rebuild]]\nfloor_pct = 50\nramp_max_pct = 10\nlong_run_share_max = 0.25\n", "",
             "'rebuild' missing")
     assert set(cycle_templates.SORTS) == set(CycleKind)
@@ -179,8 +219,8 @@ def _checked(root):
 def test_vault_check_reads_the_instance_templates_or_the_engine_s(tmp_path):
     assert _checked(TEST_VAULT).failed == 0
     assert _checked(tmp_path).failed == 0, "an instance without the file reads the engine's"
-    (tmp_path / cycle_templates.INSTANCE_NAME).write_text(TEXT.replace("version = 4",
-                                                                       "version = 3"))
+    (tmp_path / cycle_templates.INSTANCE_NAME).write_text(TEXT.replace("version = 5",
+                                                                       "version = 4"))
     assert _checked(tmp_path).failed == 1
 
 
