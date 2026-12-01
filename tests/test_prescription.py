@@ -184,3 +184,27 @@ def test_the_engine_expands_the_blocks_of_a_session_type_and_keeps_those_a_plan_
                         session_type="threshold-5min", level=2)
     assert prescription.with_blocks(None, revision(sessions=[threshold]), CATALOGUE)[
         "sessions"] == [threshold], "a dose carries a type of one repeated segment"
+
+
+# ------------------------------------------------------------------ a long run's portion
+
+
+def test_a_long_run_ends_on_its_portion_held_or_rising():
+    finish = session("w32-dim-sl", workout="long", portion_km=4.5, portion_domain="effort_marathon",
+                     demanding=True)
+    weekly_plan.validate(plan([finish]))
+    assert prescription.errors(None, revision(sessions=[finish])) == []
+    assert prescription.readout(finish)[0] == "dont les 4,5 derniers km à l'allure marathon"
+    rising = {**finish, "portion_domain": "first_threshold", "portion_rising": True}
+    assert prescription.readout(rising)[0] == (
+        "finir en progressif sur les 4,5 derniers km, jusqu'au premier seuil")
+
+
+@pytest.mark.parametrize("workout, overrides, message", [
+    ("easy", {"portion_km": 3.0, "portion_domain": "goal_pace"}, "only a long run ends on"),
+    ("long", {"portion_km": 3.0}, "portion_km and portion_domain go together"),
+    ("long", {"portion_rising": True}, "needs portion_km and portion_domain"),
+])
+def test_a_contradictory_portion_is_refused(workout, overrides, message):
+    found = prescription.errors(None, revision(sessions=[session(workout=workout, **overrides)]))
+    assert any(message in problem for problem in found), found

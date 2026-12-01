@@ -106,6 +106,23 @@ def test_a_session_served_in_blocks_carries_its_blocks_and_size_at_its_level():
     assert held["distance_target_km"] <= linked["distance_target_km"]
 
 
+def test_the_long_run_carries_the_portion_its_week_ends_it_on():
+    store, _ = _frame()
+    week = next(week for week in store.cycle.trame.weeks if week.segment is not None)
+    _, found = _frame(week.label)
+    [long_run] = [session for session in weekly_draft.draft(found, STAMP)["sessions"]
+                  if session["workout"] == "long"]
+    assert (long_run["portion_km"], long_run["portion_domain"]) == (
+        week.segment.km, str(week.segment.domain))
+    assert long_run.get("portion_rising") is (True if week.segment.rising else None)
+    easy = next((week for week in store.cycle.trame.weeks
+                 if week.segment is None and week.long_run_km and week.phase != "taper"), None)
+    if easy is not None:
+        _, plain = _frame(easy.label)
+        assert all("portion_km" not in session
+                   for session in weekly_draft.draft(plain, STAMP)["sessions"])
+
+
 def test_a_key_session_s_work_is_estimated_at_its_rendered_pace_its_recoveries_easy():
     store, _ = _frame()
     paced_key = next(key for key in store.cycle.trame.keys

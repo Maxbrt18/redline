@@ -45,7 +45,9 @@ RELIEF_FIELDS = ("dplus_cap_m", "dplus_target_m", "dminus_cap_m")
 DOSE_FIELDS = ("reps", "rep_seconds", "recovery_seconds", "rep_pace_s")
 OVERRIDE_FIELDS = ("override_reason", "override_prediction")
 TYPE_FIELDS = ("session_type", "level", "size", "blocks")
-FIELDS = (*RELIEF_FIELDS, *INTENT_FIELDS, *DOSE_FIELDS, *OVERRIDE_FIELDS, *TYPE_FIELDS)
+PORTION_FIELDS = ("portion_km", "portion_domain", "portion_rising")
+FIELDS = (*RELIEF_FIELDS, *INTENT_FIELDS, *DOSE_FIELDS, *OVERRIDE_FIELDS, *TYPE_FIELDS,
+          *PORTION_FIELDS)
 
 
 def climb_intent(session: dict) -> ClimbIntent:
@@ -176,10 +178,20 @@ def with_blocks(previous: dict | None, current: dict, catalogue: SessionTypes) -
     return {**current, "sessions": sessions}
 
 
+def portion_of(session: dict) -> str:
+    """The portion a long run ends on as the athlete reads it; empty without one."""
+    km, domain = session.get("portion_km"), session.get("portion_domain")
+    if km is None or domain is None:
+        return ""
+    template = text.PORTION_RISING if session.get("portion_rising") else text.PORTION
+    return template.format(km=f"{float(km):g}".replace(".", ","), effort=text.DOMAINS[domain])
+
+
 def readout(session: dict) -> list[str]:
-    """What the declared prescription asks, in reading order: repetitions or blocks,
-    relief, climbs, descents, efforts. A default the coach did not declare is not shown."""
-    parts = [dose_of(session), *blocks_of(session), relief_of(session)]
+    """What the declared prescription asks, in reading order: repetitions or blocks, a
+    long run's portion, relief, climbs, descents, efforts. A default the coach did not
+    declare is not shown."""
+    parts = [dose_of(session), *blocks_of(session), portion_of(session), relief_of(session)]
     if session.get("climb_intent") is not None:
         parts.append(text.CLIMB_INTENTS[climb_intent(session)].format(
             grade=session.get("power_hike_from_pct")))
@@ -222,7 +234,7 @@ def session_errors(session: dict, where: str) -> list[str]:
     if session.get("structure") is not None and workout not in session_kinds.EASY_RUNS:
         problems.append(f"{where}.structure: only an easy or long run declares a structure; "
                         "a quality session's structure is its workout")
-    return problems + _dose_errors(session, where)
+    return problems + _dose_errors(session, where) + _portion_errors(session, where)
 
 
 def _dose_errors(session: dict, where: str) -> list[str]:
@@ -260,6 +272,19 @@ def _dose_errors(session: dict, where: str) -> list[str]:
         problems.append(f"{where}.rep_pace_s: a hill repetition is run by its effort; its "
                         "pace is the grade's")
     return problems
+
+
+def _portion_errors(session: dict, where: str) -> list[str]:
+    declared = [name for name in PORTION_FIELDS if session.get(name) is not None]
+    if not declared:
+        return []
+    if session.get("workout") != session_kinds.LONG:
+        return [f"{where}.{name}: only a long run ends on a portion" for name in declared]
+    if (session.get("portion_km") is None) != (session.get("portion_domain") is None):
+        return [f"{where}: portion_km and portion_domain go together"]
+    if session.get("portion_rising") is not None and session.get("portion_km") is None:
+        return [f"{where}.portion_rising: needs portion_km and portion_domain"]
+    return []
 
 
 def errors(previous: dict | None, current: dict, where: str = "revision") -> list[str]:

@@ -40,6 +40,7 @@ from .vocabulary import (
     DescentIntent,
     OverrideReason,
     OverrideTarget,
+    PaceDomain,
     SessionPriority,
     SessionStatus,
     SessionStructure,
@@ -124,6 +125,12 @@ SESSION_SCHEMA = Schema("planned session", [
     field("size", int, required=False, minimum=1, maximum=42195,
           note="the size of a session type served in blocks at its level: its repetitions, "
                "metres or fast minutes; absent for a fixed form"),
+    field("portion_km", float, required=False, minimum=0.1, maximum=60,
+          note="the kilometres a long run ends on at an effort; with portion_domain"),
+    field("portion_domain", str, required=False, choices=tuple(PaceDomain),
+          note="the effort a long run's portion runs at"),
+    field("portion_rising", bool, required=False,
+          note="the portion rises from the easy pace to its effort instead of holding it"),
     field("blocks", list, required=False, minimum=1, maximum=20,
           item=field("block", dict),
           note="the blocks of a session type no dose carries, expanded by the engine from "

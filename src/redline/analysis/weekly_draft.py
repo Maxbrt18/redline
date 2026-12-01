@@ -179,6 +179,15 @@ def _metres(value: int | str | None) -> float | None:
     return None if value is None else float(value)
 
 
+def _portioned(session: dict, week: Week) -> dict:
+    """The long run with the portion its week ends it on, if any."""
+    segment = week.segment
+    if segment is None or segment.domain is None:
+        return session
+    return {**session, "portion_km": segment.km, "portion_domain": str(segment.domain),
+            **({"portion_rising": True} if segment.rising else {})}
+
+
 def _int(value: float | None) -> int | None:
     return None if value is None else round(value)
 
@@ -239,10 +248,10 @@ def _sessions(frame: Frame) -> list[dict]:
         sessions.append(_run(f"{prefix}-race", name, session_kinds.RACE, on.isoformat(), km,
                              demanding=True, priority=SessionPriority.KEY))
     elif frame.bound.long_run_km > 0:
-        sessions.append(_run(f"{prefix}-long", session_labels.name(session_kinds.LONG),
-                             session_kinds.LONG, _day(frame.week, LONG_DAY),
-                             frame.bound.long_run_km, demanding=True,
-                             priority=SessionPriority.KEY))
+        sessions.append(_portioned(_run(
+            f"{prefix}-long", session_labels.name(session_kinds.LONG), session_kinds.LONG,
+            _day(frame.week, LONG_DAY), frame.bound.long_run_km, demanding=True,
+            priority=SessionPriority.KEY), frame.bound))
     left = frame.bound.volume_km - sum(session["distance_target_km"] for session in sessions
                                        if session["date"] <= _day(frame.week, 6))
     if frame.runs is None:

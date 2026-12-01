@@ -15,7 +15,9 @@ lignée (`redline progression`), un seul niveau, sans veto, avec `override_reaso
 plusieurs segments, en mètres, à récupération flottante ou de forme fixe (mixte, fartlek,
 alternance, blocs) ne prend pas `reps` : il nomme `session_type`, `level` et sa taille
 (`size`, sauf forme fixe), et le moteur écrit ses `blocks` ; chaque segment se court à
-son effort, sans `rep_pace_s`. Un cycle est
+son effort, sans `rep_pace_s`. Une SL dont la semaine porte une portion la déclare :
+`portion_km` (au plus celle de la semaine), `portion_domain` (celui de la semaine) et
+`portion_rising` pour une fin progressive ; une SL facile n'en porte aucune. Un cycle est
 toujours en cours (`redline cycle show`) : la porte tient la semaine à son volume, sa SL,
 son nombre de qualités et ses séances clés (une semaine d'affûtage à la semaine d'avant
 l'affûtage, sa coupe à la bande). Une séance qui réalise une séance clé porte
