@@ -146,7 +146,7 @@ GENERATIONS = {
        "le niveau ne monte pas ; la trame signale quand la rampe, et non le gabarit, plafonne "
        "le pic d'une préparation",
 }
-#: A key session whose dose can no longer progress towards its last planned dose.
+#: The vault's note of the version in force (`redline.storage.projector.project_cycle`).
 NOTE_HEADER = ("# Plan en cours\n\n"
                "Projection de la version du cycle en cours, régénérée depuis PostgreSQL : ne "
                "pas l'éditer. `redline cycle show` en donne les allures du jour.\n")

@@ -38,11 +38,9 @@ _Tendance douleur : lire les 3-4 dernières lignes du registre, pas la mémoire 
 
 ## Renfo de la semaine qui vient ([[strength]])
 
-_Le coach place les deux créneaux, l'athlète ne les négocie pas. Jamais la veille d'une SL ou d'une
-qualité, jamais le même jour qu'une qualité, A et B espacées d'au moins 48 h._
+_Le brouillon du moteur place les séances sur les jours de l'athlète, avec les écarts que chaque
+routine déclare ; le coach ne les déplace qu'avec sa preuve._
 
-- Séance A (os & tendons) : _jour_
-- Séance B (force & économie) : _jour_
 - Séances réalisées la semaine écoulée : _n/2_ (traçable au registre)
 - Suivi mollet : tendance des comptes des séances A réellement faites ; aucun test dédié tant qu'il est en pause
 
@@ -50,5 +48,4 @@ qualité, jamais le même jour qu'une qualité, A et B espacées d'au moins 48 h
 
 ## Semaine suivante
 
-- Intention :
-- Ajustements vs plan :
+- Écarts au brouillon du moteur (`redline week-plan draft`), chacun avec sa preuve :

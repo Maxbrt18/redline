@@ -226,7 +226,7 @@ def checked(store, week: str, revision: dict, existing: dict | None, *, stamp: s
         *written_text_errors(current, where),
         *change_evidence_errors(previous, current),
         *typed_target_errors(current, where),
-        *rpe_band_errors(previous, current, where),
+        *rpe_band_errors(current, where),
         *easy_bound_errors(previous, current, where),
         *prescription.errors(previous, current, where),
         *decision_errors(current, where, engine=engine),

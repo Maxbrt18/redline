@@ -296,7 +296,7 @@ enforced_by = "redline week-plan revise (nombre de qualités de la semaine) ; le
 [[rules]]
 id = "n2"
 title = "Assimilation"
-text = "-25 à -30 % toutes les 3-4 semaines, fréquence gardée ; on n'y ajoute rien."
+text = "les décharges de la trame, programmées en préparation, déclenchées en générale : fréquence gardée ; on n'y ajoute rien."
 grade = "règle de coaching"
 owner = "coaching/protocols.md"
 enforced_by = "code : les décharges de la trame (gabarit de cycle), où aucune hausse de lignée ne passe ; le coach"
