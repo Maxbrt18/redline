@@ -335,7 +335,8 @@ size = { unit = "fixed" }
 #
 # Convention: repetitions of one length at the goal pace, from 5 km to the marathon, the
 # shape of the engine's earlier race-pace key sessions; the size adds repetitions, never
-# length. They serve the taper too, where the level comes down.
+# length. They serve the taper too, where the level comes down. RPE 7 to 7.5 by
+# convention: a step above the threshold sessions' 6 to 6.5, below the mixed sessions' top.
 
 # 4 to 8 x 3 min at the goal pace of a 5 to 15 km race, recovery 1.5 min.
 [[type]]
@@ -344,6 +345,7 @@ intent = "race_pace"
 fatigue = "moderate"
 phases = ["specific", "taper"]
 race_km = [5, 15]
+rpe = [7.0, 7.5]
 blocks = [{ repeat = "size", segments = [
   { seconds = 180, domain = "goal_pace", recovery = { seconds = 90, kind = "jog" } } ] }]
 size = { unit = "reps", range = [4, 8] }
@@ -355,6 +357,7 @@ intent = "race_pace"
 fatigue = "heavy"
 phases = ["specific", "taper"]
 race_km = [16, 25]
+rpe = [7.0, 7.5]
 blocks = [{ repeat = "size", segments = [
   { seconds = 600, domain = "goal_pace", recovery = { seconds = 120, kind = "jog" } } ] }]
 size = { unit = "reps", range = [2, 4] }
@@ -366,6 +369,7 @@ intent = "race_pace"
 fatigue = "heavy"
 phases = ["specific", "taper"]
 race_km = [26, 45]
+rpe = [7.0, 7.5]
 blocks = [{ repeat = "size", segments = [
   { seconds = 900, domain = "goal_pace", recovery = { seconds = 120, kind = "jog" } } ] }]
 size = { unit = "reps", range = [2, 4] }
