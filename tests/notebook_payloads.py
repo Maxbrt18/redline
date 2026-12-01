@@ -472,11 +472,35 @@ ENTRY_VIEW = {
 
 
 def plan_key(position, workout, reps, rep_seconds, *, role="key", pace=None, rpe=None,
-             transition=None):
+             transition=None, blocks=None):
     """A key session of a trame's week, as the Plan screen shows it."""
     return {"position": position, "workout": workout, "role": role, "reps": reps,
             "rep_seconds": rep_seconds, "recovery_seconds": 60 if reps else None,
-            "pace_s": pace, "rpe": rpe, "transition": transition}
+            "pace_s": pace, "rpe": rpe, "transition": transition, "blocks": blocks}
+
+
+def segment(domain, *, seconds=None, metres=None, pace=None, recovery=None):
+    """A segment of a key session served in blocks."""
+    return {"domain": domain, "seconds": seconds, "metres": metres, "pace_s": pace,
+            "recovery": recovery}
+
+
+def recovery(kind, *, seconds=None, metres=None, pace=None):
+    return {"kind": kind, "seconds": seconds, "metres": metres, "pace_s": pace}
+
+
+#: A fartlek of 12 x (1 min at the goal pace, 1 min floated at the first threshold).
+FARTLEK = [{"repeat": 12, "segments": [segment(
+    "goal_pace", seconds=60, pace=[258.0, 254.0],
+    recovery=recovery("float", seconds=60, pace=[301.0, 286.0]))]}]
+#: A ladder of 8 min, 3 x 3 min and 5 x 1 min, each at the pace its duration calls for.
+LADDER = [
+    {"repeat": 1, "segments": [segment("by_duration", seconds=480, pace=[276.0, 265.0],
+                                       recovery=recovery("jog", seconds=120))]},
+    {"repeat": 3, "segments": [segment("by_duration", seconds=180, pace=[268.0, 258.0],
+                                       recovery=recovery("jog", seconds=90))]},
+    {"repeat": 5, "segments": [segment("by_duration", seconds=60, pace=[250.0, 240.0],
+                                       recovery=recovery("jog", seconds=60))]}]
 
 
 #: A half on the road prepared over thirteen weeks: (week, phase, deload, km, long run,
@@ -486,7 +510,7 @@ PREPARATION = [
     ("2026-W38", "development", False, 31.5, 9.4,
      [plan_key(1, "threshold", 3, 480, pace=[264.0, 252.0])]),
     ("2026-W39", "development", False, 31.5, 9.4,
-     [plan_key(1, "hills", 6, 45, rpe=[7.0, 8.0])]),
+     [plan_key(1, "mixed", None, None, rpe=[7.0, 8.0], blocks=LADDER)]),
     ("2026-W40", "development", False, 33.0, 9.9,
      [plan_key(1, "threshold", 3, 600, pace=[264.0, 252.0]),
       plan_key(2, "long", None, None, role="first", transition="reconnaissance du tracé")]),
@@ -499,7 +523,7 @@ PREPARATION = [
      [plan_key(1, "race-pace", 4, 600, pace=[258.0, 254.0]),
       plan_key(2, "threshold", 3, 720, pace=[264.0, 252.0])]),
     ("2026-W45", "specific", False, 34.5, 10.9,
-     [plan_key(1, "race-pace", 3, 900, pace=[258.0, 254.0])]),
+     [plan_key(1, "race-pace", None, None, pace=[258.0, 254.0], blocks=FARTLEK)]),
     ("2026-W46", "specific", True, 25.9, 8.2, [plan_key(1, "race-pace", 3, 900, pace=[258.0, 254.0])]),
     ("2026-W47", "specific", False, 36.0, 12.0,
      [plan_key(1, "race-pace", 2, 1500, role="flagship", pace=[258.0, 254.0])]),

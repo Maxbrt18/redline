@@ -15,9 +15,11 @@ What progresses is an intent's level, on the catalogue's one scale from 0 to `le
 each type translates the level into its own size (`size_at`), so serving another type of
 the same intent keeps the level reached. A fixed form is served from its entry level.
 
-A key session is served as the first type `eligible` for its slot: its intent, phase,
-window, race and weekly volume; for now, a type of one repeated segment (`repeated`),
-whose dose a planned session carries whole.
+A key session is served as a type `eligible` for its slot: its intent, phase, window,
+race, weekly volume and entry level. A type of one repeated segment (`repeated`) is
+carried by a planned session's dose (`dose`); any other is carried as its blocks expanded
+at its size (`expand`), frozen with the plan as a payload (`payload`, `blocks_of`), so a
+later catalogue never changes a plan taken.
 
 An instance declares its own `session_types.toml` at its vault root, which replaces the
 engine's as a whole; `version` says which format it follows.
@@ -472,11 +474,11 @@ class Serving:
 
 
 def eligible(catalogue: SessionTypes, slot: Serving) -> tuple[SessionType, ...]:
-    """The types that may serve the slot, in declaration order: its intent, served as a
-    key session, its phase, a window that one day of the week falls in, the race it
-    serves, the weekly volume it needs, and the level it is served from."""
+    """The types that may serve the slot, in declaration order: its intent, its phase, a
+    window that one day of the week falls in, the race it serves, the weekly volume it
+    needs, and the level it is served from."""
     return tuple(kind for kind in catalogue.serving(slot.intent)
-                 if repeated(kind) and slot.phase in kind.phases
+                 if slot.phase in kind.phases
                  and _in_window(kind, slot) and _serves_race(kind, slot)
                  and slot.weekly_km >= (kind.min_weekly_km or 0)
                  and slot.level >= (kind.entry_level or 0))
@@ -493,6 +495,38 @@ def _in_window(kind: SessionType, slot: Serving) -> bool:
 def _serves_race(kind: SessionType, slot: Serving) -> bool:
     return kind.race_km is None or (slot.race_km is not None
                                     and kind.race_km.low <= slot.race_km <= kind.race_km.high)
+
+
+def payload(blocks: Sequence[Block]) -> list[dict[str, Any]]:
+    """Expanded blocks as stored: plain values, a field left out when absent."""
+    return [{"repeat": int(block.repeat), **({"progressive": True} if block.progressive else {}),
+             "segments": [_segment_payload(segment) for segment in block.segments]}
+            for block in blocks]
+
+
+def _segment_payload(segment: Segment) -> dict[str, Any]:
+    found: dict[str, Any] = {"domain": str(segment.domain)}
+    if segment.seconds is not None:
+        found["seconds"] = segment.seconds
+    if segment.metres is not None:
+        found["metres"] = int(segment.metres)
+    if segment.recovery is not None:
+        recovery = segment.recovery
+        found["recovery"] = {"kind": str(recovery.kind), **{
+            name: value for name, value in (("seconds", recovery.seconds),
+                                            ("metres", recovery.metres),
+                                            ("domain", recovery.domain and str(recovery.domain)))
+            if value is not None}}
+    if segment.grade_pct is not None:
+        found["grade_pct"] = [segment.grade_pct.low, segment.grade_pct.high]
+    return found
+
+
+def blocks_of(stored: Sequence[dict[str, Any]]) -> tuple[Block, ...]:
+    """The blocks of a stored payload (`payload`)."""
+    return tuple(Block(int(block["repeat"]),
+                       tuple(_segment(segment) for segment in block["segments"]),
+                       bool(block.get("progressive"))) for block in stored)
 
 
 def fast_seconds(blocks: Sequence[Block]) -> int:

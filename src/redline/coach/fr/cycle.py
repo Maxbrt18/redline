@@ -49,6 +49,8 @@ SLOT_ROLES = {"hard": " (dure)", "moderate": " (seuil)", "reminder": " (rappel, 
 TEST = "[0] test 1 200 m puis 3 600 m à fond (calibration)"
 FIRST = "[{position}] 1re fois : {label}, sur la SL"
 DOSE = "{reps} × {duration}, récup {recovery}"
+BLOCKS = "{blocks} ;"
+BLOCKS_JOINED = " · "
 PACE = "à {fast}–{slow}/km"
 RPE = "RPE {low}–{high}"
 #: A pace with the effort the session type aims at next to it.
@@ -114,6 +116,10 @@ GENERATIONS = {
        "progresse d'une exposition à l'autre ; chaque semaine remplit ses créneaux (qualité "
        "dure, seuil, rappel sur un footing) en faisant tourner les types ; la semaine se "
        "construit sur les jours de course déclarés",
+    2: "toutes les séances du catalogue sont servies, en blocs quand elles en ont plusieurs : "
+       "les mixtes en préparation générale, en rotation mixte, mixte, mono à partir de cinq "
+       "sorties ; les fartleks, alternances et blocs à l'allure course en spécifique ; chaque "
+       "segment a son allure, rendue de son domaine",
 }
 #: A key session whose dose can no longer progress towards its last planned dose.
 NOTE_HEADER = ("# Plan en cours\n\n"

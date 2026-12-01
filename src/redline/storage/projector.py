@@ -146,6 +146,7 @@ def project_cycle(store: OperationalStore, root: Path) -> None:
     projection waits for an operator."""
     from redline.coach.fr import cycle as text
     from redline.coach.fr import session_labels
+    from redline.model import prescription, session_types
     from redline.model import race as race_model
     version = store.active_cycle()
     if version is None:
@@ -156,6 +157,9 @@ def project_cycle(store: OperationalStore, root: Path) -> None:
               week.qualities, "; ".join(
                   f"[{key.position}] {session_labels.name(key.workout)}"
                   + (f" {key.dose}" if key.dose is not None else "")
+                  + (" " + text.BLOCKS_JOINED.join(prescription.blocks_of(
+                      {"blocks": session_types.payload(key.blocks)}))
+                     if key.blocks is not None else "")
                   for key in version.keys_of(week.label)))
              for week in version.trame.weeks]
     path, kept = root / vault_layout.CURRENT_PLAN, root / vault_layout.CURRENT_PLAN_KEPT

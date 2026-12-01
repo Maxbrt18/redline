@@ -144,9 +144,9 @@ struct DayCard: View {
                 .foregroundStyle(layout.tone.muted)
             Text(item.title).textRole(.title)
             HeroFigure(figure: plannedFigure(item), lines: plannedLines(item))
-            if let key = item.key?.key, let reps = key.reps, let seconds = key.repSeconds {
+            if let key = item.key?.key, !key.bars.isEmpty {
                 VStack(alignment: .leading, spacing: Space.xxs) {
-                    KeyProfile(reps: reps, seconds: seconds, recovery: key.recoverySeconds ?? 0,
+                    KeyProfile(bars: key.bars,
                                work: layout.tone.ink, ease: layout.tone.muted.opacity(0.5))
                     Text([PlanWords.name(of: key), PlanWords.detail(of: key).map { $0.prefix(1).lowercased() + $0.dropFirst() }]
                         .compactMap { $0 }.joined(separator: ", "))

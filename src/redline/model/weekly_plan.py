@@ -121,6 +121,13 @@ SESSION_SCHEMA = Schema("planned session", [
           note="the session type of the catalogue the dose is served from; with level"),
     field("level", int, required=False, minimum=0, maximum=12,
           note="the level of its intent the session type is served at"),
+    field("size", int, required=False, minimum=1, maximum=42195,
+          note="the size of a session type served in blocks at its level: its repetitions, "
+               "metres or fast minutes; absent for a fixed form"),
+    field("blocks", list, required=False, minimum=1, maximum=20,
+          item=field("block", dict),
+          note="the blocks of a session type no dose carries, expanded by the engine from "
+               "session_type and size; never written by hand"),
     field("key_position", int, required=False, minimum=0, maximum=9,
           note="the key session of the week's cycle version this session runs, by its "
                "position in the week (0: the test)"),

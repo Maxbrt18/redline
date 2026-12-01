@@ -28,7 +28,7 @@ settled it. With one, the draft always passes the gate: that is a tested invaria
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -53,7 +53,13 @@ from redline.model.plan_generator import Key, Trame, Week
 from redline.model.program import Program
 from redline.model.progression import Dose
 from redline.model.session_types import SessionTypes
-from redline.model.vocabulary import KeyRole, SessionPriority, SessionStatus, SlotRole
+from redline.model.vocabulary import (
+    KeyRole,
+    PaceDomain,
+    SessionPriority,
+    SessionStatus,
+    SlotRole,
+)
 from redline.model.week_days import Request
 from redline.model.weekly_plan import active
 
@@ -103,17 +109,38 @@ class Frame:
     #: The pace each key session's work is run at, in s/km, by position: the middle of
     #: its rendered band; a key session without one is estimated at the easy pace.
     work_paces: Mapping[int, float] = field(default_factory=dict)
+    #: The pace a segment of a session served in blocks, or a floated recovery, runs at
+    #: in the week, in s/km, from its domain and its seconds: the middle of its rendered
+    #: band; None without one, and the segment is estimated at the easy pace.
+    segment_pace: Callable[[PaceDomain, float | None], float | None] = lambda _d, _s: None
 
 
-def _served(key: Key, frame: Frame) -> tuple[Dose | None, int | None]:
-    """The dose and level a key session is served at: the trame's, or the lineage's level
-    when it stands lower, the type's size rendered at it."""
+@dataclass(frozen=True)
+class Served:
+    """What a run serving a key session carries: its dose or its blocks with their size,
+    and the level of its intent."""
+
+    dose: Dose | None
+    level: int | None
+    blocks: tuple[session_types.Block, ...] | None = None
+    size: int | None = None
+
+
+def _served(key: Key, frame: Frame) -> Served:
+    """What a key session is served at: the trame's, or the lineage's level when it stands
+    lower, the type's size rendered at it. A fixed form keeps the trame's: it has no
+    smaller size."""
+    kept = Served(key.dose, key.level, key.blocks, key.size)
     kind = frame.catalogue.named(key.session_type or "")
     lineage = frame.lineages.get(str(key.intent))
     if kind is None or key.level is None or lineage is None or lineage >= key.level:
-        return key.dose, key.level
+        return kept
     size = session_types.size_at(kind, lineage, frame.catalogue.levels, frame.bound.volume_km)
-    return (key.dose if size is None else session_types.dose(kind, size)), lineage
+    if size is None:
+        return kept
+    if key.blocks is not None:
+        return Served(None, lineage, session_types.expand(kind, size), size)
+    return Served(session_types.dose(kind, size), lineage)
 
 
 def _key_km(dose: Dose | None, pace_s: float, work_pace_s: float) -> float:
@@ -124,6 +151,32 @@ def _key_km(dose: Dose | None, pace_s: float, work_pace_s: float) -> float:
     work = reps * (dose.get("rep_seconds") or 0)
     recovery = (reps - 1) * (dose.get("recovery_seconds") or 0)
     return round(AROUND_KEY_KM + work / work_pace_s + recovery / pace_s, 1)
+
+
+def _stretch_km(seconds: float | None, metres: float | None, pace_s: float) -> float:
+    return metres / 1000 if metres is not None else (seconds or 0) / pace_s
+
+
+def _blocks_km(blocks: Sequence[session_types.Block], pace_s: float, frame: Frame) -> float:
+    """A session served in blocks: each segment at its rendered pace, a jogged or walked
+    recovery at `pace_s`, a floated one at its domain's; the last recovery is the
+    cool-down's, already counted around the key session."""
+    work, recoveries = 0.0, []
+    for block in blocks:
+        for _ in range(int(block.repeat)):
+            for segment in block.segments:
+                pace = frame.segment_pace(segment.domain, segment.seconds) or pace_s
+                work += _stretch_km(segment.seconds, _metres(segment.metres), pace)
+                recovery = segment.recovery
+                floated = (frame.segment_pace(recovery.domain, recovery.seconds)
+                           if recovery is not None and recovery.domain is not None else None)
+                recoveries.append(0.0 if recovery is None else _stretch_km(
+                    recovery.seconds, recovery.metres, floated or pace_s))
+    return round(AROUND_KEY_KM + work + sum(recoveries[:-1]), 1)
+
+
+def _metres(value: int | str | None) -> float | None:
+    return None if value is None else float(value)
 
 
 def _int(value: float | None) -> int | None:
@@ -145,16 +198,21 @@ def _typed(session: dict, key: Key, frame: Frame, pace: float,
            km: float | None = None) -> dict:
     """A run that serves a key session: its link, its dose and level, its distance, the
     key session's estimated unless the run it rides on has one."""
-    dose, level = _served(key, frame)
+    served = _served(key, frame)
+    estimated = (_blocks_km(served.blocks, pace, frame) if served.blocks is not None
+                 else _key_km(served.dose, pace, frame.work_paces.get(key.position, pace)))
     typed = {**session, "key_position": key.position,
-             "distance_target_km": km if km is not None else _key_km(
-                 dose, pace, frame.work_paces.get(key.position, pace))}
-    if dose is not None:
+             "distance_target_km": km if km is not None else estimated}
+    if served.dose is not None:
         for name in ("reps", "rep_seconds", "recovery_seconds"):
-            if dose.get(name) is not None:
-                typed[name] = _int(dose.get(name))
-    if key.session_type is not None and level is not None:
-        typed["session_type"], typed["level"] = key.session_type, level
+            if served.dose.get(name) is not None:
+                typed[name] = _int(served.dose.get(name))
+    if key.session_type is not None and served.level is not None:
+        typed["session_type"], typed["level"] = key.session_type, served.level
+    if served.blocks is not None:
+        typed["blocks"] = session_types.payload(served.blocks)
+        if served.size is not None:
+            typed["size"] = served.size
     return typed
 
 
@@ -293,6 +351,17 @@ def _work_paces(keys: list[Key], trame: Trame, pacing: Pacing) -> dict[int, floa
     return paces
 
 
+def _segment_pace(pacing: Pacing, trame: Trame, week: str
+                  ) -> Callable[[PaceDomain, float | None], float | None]:
+    """The middle of a segment's rendered pace band in `week`, from its domain."""
+    def pace(domain: PaceDomain, seconds: float | None) -> float | None:
+        rendered = pacing.segment(domain, trame, week, seconds)
+        if rendered is None or rendered.pace_s is None:
+            return None
+        return (rendered.pace_s.low + rendered.pace_s.high) / 2
+    return pace
+
+
 def frame(store: Any, week: str, today: dt.date) -> Frame | None:
     """The frame of `week`'s draft, read from the store; None when no cycle version holds
     the week."""
@@ -311,6 +380,7 @@ def frame(store: Any, week: str, today: dt.date) -> Frame | None:
     runs = version.trame.hypotheses.runs()
     rule = cycle_templates.load(paths.vault_root()).week
     goal = race_model.active_goal(store)
+    pacing = cycle_report.pacing(store, goal.goal if goal is not None else None)
     race = None
     if goal is not None and iso_week.of(goal.on) == week:
         distance = goal.distance_km or (goal.goal.distance_km if goal.goal else 0.0)
@@ -333,5 +403,5 @@ def frame(store: Any, week: str, today: dt.date) -> Frame | None:
         _program(), race,
         cycle_model.firsts_due(version.trame, week, cycle_inputs.firsts_done(store)), runs,
         rule.short_jog_km(runs, version.trame.hypotheses.easy_pace_s),
-        _work_paces(version.keys_of(week), version.trame,
-                    cycle_report.pacing(store, goal.goal if goal is not None else None)))
+        _work_paces(version.keys_of(week), version.trame, pacing),
+        _segment_pace(pacing, version.trame, week))

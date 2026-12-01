@@ -18,8 +18,8 @@ from redline.service import plan_view
 @pytest.fixture(scope="module")
 def half():
     """A half on the road prepared from W42: a test, then the specific block's hard slot,
-    threshold then its heavy race-pace sessions, and the taper's race pace, each week with
-    its reminder."""
+    four race-pace sessions in blocks, and the taper's race pace, each week with its
+    reminder."""
     templates = cycle_templates.load(TEST_VAULT)
     return generator.candidates(templates.preparation_for(21.1, "road"),
                                 generator.Goal(dt.date(2026, 11, 26), 21.1),
@@ -28,8 +28,8 @@ def half():
 
 
 @pytest.mark.parametrize(("week", "phase", "workout", "rank", "count"), [
-    ("2026-W43", PlanPhase.SPECIFIC, "threshold", 1, 2),
-    ("2026-W46", PlanPhase.SPECIFIC, "race-pace", 2, 2),
+    ("2026-W43", PlanPhase.SPECIFIC, "race-pace", 1, 4),
+    ("2026-W46", PlanPhase.SPECIFIC, "race-pace", 4, 4),
     ("2026-W48", PlanPhase.TAPER, "race-pace", 2, 2),
 ])
 def test_a_key_session_is_ranked_among_its_workout_in_its_phase(half, week, phase, workout,
@@ -68,3 +68,20 @@ def test_a_key_session_shows_its_pace_with_the_effort_its_type_aims_at(half):
 def test_a_closed_week_is_on_its_trame_within_the_tolerance_either_way(planned, done,
                                                                        tolerance, held):
     assert plan_view._on_trame(planned, done, tolerance) is held
+
+
+def test_a_key_session_served_in_blocks_shows_each_segment_at_its_pace(half):
+    templates = cycle_templates.load(TEST_VAULT)
+    pacing = Pacing(References(critical_speed_mps=4.0, first_threshold_mps=3.3,
+                               goal_speed_mps=3.9), templates, CATALOGUE)
+    key = next(key for key in half.keys if key.session_type == "fartlek-1-1")
+    shown = plan_view._key(key, half, pacing)
+    assert (shown["reps"], shown["rep_seconds"]) == (None, None)
+    [block] = shown["blocks"]
+    [segment] = block["segments"]
+    assert block["repeat"] == key.size and segment["domain"] == "goal_pace"
+    assert segment["seconds"] == 60 and segment["pace_s"] is not None
+    assert segment["recovery"]["kind"] == "float" and segment["recovery"]["pace_s"] == [
+        round(1000 / (3.3 * 0.95), 1), round(1000 / 3.3, 1)], "floated at the first threshold"
+    dosed = next(key for key in half.keys if key.dose is not None and key.session_type)
+    assert plan_view._key(dosed, half, pacing)["blocks"] is None

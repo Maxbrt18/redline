@@ -11,7 +11,11 @@ montent la FC par construction. Une séance de répétitions type sa dose : `rep
 c'est le niveau de son intention : la séance nomme son type de séance (`session_type`) et
 le niveau où il est servi (`level`), les deux ensemble ; au-dessus du plafond de sa
 lignée (`redline progression`), un seul niveau, sans veto, avec `override_reason` et
-`override_prediction` (une prédiction ouverte), jamais deux fois de suite. Un cycle est
+`override_prediction` (une prédiction ouverte), jamais deux fois de suite. Un type à
+plusieurs segments, en mètres, à récupération flottante ou de forme fixe (mixte, fartlek,
+alternance, blocs) ne prend pas `reps` : il nomme `session_type`, `level` et sa taille
+(`size`, sauf forme fixe), et le moteur écrit ses `blocks` ; chaque segment se court à
+son effort, sans `rep_pace_s`. Un cycle est
 toujours en cours (`redline cycle show`) : la porte tient la semaine à son volume, sa SL,
 son nombre de qualités et ses séances clés (une semaine d'affûtage à la semaine d'avant
 l'affûtage, sa coupe à la bande). Une séance qui réalise une séance clé porte

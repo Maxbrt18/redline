@@ -8,15 +8,17 @@ import uuid
 
 from conftest import CATALOGUE
 
-from redline.model import cycle_templates, hypotheses, iso_week
+from redline.model import cycle_templates, hypotheses, iso_week, session_types
 from redline.model import plan_generator as generator
 from redline.model.hypotheses import ClosedWeek, Fallen, Observed
+from redline.model.session_types import SessionTypes
 from redline.model.vocabulary import (
     GeneralLevel,
     HypothesisKind,
     HypothesisOutcome,
     PlanPhase,
     RaceTerrain,
+    SessionIntent,
 )
 
 TEMPLATES = cycle_templates.parse(cycle_templates.DEFAULT.read_text(encoding="utf-8"),
@@ -33,10 +35,19 @@ SPECIFIC_DAY = dt.date(2031, 3, 5)
 PLANNED_THRESHOLD = 3
 
 
-def _trame(inputs: generator.Inputs = INPUTS, goal: generator.Goal = GOAL) -> generator.Trame:
+#: The catalogue whose race pace is its repetitions alone: the specific block's hard slot
+#: then falls back on the threshold in the weeks they do not serve, and the threshold runs
+#: through both phases.
+REPETITIONS = dataclasses.replace(CATALOGUE, types=tuple(
+    kind for kind in CATALOGUE.types
+    if kind.intent != SessionIntent.RACE_PACE or session_types.repeated(kind)))
+
+
+def _trame(inputs: generator.Inputs = INPUTS, goal: generator.Goal = GOAL,
+           catalogue: SessionTypes = CATALOGUE) -> generator.Trame:
     assert HALF is not None
     return generator.preparation(HALF, goal, generator.candidate_levers(HALF)["balanced"],
-                                 inputs, CATALOGUE, candidate="balanced")
+                                 inputs, catalogue, candidate="balanced")
 
 
 def _ran(trame: generator.Trame, today: dt.date) -> tuple[ClosedWeek, ...]:
@@ -127,7 +138,7 @@ def test_two_weeks_whose_long_runs_the_step_cannot_lift_drop_the_long_run():
 
 
 def test_a_lineage_too_many_levels_behind_its_last_planned_one_drops_its_position():
-    trame = _trame()
+    trame = _trame(catalogue=REPETITIONS)
     review = hypotheses.check(trame, _observed(trame, lineages=(("threshold", 2),)))
     assert review.outcome == HypothesisOutcome.REPLAN
     # The threshold's last key session before the taper is the deload of 2031-W11, at
@@ -136,7 +147,7 @@ def test_a_lineage_too_many_levels_behind_its_last_planned_one_drops_its_positio
 
 
 def test_a_lineage_one_level_behind_with_one_exposure_to_climb_holds():
-    trame = _trame()
+    trame = _trame(catalogue=REPETITIONS)
     day = dt.date(2031, 2, 5)
     review = hypotheses.check(trame, _observed(trame, day, lineages=(("threshold", 2),)))
     assert HypothesisKind.LINEAGE_POSITION not in _kinds(review), \

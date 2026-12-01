@@ -61,7 +61,8 @@ def _frame(week=None):
 
 def test_a_key_session_is_linked_at_the_trame_s_level_or_its_lineage_s_when_lower():
     store, _ = _frame()
-    climbed = next(key for key in store.cycle.trame.keys if key.level and key.role == "key")
+    climbed = next(key for key in store.cycle.trame.keys
+                   if key.level and key.role == "key" and key.dose is not None)
     _, found = _frame(climbed.week)
     key = next(key for key in found.keys if key.position == climbed.position)
     kind = CATALOGUE.named(key.session_type)
@@ -80,6 +81,29 @@ def test_a_key_session_is_linked_at_the_trame_s_level_or_its_lineage_s_when_lowe
     higher = drafted(dataclasses.replace(found, lineages={str(key.intent): CATALOGUE.levels}))
     assert (higher["level"], higher["reps"]) == (key.level, key.dose.get("reps")), \
         "never above the trame"
+
+
+def test_a_session_served_in_blocks_carries_its_blocks_and_size_at_its_level():
+    store, _ = _frame()
+    climbed = next(key for key in store.cycle.trame.keys
+                   if key.level and key.role == "key" and key.blocks is not None
+                   and key.size is not None)
+    _, found = _frame(climbed.week)
+    key = next(key for key in found.keys if key.position == climbed.position)
+    kind = CATALOGUE.named(key.session_type)
+
+    def drafted(frame):
+        return next(session for session in weekly_draft.draft(frame, STAMP)["sessions"]
+                    if session.get("key_position") == key.position)
+
+    linked = drafted(found)
+    assert "reps" not in linked and linked["size"] == key.size
+    assert linked["blocks"] == session_types.payload(key.blocks)
+    held = drafted(dataclasses.replace(found, lineages={str(key.intent): 0}))
+    size = session_types.size_at(kind, 0, CATALOGUE.levels, found.bound.volume_km)
+    assert (held["level"], held["size"]) == (0, size), "the lineage stands lower"
+    assert held["blocks"] == session_types.payload(session_types.expand(kind, size))
+    assert held["distance_target_km"] <= linked["distance_target_km"]
 
 
 def test_a_key_session_s_work_is_estimated_at_its_rendered_pace_its_recoveries_easy():

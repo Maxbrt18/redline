@@ -506,6 +506,10 @@ planned_sessions = sa.Table(
     #: The session type of the catalogue the dose is served from, and its intent's level.
     sa.Column("session_type", sa.Text),
     sa.Column("level", sa.SmallInteger),
+    #: A type served in blocks: its size (none for a fixed form), and its blocks expanded
+    #: at it, frozen as the engine wrote them (`session_types.payload`).
+    sa.Column("size", sa.Integer),
+    sa.Column("blocks", JSONB(none_as_null=True)),
     sa.Column("demanding", sa.Boolean, nullable=False),
     sa.Column("priority", sa.Text),
     # Typed guardrail: the kind that drops out of the last 30 days. NULL = known session.
@@ -595,13 +599,17 @@ planned_sessions = sa.Table(
         name="ck_planned_sessions_rep_dose"),
     sa.CheckConstraint(
         "(override_reason IS NULL) = (override_prediction IS NULL) AND (override_reason IS "
-        f"NULL OR (reps IS NOT NULL AND override_reason IN "
+        f"NULL OR ((reps IS NOT NULL OR blocks IS NOT NULL) AND override_reason IN "
         f"({voc.sql_values(voc.OverrideReason)})))",
         name="ck_planned_sessions_override"),
     sa.CheckConstraint(
         "(session_type IS NULL) = (level IS NULL) AND (session_type IS NULL OR "
-        "(reps IS NOT NULL AND level >= 0))",
+        "((reps IS NOT NULL) <> (blocks IS NOT NULL) AND level >= 0))",
         name="ck_planned_sessions_session_type"),
+    sa.CheckConstraint(
+        "(blocks IS NULL OR (session_type IS NOT NULL AND jsonb_typeof(blocks) = 'array')) "
+        "AND (size IS NULL OR (blocks IS NOT NULL AND size > 0))",
+        name="ck_planned_sessions_blocks"),
     sa.CheckConstraint(
         "strength_spec IS NULL OR jsonb_typeof(strength_spec) = 'object'",
         name="ck_planned_sessions_strength_spec"),
@@ -1077,6 +1085,8 @@ cycle_key_sessions = sa.Table(
     #: What the key session is to its week; NULL for a test, a first time, or a key
     #: session of a version generated before the roles.
     sa.Column("slot_role", sa.Text),
+    #: The type's blocks at its size when no dose carries them (`session_types.payload`).
+    sa.Column("blocks", JSONB(none_as_null=True)),
     sa.ForeignKeyConstraint(["cycle_version_id", "iso_week"],
                             ["redline.cycle_weeks.cycle_version_id",
                              "redline.cycle_weeks.iso_week"],
@@ -1094,9 +1104,12 @@ cycle_key_sessions = sa.Table(
         name="ck_cycle_key_sessions_intensity_ref"),
     sa.CheckConstraint(
         "(intent IS NULL) = (session_type IS NULL) AND (session_type IS NULL) = "
-        "(level IS NULL) AND (level IS NULL) = (size IS NULL) AND (level IS NULL OR "
+        "(level IS NULL) AND (size IS NULL OR level IS NOT NULL) AND (level IS NULL OR "
         "level >= 0)",
         name="ck_cycle_key_sessions_session_type"),
+    sa.CheckConstraint(
+        "blocks IS NULL OR (session_type IS NOT NULL AND jsonb_typeof(blocks) = 'array')",
+        name="ck_cycle_key_sessions_blocks"),
     sa.CheckConstraint(f"intent IS NULL OR intent IN ({voc.sql_values(voc.SessionIntent)})",
                        name="ck_cycle_key_sessions_intent"),
     sa.CheckConstraint(

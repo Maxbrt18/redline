@@ -25,6 +25,7 @@ from redline.model import (
     intensity,
     iso_week,
     paths,
+    prescription,
     session_types,
     transitions,
 )
@@ -37,7 +38,7 @@ from redline.model.intensity import Rendered
 from redline.model.pacing import Pacing
 from redline.model.plan_generator import Key, Trame, Week
 from redline.model.progression import Dose
-from redline.model.vocabulary import CycleKind, GeneralLevel, KeyRole
+from redline.model.vocabulary import CycleKind, GeneralLevel, KeyRole, PaceDomain
 
 from . import calibration, critical_speed, cycle_inputs, fitness_report
 
@@ -86,8 +87,22 @@ def _key(key: Key, trame: Trame, pacing: Pacing) -> str:
                            text.TYPED.format(workout=key.workout, type=key.session_type,
                                              level=key.level,
                                              slot=text.SLOT_ROLES.get(str(key.slot_role), "")),
-                           dose=_dose(key.dose),
+                           dose=_dose(key.dose) if key.blocks is None else
+                           text.BLOCKS.format(blocks=_blocks(key, trame, pacing)),
                            intensity=_intensity(pacing.key(key, trame))).strip()
+
+
+def _blocks(key: Key, trame: Trame, pacing: Pacing) -> str:
+    """A key session's blocks, each segment at its pace rendered in its week, at its
+    effort in words while no calibration renders one."""
+    assert key.blocks is not None
+
+    def paced(domain: PaceDomain, seconds: int | None) -> str | None:
+        rendered = pacing.segment(domain, trame, key.week, seconds)
+        return None if rendered is None or rendered.pace_s is None else _intensity(rendered)
+
+    return text.BLOCKS_JOINED.join(prescription.blocks_of(
+        {"blocks": session_types.payload(key.blocks)}, paced))
 
 
 def week_line(week: Week, trame: Trame, pacing: Pacing) -> str:

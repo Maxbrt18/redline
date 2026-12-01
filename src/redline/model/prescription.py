@@ -13,21 +13,29 @@ A session made of repetitions (`session_kinds.REPETITIONS`) may type its dose: h
 and, off a hill, the pace of a repetition (`rep_pace_s`). The progression engine reads
 this dose, and the debrief holds the repetitions run to their pace. A dose served from the
 catalogue names its session type (`session_type`) and the level of its intent it is
-served at (`level`), the two together: the run lineages follow that level. A dose one
+served at (`level`), the two together: the run lineages follow that level. A type no dose
+carries is served in blocks instead (`blocks`), its size apart (`size`, none for a fixed
+form): the engine expands them from the catalogue (`with_blocks`), each segment at an
+effort, never a typed pace. A dose one
 step above the ceiling of its lineage declares why (`override_reason`) and the prediction
 sealed on it (`override_prediction`); `redline.analysis.progression_runs` checks the rest.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from redline.coach.fr import plan as text
 
-from . import session_kinds
+from . import session_kinds, session_types
+from .session_types import SessionTypes
 from .vocabulary import (
     ClimbIntent,
     DescentIntent,
+    PaceDomain,
     SessionStatus,
     SessionStructure,
+    SizeUnit,
 )
 
 #: The relief caps apply on foot; the intents to runs only.
@@ -36,7 +44,7 @@ INTENT_FIELDS = ("climb_intent", "power_hike_from_pct", "descent_intent", "struc
 RELIEF_FIELDS = ("dplus_cap_m", "dplus_target_m", "dminus_cap_m")
 DOSE_FIELDS = ("reps", "rep_seconds", "recovery_seconds", "rep_pace_s")
 OVERRIDE_FIELDS = ("override_reason", "override_prediction")
-TYPE_FIELDS = ("session_type", "level")
+TYPE_FIELDS = ("session_type", "level", "size", "blocks")
 FIELDS = (*RELIEF_FIELDS, *INTENT_FIELDS, *DOSE_FIELDS, *OVERRIDE_FIELDS, *TYPE_FIELDS)
 
 
@@ -103,10 +111,75 @@ def dose_of(session: dict) -> str:
     return line
 
 
+def _length(seconds: int | None, metres: int | None) -> str:
+    if seconds is not None:
+        return _duration(seconds)
+    assert metres is not None, "a segment runs for seconds or metres"
+    if metres >= 1000 and metres % 1000 == 0:
+        return text.KILOMETRES.format(km=metres // 1000)
+    return text.METRES.format(metres=metres)
+
+
+#: What a segment is run at in words, from its domain and its seconds; None: its domain's
+#: effort in words.
+Effort = Callable[[PaceDomain, "int | None"], "str | None"]
+
+
+def _effort(domain: str, seconds: int | None, effort: Effort | None) -> str:
+    rendered = effort(PaceDomain(domain), seconds) if effort is not None else None
+    return rendered or text.DOMAINS[domain]
+
+
+def _segment_text(segment: dict, effort: Effort | None) -> str:
+    line = text.SEGMENT.format(length=_length(segment.get("seconds"), segment.get("metres")),
+                               effort=_effort(segment["domain"], segment.get("seconds"), effort))
+    recovery = segment.get("recovery")
+    if recovery is not None:
+        kind = (_effort(recovery["domain"], recovery.get("seconds"), effort)
+                if recovery.get("domain") else text.RECOVERY_KINDS[recovery["kind"]])
+        line += text.SEGMENT_RECOVERY.format(
+            length=_length(recovery.get("seconds"), recovery.get("metres")), kind=kind)
+    return line
+
+
+def blocks_of(session: dict, effort: Effort | None = None) -> list[str]:
+    """The blocks of a session served in blocks as the athlete reads them, one line each,
+    each segment at its effort in words unless `effort` renders it; empty for any other."""
+    lines = []
+    for block in session.get("blocks") or []:
+        segments = text.SEGMENTS_JOINED.join(_segment_text(segment, effort)
+                                             for segment in block["segments"])
+        lines.append(segments if block["repeat"] == 1 else
+                     text.BLOCK_REPEATED.format(repeat=block["repeat"], segments=segments))
+    return lines
+
+
+def with_blocks(previous: dict | None, current: dict, catalogue: SessionTypes) -> dict:
+    """The revision with each session served in blocks given the blocks of its type at
+    its size, expanded from `catalogue`. A session whose type and size the previous
+    revision held keeps the blocks it had: a plan taken is never rewritten by a later
+    catalogue."""
+    before = {session["id"]: session for session in (previous or {}).get("sessions") or []}
+    sessions = []
+    for session in current.get("sessions") or []:
+        kind = catalogue.named(session.get("session_type") or "")
+        held = before.get(session.get("id"))
+        if (kind is None or session_types.repeated(kind) or session.get("reps") is not None
+                or (kind.size.unit == SizeUnit.FIXED) != (session.get("size") is None)):
+            sessions.append(session)
+        elif (held is not None and held.get("blocks") is not None
+              and all(held.get(name) == session.get(name) for name in ("session_type", "size"))):
+            sessions.append({**session, "blocks": held["blocks"]})
+        else:
+            sessions.append({**session, "blocks": session_types.payload(
+                session_types.expand(kind, session.get("size")))})
+    return {**current, "sessions": sessions}
+
+
 def readout(session: dict) -> list[str]:
-    """What the declared prescription asks, in reading order: repetitions, relief,
-    climbs, descents, efforts. A default the coach did not declare is not shown."""
-    parts = [dose_of(session), relief_of(session)]
+    """What the declared prescription asks, in reading order: repetitions or blocks,
+    relief, climbs, descents, efforts. A default the coach did not declare is not shown."""
+    parts = [dose_of(session), *blocks_of(session), relief_of(session)]
     if session.get("climb_intent") is not None:
         parts.append(text.CLIMB_INTENTS[climb_intent(session)].format(
             grade=session.get("power_hike_from_pct")))
@@ -164,10 +237,21 @@ def _dose_errors(session: dict, where: str) -> list[str]:
     problems = []
     if (session.get("reps") is None) != (session.get("rep_seconds") is None):
         problems.append(f"{where}: reps and rep_seconds go together")
-    if session.get("reps") is None:
-        problems += [f"{where}.{name}: needs reps and rep_seconds" for name in declared
+    blocks = session.get("blocks") is not None
+    if blocks:
+        problems += [f"{where}.{name}: a session served in blocks types no repetitions; "
+                     "each segment runs at its effort" for name in declared
+                     if name in DOSE_FIELDS]
+        if session.get("session_type") is None:
+            problems.append(f"{where}.blocks: only a session type is served in blocks")
+    elif session.get("reps") is None:
+        problems += [f"{where}.{name}: needs reps and rep_seconds, or the blocks of its "
+                     "session type" for name in declared
                      if name in ("recovery_seconds", "rep_pace_s", *OVERRIDE_FIELDS,
                                  *TYPE_FIELDS)]
+    if session.get("size") is not None and not blocks:
+        problems.append(f"{where}.size: the size of a session served in blocks; a dose "
+                        "says its repetitions")
     if (session.get("override_reason") is None) != (session.get("override_prediction") is None):
         problems.append(f"{where}: override_reason and override_prediction go together")
     if (session.get("session_type") is None) != (session.get("level") is None):

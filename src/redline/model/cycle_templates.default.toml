@@ -1,4 +1,4 @@
-# The engine's cycle templates, version 5: the method each kind of training cycle
+# The engine's cycle templates, version 6: the method each kind of training cycle
 # follows (`redline.model.cycle_templates`). An instance's `cycle_templates.toml` at its
 # vault root replaces this file as a whole.
 #
@@ -26,7 +26,7 @@
 #   (Seiler and Sjursen 2004: 93, 88, 86 and 84 % of the speed at VO2max over repetitions
 #   of 1, 2, 4 and 6 minutes); recreational marathon runners race near 85 % of their
 #   critical speed, the faster ones closer to it (Smyth and Muniz-Pumares 2020).
-version = 5
+version = 6
 default_level = "maintain"
 
 # The week, from the runs the athlete holds: one quality up to four runs, two from five,
@@ -54,6 +54,23 @@ hard_apart_from_runs = 4
 [pace]
 threshold_pct_by_seconds = [[60, 104.5], [120, 102.4], [270, 100], [600, 97.2], [900, 95]]
 by_duration_pct_by_seconds = [[30, 104, 108], [60, 100, 104], [180, 93, 97], [600, 85, 90]]
+
+# The intensity each segment of a session served in blocks is rendered from, by its domain.
+# An effort is a band of the critical speed, held whatever the segment's length: the
+# marathon near 85 % of it (Smyth and Muniz-Pumares 2020); 3 and 5 km near what the
+# two-parameter model gives them; 10 km under what it gives, the model running fast beyond
+# 20 minutes; steady just under the marathon (conventions of the method). The first
+# threshold and the goal pace keep the bands of their slots, the goal pace moving with the
+# weeks to the race.
+[pace.domains]
+steady = { ref = "critical_speed", band = [78, 82] }
+first_threshold = { ref = "first_threshold", band = [95, 100] }
+effort_marathon = { ref = "critical_speed", band = [82, 86] }
+effort_half = { ref = "critical_speed", band = [90, 93] }
+effort_10k = { ref = "critical_speed", band = [96, 99] }
+effort_5k = { ref = "critical_speed", band = [101, 104] }
+effort_3k = { ref = "critical_speed", band = [105, 108] }
+goal_pace = { ref = "goal_pace", band = [99, 101] }
 
 # ------------------------------------------------------------------ preparations
 #
@@ -384,9 +401,10 @@ climbs = "quality"
 
 # ------------------------------------------------------------------ general preparation
 #
-# The first threshold started easy, a mixed session first where one is served (a
-# convention of the method; the elite practice holds two qualities, Casado et al. 2022);
-# the easier threshold from five runs a week. Deloads are triggered blocks of 2 to 4
+# The first threshold started easy, a mixed session first where one is served, and from
+# five runs a week two mixed sessions for one of the first threshold, in turn (conventions
+# of the method; the elite practice holds two qualities, Casado et al. 2022); the easier
+# threshold from five runs a week. Deloads are triggered blocks of 2 to 4
 # days, outside the trame. A version covers a block of 4 weeks (O6).
 
 [[general]]
@@ -402,6 +420,8 @@ min_held_km = 40
 
   [[general.slot]]
   role = "hard"
+  turns = ["mixed", "mixed", "first_threshold"]
+  turns_from_runs = 5
 
     [[general.slot.serve]]
     intent = "mixed"
@@ -432,6 +452,8 @@ ramp_max_pct = 8
 
   [[general.slot]]
   role = "hard"
+  turns = ["mixed", "mixed", "first_threshold"]
+  turns_from_runs = 5
 
     [[general.slot.serve]]
     intent = "mixed"

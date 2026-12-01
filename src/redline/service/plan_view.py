@@ -15,10 +15,11 @@ from collections.abc import Mapping
 from typing import Any
 
 from redline.analysis import cycle_report, ledger
-from redline.model import iso_week, rulebook, transitions
+from redline.model import iso_week, rulebook, session_types, transitions
 from redline.model import notebook_views as views
 from redline.model import race as race_model
 from redline.model.cycles import CycleVersion
+from redline.model.intensity import Rendered
 from redline.model.pacing import Pacing
 from redline.model.plan_generator import Key, Trame, Week
 from redline.model.vocabulary import CycleKind, KeyRole, PlanPhase
@@ -40,20 +41,42 @@ def _int(value: float | None) -> int | None:
 
 
 def _key(key: Key, trame: Trame, pacing: Pacing) -> views.PlanKey:
-    pace = rpe = None
     rendered = pacing.key(key, trame)
-    if rendered is not None:
-        if rendered.pace_s is not None:
-            pace = [round(rendered.pace_s.low, 1), round(rendered.pace_s.high, 1)]
-        if rendered.rpe is not None:
-            rpe = [rendered.rpe.low, rendered.rpe.high]
+    pace = _band(rendered)
+    rpe = ([rendered.rpe.low, rendered.rpe.high]
+           if rendered is not None and rendered.rpe is not None else None)
     dose = key.dose
     return {"position": key.position, "workout": key.workout, "role": _slug(key.role),
             "reps": _int(dose.get("reps")) if dose else None,
             "rep_seconds": _int(dose.get("rep_seconds")) if dose else None,
             "recovery_seconds": _int(dose.get("recovery_seconds")) if dose else None,
             "pace_s": pace, "rpe": rpe,
-            "transition": transitions.label(key.transition) if key.transition else None}
+            "transition": transitions.label(key.transition) if key.transition else None,
+            "blocks": (None if key.blocks is None else
+                       [_block(block, key.week, trame, pacing) for block in key.blocks])}
+
+
+def _band(rendered: Rendered | None) -> list[float] | None:
+    if rendered is None or rendered.pace_s is None:
+        return None
+    return [round(rendered.pace_s.low, 1), round(rendered.pace_s.high, 1)]
+
+
+def _block(block: session_types.Block, week: str, trame: Trame,
+           pacing: Pacing) -> views.PlanBlock:
+    segments: list[views.PlanSegment] = []
+    for segment in block.segments:
+        recovery = segment.recovery
+        segments.append({
+            "domain": _slug(segment.domain), "seconds": segment.seconds,
+            "metres": None if segment.metres is None else int(segment.metres),
+            "pace_s": _band(pacing.segment(segment.domain, trame, week, segment.seconds)),
+            "recovery": None if recovery is None else {
+                "kind": _slug(recovery.kind), "seconds": recovery.seconds,
+                "metres": recovery.metres,
+                "pace_s": (_band(pacing.segment(recovery.domain, trame, week, recovery.seconds))
+                           if recovery.domain is not None else None)}})
+    return {"repeat": int(block.repeat), "segments": segments}
 
 
 def _done_km(rows: list[ledger.Row], week: str) -> float:

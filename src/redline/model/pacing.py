@@ -10,9 +10,12 @@ force (`intensity.render`), the band first moved by the templates' tables
   calls for (`Preparation.goal_pace_pct`);
 - a first-threshold band, an effort and heart-rate zones are rendered as declared.
 
-The effort a key session's type aims at is rendered next to its pace. A segment run by
-its duration (`PaceDomain.BY_DURATION`) takes the band of critical speed its duration
-calls for. Nothing here is stored: the same trame renders anew from the next calibration.
+The effort a key session's type aims at is rendered next to its pace. A segment of a
+session served in blocks is rendered by its domain: run by its duration
+(`PaceDomain.BY_DURATION`), the band of critical speed its duration calls for; any other
+but the sprint, the intensity the templates declare for it (`PaceTables.domain`), moved
+like a key session's. Nothing here is stored: the same trame renders anew from the next
+calibration.
 """
 
 from __future__ import annotations
@@ -75,10 +78,15 @@ class Pacing:
             return replace(rendered, rpe=kind.rpe)
         return rendered
 
-    def segment(self, domain: PaceDomain, seconds: float) -> Rendered:
-        """A segment run by its duration: the band of critical speed its duration calls
-        for. The other domains are rendered by the key session that holds them."""
-        if domain != PaceDomain.BY_DURATION:
-            raise ValueError(f"{domain}: only a by_duration segment renders by its duration")
-        return intensity.render(IntensityRef.CRITICAL_SPEED,
-                                self.templates.pace.by_duration(seconds), self.refs)
+    def segment(self, domain: PaceDomain, trame: Trame, week: str,
+                seconds: float | None = None) -> Rendered | None:
+        """A segment of a session served in blocks, or a floated recovery, rendered from its
+        domain: by its duration, `seconds`, for a by_duration one, else from the intensity
+        the templates declare; None for a sprint or a by_duration one given in metres."""
+        if domain == PaceDomain.BY_DURATION:
+            if seconds is None:
+                return None
+            return intensity.render(IntensityRef.CRITICAL_SPEED,
+                                    self.templates.pace.by_duration(seconds), self.refs)
+        found = self.templates.pace.domain(domain)
+        return None if found is None else self.render(found, trame, week)

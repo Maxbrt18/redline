@@ -67,10 +67,12 @@ from .progression_strength import vetoes as calendar_vetoes
 
 
 def planned_dose(family: Family, session: dict) -> Dose | None:
-    """The typed dose of a planned session on the ladder of its family, or None."""
+    """The typed dose of a planned session on the ladder of its family, or None: a session
+    of repetitions or one served in blocks."""
     values = [(variable.name, float(session[variable.name])) for variable in family.ladder
               if session.get(variable.name) is not None]
-    return Dose(tuple(values)) if values and session.get("reps") is not None else None
+    typed = session.get("reps") is not None or session.get("blocks") is not None
+    return Dose(tuple(values)) if values and typed else None
 
 
 def workout(lineage: Lineage) -> str:
@@ -142,6 +144,16 @@ def _over_range(history: expected_rpe.History | None, row: ledger.Row) -> float 
     return over_range(history.expectation(row) if row.rpe is not None else None, row.rpe)
 
 
+def _blocks_over_range(catalogue: SessionTypes, session: dict,
+                       row: ledger.Row) -> float | None:
+    """A session served in blocks without an expected range: the declared RPE minus the
+    top of the RPE its type aims at, until its laps are read."""
+    kind = catalogue.named(session.get("session_type") or "")
+    if kind is None or kind.rpe is None or row.rpe is None:
+        return None
+    return row.rpe - kind.rpe.high
+
+
 def runs(store: Any, rows: Sequence[ledger.Row], lineage: Lineage, family: Family,
          plans: Plans, zones: Sequence[str],
          history: expected_rpe.History | None) -> list[tuple[dict, Exposure]]:
@@ -155,9 +167,13 @@ def runs(store: Any, rows: Sequence[ledger.Row], lineage: Lineage, family: Famil
         dose = planned_dose(family, session) if session is not None else None
         if session is None or dose is None:
             continue
-        found.append((session, interval_exposure(rows, row, dose, zones, row.reserve,
-                                                 over_range=_over_range(history, row),
-                                                 gaps=_gaps(store, row))))
+        blocked = session.get("blocks") is not None
+        measured = _over_range(history, row)
+        if measured is None and blocked:
+            measured = _blocks_over_range(plans.catalogue, session, row)
+        found.append((session, interval_exposure(
+            rows, row, dose, zones, row.reserve, over_range=measured,
+            gaps=None if blocked else _gaps(store, row), executed=not blocked)))
     return found
 
 
