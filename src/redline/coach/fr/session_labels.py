@@ -15,6 +15,7 @@ LABELS = {
     "hills": ("côtes", "Côtes"),
     "race-pace": ("allure", "Allure course"),
     "mixed": ("mixte", "Séance mixte"),
+    "vo2": ("VO2", "Séance VO2"),
     "strides": ("lignes", "Lignes"),
     "cadence": ("cad.", "Cadence"),
     "race": ("course", "Course"),

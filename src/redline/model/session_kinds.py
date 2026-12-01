@@ -52,6 +52,8 @@ KINDS = (
                 repetitions=True, demanding=True),
     SessionKind("mixed", "run", planned=True, recorded=True, quality=True,
                 repetitions=True, demanding=True),
+    SessionKind("vo2", "run", planned=True, recorded=True, quality=True,
+                repetitions=True, demanding=True),
     SessionKind("strides", "run", planned=True, recorded=True, repetitions=True),
     SessionKind("cadence", "run", planned=True, recorded=True),
     SessionKind("race", "run", planned=True, recorded=True, demanding=True, fuelled=True),
@@ -73,12 +75,13 @@ THRESHOLD = "threshold"
 HILLS = "hills"
 RACE_PACE = "race-pace"
 MIXED = "mixed"
+VO2 = "vo2"
 RACE = "race"
 #: The kind a key session serving an intent is planned and recorded as; an intent
 #: without one is not served as a key session.
 KEY_WORKOUTS = {SessionIntent.FIRST_THRESHOLD: THRESHOLD, SessionIntent.THRESHOLD: THRESHOLD,
                 SessionIntent.RACE_PACE: RACE_PACE, SessionIntent.MIXED: MIXED,
-                SessionIntent.HILLS: HILLS}
+                SessionIntent.VO2: VO2, SessionIntent.HILLS: HILLS}
 #: The kind the weekly neuromuscular reminder is planned as, flat or uphill: an easy run
 #: carrying its repetitions, never a quality.
 STRIDES = "strides"
