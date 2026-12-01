@@ -72,8 +72,19 @@ class NotebookService:
         return Board(self.operational, self.repo, self.root, clock.today(), clock.now(),
                      self.instance)
 
-    def today(self) -> views.TodayView:
-        return {**self.board().today_view(), "strength": self.current()}
+    def today(self, psid: str) -> views.TodayView:
+        board = self.board()
+        return {**board.today_view(), "strength": self.current(), "todo": self.todo(board, psid)}
+
+    def todo(self, board: Board, psid: str) -> views.TodayTodo:
+        """The week to prepare while its program is not written, the latest review of this
+        week or the last one, and the cycle proposal still open."""
+        current = iso_week.of(board.today)
+        reviews = {entry["period"]: entry
+                   for entry in self.store.list_entries(psid, kind="weekly", limit=2)}
+        return {"next_week": iso_week.shift(current, 1) if board.next_week() is None else None,
+                "review": reviews.get(current) or reviews.get(iso_week.shift(current, -1)),
+                "proposal": plan_view.proposal_summary(board.ops, board.today, board.now)}
 
     def week(self, psid: str, label: str) -> views.WeekView:
         monday = iso_week.monday(label)

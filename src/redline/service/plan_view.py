@@ -191,15 +191,20 @@ def view(ops: Any, today: dt.date, now: dt.datetime) -> views.PlanView:
                  "version": version.version, "candidate": version.trame.candidate,
                  "race": _race(ops, version.race_key), "weeks": _weeks(ops, version, today),
                  "risks": _risks(version.trame), "next": _slug(NEXT[version.kind])}
+    return {"current_week": iso_week.of(today), "cycle": cycle,
+            "proposal": proposal_summary(ops, today, now)}
+
+
+def proposal_summary(ops: Any, today: dt.date, now: dt.datetime) -> views.PlanProposalSummary | None:
+    """The proposal still open, in a line; None without one."""
     proposal = ops.open_cycle_proposal(now)
-    summary: views.PlanProposalSummary | None = None
-    if proposal is not None:
-        summary = {"id": str(proposal.id), "race": _race(ops, proposal.race_key),
-                   "weeks": len(proposal.trame.weeks),
-                   "starts_on": iso_week.monday(proposal.trame.weeks[0].label).isoformat(),
-                   "peak_km": max(week.volume_km for week in proposal.trame.weeks),
-                   "expires_on": (proposal.expires_on or today).isoformat()}
-    return {"current_week": iso_week.of(today), "cycle": cycle, "proposal": summary}
+    if proposal is None:
+        return None
+    return {"id": str(proposal.id), "race": _race(ops, proposal.race_key),
+            "weeks": len(proposal.trame.weeks),
+            "starts_on": iso_week.monday(proposal.trame.weeks[0].label).isoformat(),
+            "peak_km": max(week.volume_km for week in proposal.trame.weeks),
+            "expires_on": (proposal.expires_on or today).isoformat()}
 
 
 def proposal_view(ops: Any, today: dt.date, now: dt.datetime) -> views.CycleProposalView | None:

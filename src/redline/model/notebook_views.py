@@ -475,10 +475,6 @@ class BoardToday(TypedDict):
     race: Race | None
 
 
-class TodayView(BoardToday):
-    strength: StrengthOffer
-
-
 class Entry(TypedDict):
     """An archived card, as listed."""
 
@@ -1180,6 +1176,21 @@ class PlanProposalSummary(TypedDict):
     starts_on: str
     peak_km: float
     expires_on: str
+
+
+class TodayTodo(TypedDict):
+    """What waits for the athlete besides the day itself, each item once it applies."""
+
+    #: The following week while its program is not written: the athlete may state its days.
+    next_week: str | None
+    #: The review of the current week, else of the previous one, once written.
+    review: Entry | None
+    proposal: PlanProposalSummary | None
+
+
+class TodayView(BoardToday):
+    strength: StrengthOffer
+    todo: TodayTodo
 
 
 class PlanView(TypedDict):

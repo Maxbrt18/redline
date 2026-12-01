@@ -2652,88 +2652,6 @@ public extension Notebook {
         }
     }
 
-    struct TodayView: Codable, Hashable, Sendable {
-        public let date: String
-        public let week: String
-        public let plan: PlanNote
-        public let sessions: [SessionItem]
-        public let extra: [UnplannedFact]
-        public let tomorrow: Tomorrow
-        public let strip: [StripDay]
-        public let totals: Totals
-        public let asks: [Ask]
-        public let ahead: [SessionItem]
-        public let pain: PainTrend
-        public let race: Race?
-        public let strength: StrengthOffer
-
-        public init(date: String, week: String, plan: PlanNote, sessions: [SessionItem], extra: [UnplannedFact], tomorrow: Tomorrow, strip: [StripDay], totals: Totals, asks: [Ask], ahead: [SessionItem], pain: PainTrend, race: Race? = nil, strength: StrengthOffer) {
-            self.date = date
-            self.week = week
-            self.plan = plan
-            self.sessions = sessions
-            self.extra = extra
-            self.tomorrow = tomorrow
-            self.strip = strip
-            self.totals = totals
-            self.asks = asks
-            self.ahead = ahead
-            self.pain = pain
-            self.race = race
-            self.strength = strength
-        }
-
-        enum CodingKeys: String, CodingKey {
-            case date = "date"
-            case week = "week"
-            case plan = "plan"
-            case sessions = "sessions"
-            case extra = "extra"
-            case tomorrow = "tomorrow"
-            case strip = "strip"
-            case totals = "totals"
-            case asks = "asks"
-            case ahead = "ahead"
-            case pain = "pain"
-            case race = "race"
-            case strength = "strength"
-        }
-
-        public init(from decoder: any Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            date = try container.decode(String.self, forKey: .date)
-            week = try container.decode(String.self, forKey: .week)
-            plan = try container.decode(PlanNote.self, forKey: .plan)
-            sessions = try container.decode([SessionItem].self, forKey: .sessions)
-            extra = try container.decode([UnplannedFact].self, forKey: .extra)
-            tomorrow = try container.decode(Tomorrow.self, forKey: .tomorrow)
-            strip = try container.decode([StripDay].self, forKey: .strip)
-            totals = try container.decode(Totals.self, forKey: .totals)
-            asks = try container.decode([Ask].self, forKey: .asks)
-            ahead = try container.decode([SessionItem].self, forKey: .ahead)
-            pain = try container.decode(PainTrend.self, forKey: .pain)
-            race = try container.decode(Race?.self, forKey: .race)
-            strength = try container.decode(StrengthOffer.self, forKey: .strength)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(date, forKey: .date)
-            try container.encode(week, forKey: .week)
-            try container.encode(plan, forKey: .plan)
-            try container.encode(sessions, forKey: .sessions)
-            try container.encode(extra, forKey: .extra)
-            try container.encode(tomorrow, forKey: .tomorrow)
-            try container.encode(strip, forKey: .strip)
-            try container.encode(totals, forKey: .totals)
-            try container.encode(asks, forKey: .asks)
-            try container.encode(ahead, forKey: .ahead)
-            try container.encode(pain, forKey: .pain)
-            try container.encode(race, forKey: .race)
-            try container.encode(strength, forKey: .strength)
-        }
-    }
-
     struct Entry: Codable, Hashable, Sendable {
         public let id: String
         public let kind: String
@@ -6809,6 +6727,125 @@ public extension Notebook {
             try container.encode(startsOn, forKey: .startsOn)
             try container.encode(peakKm, forKey: .peakKm)
             try container.encode(expiresOn, forKey: .expiresOn)
+        }
+    }
+
+    struct TodayTodo: Codable, Hashable, Sendable {
+        public let nextWeek: String?
+        public let review: Entry?
+        public let proposal: PlanProposalSummary?
+
+        public init(nextWeek: String? = nil, review: Entry? = nil, proposal: PlanProposalSummary? = nil) {
+            self.nextWeek = nextWeek
+            self.review = review
+            self.proposal = proposal
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case nextWeek = "next_week"
+            case review = "review"
+            case proposal = "proposal"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            nextWeek = try container.decode(String?.self, forKey: .nextWeek)
+            review = try container.decode(Entry?.self, forKey: .review)
+            proposal = try container.decode(PlanProposalSummary?.self, forKey: .proposal)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(nextWeek, forKey: .nextWeek)
+            try container.encode(review, forKey: .review)
+            try container.encode(proposal, forKey: .proposal)
+        }
+    }
+
+    struct TodayView: Codable, Hashable, Sendable {
+        public let date: String
+        public let week: String
+        public let plan: PlanNote
+        public let sessions: [SessionItem]
+        public let extra: [UnplannedFact]
+        public let tomorrow: Tomorrow
+        public let strip: [StripDay]
+        public let totals: Totals
+        public let asks: [Ask]
+        public let ahead: [SessionItem]
+        public let pain: PainTrend
+        public let race: Race?
+        public let strength: StrengthOffer
+        public let todo: TodayTodo
+
+        public init(date: String, week: String, plan: PlanNote, sessions: [SessionItem], extra: [UnplannedFact], tomorrow: Tomorrow, strip: [StripDay], totals: Totals, asks: [Ask], ahead: [SessionItem], pain: PainTrend, race: Race? = nil, strength: StrengthOffer, todo: TodayTodo) {
+            self.date = date
+            self.week = week
+            self.plan = plan
+            self.sessions = sessions
+            self.extra = extra
+            self.tomorrow = tomorrow
+            self.strip = strip
+            self.totals = totals
+            self.asks = asks
+            self.ahead = ahead
+            self.pain = pain
+            self.race = race
+            self.strength = strength
+            self.todo = todo
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case date = "date"
+            case week = "week"
+            case plan = "plan"
+            case sessions = "sessions"
+            case extra = "extra"
+            case tomorrow = "tomorrow"
+            case strip = "strip"
+            case totals = "totals"
+            case asks = "asks"
+            case ahead = "ahead"
+            case pain = "pain"
+            case race = "race"
+            case strength = "strength"
+            case todo = "todo"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            date = try container.decode(String.self, forKey: .date)
+            week = try container.decode(String.self, forKey: .week)
+            plan = try container.decode(PlanNote.self, forKey: .plan)
+            sessions = try container.decode([SessionItem].self, forKey: .sessions)
+            extra = try container.decode([UnplannedFact].self, forKey: .extra)
+            tomorrow = try container.decode(Tomorrow.self, forKey: .tomorrow)
+            strip = try container.decode([StripDay].self, forKey: .strip)
+            totals = try container.decode(Totals.self, forKey: .totals)
+            asks = try container.decode([Ask].self, forKey: .asks)
+            ahead = try container.decode([SessionItem].self, forKey: .ahead)
+            pain = try container.decode(PainTrend.self, forKey: .pain)
+            race = try container.decode(Race?.self, forKey: .race)
+            strength = try container.decode(StrengthOffer.self, forKey: .strength)
+            todo = try container.decode(TodayTodo.self, forKey: .todo)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(date, forKey: .date)
+            try container.encode(week, forKey: .week)
+            try container.encode(plan, forKey: .plan)
+            try container.encode(sessions, forKey: .sessions)
+            try container.encode(extra, forKey: .extra)
+            try container.encode(tomorrow, forKey: .tomorrow)
+            try container.encode(strip, forKey: .strip)
+            try container.encode(totals, forKey: .totals)
+            try container.encode(asks, forKey: .asks)
+            try container.encode(ahead, forKey: .ahead)
+            try container.encode(pain, forKey: .pain)
+            try container.encode(race, forKey: .race)
+            try container.encode(strength, forKey: .strength)
+            try container.encode(todo, forKey: .todo)
         }
     }
 
