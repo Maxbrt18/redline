@@ -118,6 +118,14 @@ def test_the_effort_the_type_aims_at_is_rendered_next_to_its_pace():
     assert uncalibrated is not None and (uncalibrated.pace_s, uncalibrated.rpe) == (None, None)
 
 
+@pytest.mark.parametrize("slug", ["goal-pace-3min", "goal-pace-10min", "goal-pace-15min"])
+def test_race_pace_repetitions_show_their_effort_next_to_the_goal_pace(slug):
+    key = _key(IntensityRef.GOAL_PACE, (99, 101), rep_seconds=600, session_type=slug)
+    rendered = PACING.key(key, _trame())
+    assert rendered is not None and rendered.pace_s is not None
+    assert rendered.rpe == Range(7, 7.5)
+
+
 def test_a_key_session_without_an_intensity_renders_nothing():
     key = generator.Key("2031-W10", 1, "test", KeyRole.TEST)
     assert PACING.key(key, _trame()) is None
