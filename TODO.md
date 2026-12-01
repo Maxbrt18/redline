@@ -13,3 +13,8 @@ item about one instance (a goal time, a race to declare) belongs in that instanc
   reconnaissance before the race.
 - Make the coach write more naturally in Messenger: its messages read stiff and odd today.
   Review the prompts and wording under `src/redline/coach/fr/` for tone.
+- Let the coach propose one more run a week (G7 of the session-types design) when the gate,
+  pain and mornings have stayed green for several weeks. A proposal only: the runs a week
+  stay the athlete's declaration.
+- Give long run formats to the 10 km specific block and to the trail templates: their long
+  run stays easy since `[[long_run_format]]` covers only the general and development phases.
