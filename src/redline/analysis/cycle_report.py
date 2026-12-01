@@ -5,8 +5,8 @@ The candidates are generated from the athlete's real state, the store read once
 (`redline.analysis.cycle_inputs`): for the active goal, the preparation's candidates;
 without one, a block of the general preparation at the default level, or another kind or
 level when asked. Each week shows its phase, deload, volume, long run and key sessions,
-with today's paces rendered from the calibration in force; the fitness lines follow the
-header (`redline.analysis.fitness_report`).
+with today's paces rendered from the calibration in force (`redline.model.pacing`); the
+fitness lines follow the header (`redline.analysis.fitness_report`).
 
 The review reads the active version's next week, and is told when the goal's preparation
 window is open while another cycle is in force: entering a preparation is the athlete's.
@@ -30,9 +30,11 @@ from redline.model import (
 )
 from redline.model import plan_generator as generator
 from redline.model import race as race_model
-from redline.model.cycle_templates import CycleTemplates, Intensity
+from redline.model.cycle_templates import CycleTemplates
 from redline.model.cycles import CycleVersion
 from redline.model.errors import ConfigError, InputError
+from redline.model.intensity import Rendered
+from redline.model.pacing import Pacing
 from redline.model.plan_generator import Key, Trame, Week
 from redline.model.progression import Dose
 from redline.model.vocabulary import CycleKind, GeneralLevel, KeyRole
@@ -54,23 +56,25 @@ def _dose(dose: Dose | None) -> str:
                             recovery=_clock(dose.get("recovery_seconds") or 0))
 
 
-def _intensity(found: Intensity | None, refs: intensity.References) -> str:
-    if found is None:
+def _intensity(rendered: Rendered | None) -> str:
+    if rendered is None:
         return ""
-    rendered = intensity.render(found.ref, found.band, refs)
+    rpe = (text.RPE.format(low=text.number(rendered.rpe.low),
+                           high=text.number(rendered.rpe.high))
+           if rendered.rpe is not None else None)
     if rendered.pace_s is not None:
-        return text.PACE.format(fast=_clock(rendered.pace_s.high),
+        pace = text.PACE.format(fast=_clock(rendered.pace_s.high),
                                 slow=_clock(rendered.pace_s.low))
-    if rendered.rpe is not None:
-        return text.RPE.format(low=text.number(rendered.rpe.low),
-                               high=text.number(rendered.rpe.high))
+        return text.PACE_AND_RPE.format(pace=pace, rpe=rpe) if rpe else pace
+    if rpe is not None:
+        return rpe
     if rendered.hr_bpm is not None:
         return text.HEART_RATE.format(low=f"{rendered.hr_bpm.low:.0f}",
                                       high=f"{rendered.hr_bpm.high:.0f}")
     return text.UNCALIBRATED
 
 
-def _key(key: Key, refs: intensity.References) -> str:
+def _key(key: Key, trame: Trame, pacing: Pacing) -> str:
     if key.role == KeyRole.TEST:
         return text.TEST
     if key.role == KeyRole.FIRST:
@@ -83,14 +87,15 @@ def _key(key: Key, refs: intensity.References) -> str:
                                              level=key.level,
                                              slot=text.SLOT_ROLES.get(str(key.slot_role), "")),
                            dose=_dose(key.dose),
-                           intensity=_intensity(key.intensity, refs)).strip()
+                           intensity=_intensity(pacing.key(key, trame))).strip()
 
 
-def week_line(week: Week, keys: list[Key], refs: intensity.References) -> str:
-    segment = (text.SEGMENT.format(km=week.segment.km,
-                                   intensity=_intensity(week.segment.intensity, refs))
+def week_line(week: Week, trame: Trame, pacing: Pacing) -> str:
+    segment = (text.SEGMENT.format(km=week.segment.km, intensity=_intensity(
+        pacing.render(week.segment.intensity, trame, week.label)))
                if week.segment else "")
-    listed = "; ".join(_key(key, refs) for key in keys)
+    listed = "; ".join(_key(key, trame, pacing) for key in trame.keys
+                       if key.week == week.label)
     return text.WEEK.format(
         week=week.label, phase=text.PHASES[week.phase], deload=text.DELOAD if week.deload else "",
         volume=week.volume_km,
@@ -109,9 +114,8 @@ def _risks(trame: Trame) -> str:
         for risk in trame.risks))
 
 
-def _weeks(trame: Trame, refs: intensity.References) -> list[str]:
-    return [week_line(week, [key for key in trame.keys if key.week == week.label], refs)
-            for week in trame.weeks]
+def _weeks(trame: Trame, pacing: Pacing) -> list[str]:
+    return [week_line(week, trame, pacing) for week in trame.weeks]
 
 
 def header(trame: Trame) -> list[str]:
@@ -132,7 +136,7 @@ def header(trame: Trame) -> list[str]:
     return lines
 
 
-def render(trames: list[Trame], refs: intensity.References,
+def render(trames: list[Trame], pacing: Pacing,
            fitness: list[str] | None = None) -> list[str]:
     """The trames as the coach reads them, candidate by candidate."""
     lines = [*header(trames[0]), *(fitness or [])]
@@ -144,7 +148,7 @@ def render(trames: list[Trame], refs: intensity.References,
                                                every=trame.levers.deload_every,
                                                second=text.SECOND[trame.levers.second_quality]))
         lines.append(_risks(trame))
-        lines += _weeks(trame, refs)
+        lines += _weeks(trame, pacing)
     return lines
 
 
@@ -156,6 +160,14 @@ def references(store: Any, goal: race_model.Goal | None) -> intensity.References
     return calibration.references(calibration_model.in_force(store.calibration_rows()),
                                   critical_speed.settings(), speed, athlete.hr_rest,
                                   athlete.hr_max)
+
+
+def pacing(store: Any, goal: race_model.Goal | None) -> Pacing:
+    """What a trame's intensities are rendered through today: the references, the
+    instance's templates and catalogue."""
+    vault = paths.vault_root()
+    return Pacing(references(store, goal), cycle_templates.load(vault),
+                  session_types.load(vault))
 
 
 def _goal_ahead(store: Any, today: dt.date) -> race_model.Race | None:
@@ -203,7 +215,7 @@ def candidates(store: Any, today: dt.date, kind: CycleKind | None,
         trames = [generator.recovery(recovery, inputs)]
     else:
         trames = [generator.rebuild(templates.rebuild, inputs)]
-    return render(trames, references(store, goal), fitness_report.lines(store, today, goal))
+    return render(trames, pacing(store, goal), fitness_report.lines(store, today, goal))
 
 
 def version_line(version: CycleVersion) -> str:
@@ -218,10 +230,9 @@ def shown(store: Any, version: CycleVersion, today: dt.date) -> list[str]:
     """The version in force, whole, as the coach reads it."""
     race = _goal_ahead(store, today)
     goal = race.goal if race is not None else None
-    refs = references(store, goal)
     trame = version.trame
     return [version_line(version), *header(trame), *fitness_report.lines(store, today, goal),
-            _risks(trame), *_weeks(trame, refs)]
+            _risks(trame), *_weeks(trame, pacing(store, goal))]
 
 
 def window_line(store: Any, templates: CycleTemplates, version: CycleVersion | None,
@@ -265,8 +276,8 @@ def review_lines(store: Any, week: str, today: dt.date) -> list[str]:
         if found is not None:
             _, bound = found
             race = _goal_ahead(store, today)
-            lines.append(week_line(bound, version.keys_of(bound.label),
-                                   references(store, race.goal if race else None)))
+            lines.append(week_line(bound, version.trame,
+                                   pacing(store, race.goal if race else None)))
         else:
             lines.append(text.NO_WEEK.format(week=iso_week.shift(week, 1)))
     else:

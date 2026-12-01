@@ -1,8 +1,8 @@
 """The Plan screen of the app, and the proposal it lets the athlete take.
 
 The cycle in force is shown whole, week by week: what each week may reach, what each week
-begun has run so far, and its key sessions, numbered as a session links to them, with today's intensities rendered from the
-calibration in force. The week in progress and the two after it say whether their program
+begun has run so far, and its key sessions, numbered as a session links to them, with
+today's intensities rendered from the calibration in force (`redline.model.pacing`). The week in progress and the two after it say whether their program
 is written, which the Week screen opens; beyond, the trame alone. A proposal still open is
 shown whole too, against the cycle it would replace, with the options the coach set aside.
 """
@@ -15,10 +15,11 @@ from collections.abc import Mapping
 from typing import Any
 
 from redline.analysis import cycle_report, ledger
-from redline.model import intensity, iso_week, rulebook, transitions
+from redline.model import iso_week, rulebook, transitions
 from redline.model import notebook_views as views
 from redline.model import race as race_model
 from redline.model.cycles import CycleVersion
+from redline.model.pacing import Pacing
 from redline.model.plan_generator import Key, Trame, Week
 from redline.model.vocabulary import CycleKind, KeyRole, PlanPhase
 
@@ -38,13 +39,13 @@ def _int(value: float | None) -> int | None:
     return None if value is None else round(value)
 
 
-def _key(key: Key, refs: intensity.References) -> views.PlanKey:
+def _key(key: Key, trame: Trame, pacing: Pacing) -> views.PlanKey:
     pace = rpe = None
-    if key.intensity is not None:
-        rendered = intensity.render(key.intensity.ref, key.intensity.band, refs)
+    rendered = pacing.key(key, trame)
+    if rendered is not None:
         if rendered.pace_s is not None:
             pace = [round(rendered.pace_s.low, 1), round(rendered.pace_s.high, 1)]
-        elif rendered.rpe is not None:
+        if rendered.rpe is not None:
             rpe = [rendered.rpe.low, rendered.rpe.high]
     dose = key.dose
     return {"position": key.position, "workout": key.workout, "role": _slug(key.role),
@@ -65,7 +66,7 @@ def _on_trame(planned: float, done: float, tolerance_pct: int | None) -> bool | 
     return abs(done - planned) <= planned * tolerance_pct / 100
 
 
-def _week(week: Week, trame: Trame, refs: intensity.References, current: str,
+def _week(week: Week, trame: Trame, pacing: Pacing, current: str,
           written: set[str], rows: list[ledger.Row]) -> views.PlanWeek:
     state = "done" if week.label < current else "current" if week.label == current else "upcoming"
     done = None if state == "upcoming" else _done_km(rows, week.label)
@@ -78,7 +79,8 @@ def _week(week: Week, trame: Trame, refs: intensity.References, current: str,
             "long_run_km": week.long_run_km,
             "qualities": week.qualities,
             "segment_km": week.segment.km if week.segment is not None else None,
-            "keys": [_key(key, refs) for key in trame.keys if key.week == week.label],
+            "keys": [_key(key, trame, pacing) for key in trame.keys
+                     if key.week == week.label],
             "state": _slug(state), "written": week.label in written}
 
 
@@ -103,7 +105,7 @@ class SessionKeys:
     def __init__(self, ops: Any) -> None:
         self.ops = ops
         self._versions: dict[str, CycleVersion | None] = {}
-        self._refs: intensity.References | None = None
+        self._pacing: Pacing | None = None
 
     def of(self, session: Mapping[str, Any]) -> views.SessionKey | None:
         position = session.get("key_position")
@@ -117,14 +119,15 @@ class SessionKeys:
         if place is None:
             return None
         key, phase, rank, count = place
-        return {"key": _key(key, self._references()), "phase": _slug(phase),
+        assert version is not None, "a key session is placed in its version's trame"
+        return {"key": _key(key, version.trame, self._paced()), "phase": _slug(phase),
                 "rank": rank, "count": count}
 
-    def _references(self) -> intensity.References:
-        if self._refs is None:
+    def _paced(self) -> Pacing:
+        if self._pacing is None:
             goal = race_model.active_goal(self.ops)
-            self._refs = cycle_report.references(self.ops, goal.goal if goal is not None else None)
-        return self._refs
+            self._pacing = cycle_report.pacing(self.ops, goal.goal if goal is not None else None)
+        return self._pacing
 
 
 def _risks(trame: Trame) -> list[views.PlanRisk]:
@@ -144,9 +147,9 @@ def _weeks(ops: Any, version: CycleVersion, today: dt.date) -> list[views.PlanWe
     near = {iso_week.shift(current, offset) for offset in range(DETAILED_WEEKS)}
     written = {label for label in near if ops.load_plan(label) is not None}
     goal = race_model.active_goal(ops)
-    refs = cycle_report.references(ops, goal.goal if goal is not None else None)
+    pacing = cycle_report.pacing(ops, goal.goal if goal is not None else None)
     rows = ledger.parse_ledger(ops)
-    return [_week(week, version.trame, refs, current, written, rows)
+    return [_week(week, version.trame, pacing, current, written, rows)
             for week in version.trame.weeks]
 
 

@@ -9,6 +9,8 @@ from conftest import CATALOGUE, TEST_VAULT
 
 from redline.model import cycle_templates
 from redline.model import plan_generator as generator
+from redline.model.intensity import References
+from redline.model.pacing import Pacing
 from redline.model.vocabulary import PlanPhase
 from redline.service import plan_view
 
@@ -39,6 +41,20 @@ def test_a_key_session_is_ranked_among_its_workout_in_its_phase(half, week, phas
 def test_a_session_whose_key_the_trame_lacks_has_no_place(half):
     assert plan_view.key_place(half, "2026-W43", 3) is None
     assert plan_view.key_place(half, "2027-W01", 1) is None
+
+
+def test_a_key_session_shows_its_pace_with_the_effort_its_type_aims_at(half):
+    pacing = Pacing(References(critical_speed_mps=4.0, goal_speed_mps=3.9),
+                    cycle_templates.load(TEST_VAULT), CATALOGUE)
+    key, *_ = plan_view.key_place(half, "2026-W43", 1)
+    shown = plan_view._key(key, half, pacing)
+    rendered = pacing.key(key, half)
+    assert shown["pace_s"] == [round(rendered.pace_s.low, 1), round(rendered.pace_s.high, 1)]
+    kind = CATALOGUE.named(key.session_type)
+    assert shown["rpe"] == [kind.rpe.low, kind.rpe.high]
+    reminder, *_ = plan_view.key_place(half, "2026-W43", 2)
+    assert (plan_view._key(reminder, half, pacing)["pace_s"],
+            plan_view._key(reminder, half, pacing)["rpe"]) == (None, None)
 
 
 @pytest.mark.parametrize(("planned", "done", "tolerance", "held"), [
