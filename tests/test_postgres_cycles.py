@@ -184,10 +184,9 @@ def test_the_weeks_a_taken_version_planned_low_are_not_a_start(store):
 
 
 def test_a_week_is_held_by_the_version_whose_trame_has_it(store):
-    assert store.first_cycle_week() is None and store.cycle_for_week("2030-W12") is None
+    assert store.cycle_for_week("2030-W12") is None
     first = _apply(store, _general(), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
     nxt = _apply(store, _general("2030-W16"), CycleCause.BLOCK_END, level=GeneralLevel.MAINTAIN)
-    assert store.first_cycle_week() == "2030-W12"
     assert store.cycle_for_week("2030-W15").id == first.id, "a superseded version keeps its weeks"
     assert store.cycle_for_week("2030-W16").id == nxt.id
     assert store.cycle_for_week("2030-W20") is None

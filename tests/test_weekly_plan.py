@@ -492,11 +492,8 @@ class NoFacts:
     def cycle_for_week(self, week):
         return None
 
-    def first_cycle_week(self):
-        return None
 
-
-def test_a_new_revision_does_not_persist_a_schema_version(monkeypatch, capsys):
+def test_a_new_revision_does_not_persist_a_schema_version(outside_the_cycle, monkeypatch, capsys):
     from conftest import load_script
 
     week_plan = load_script("week-plan")
@@ -522,7 +519,7 @@ def test_a_new_revision_does_not_persist_a_schema_version(monkeypatch, capsys):
     assert "text_contract" not in written["revision"]
 
 
-def test_a_new_revision_may_no_longer_carry_an_untyped_gate(monkeypatch):
+def test_a_new_revision_may_no_longer_carry_an_untyped_gate(outside_the_cycle, monkeypatch):
     """End to end: the contract the CLI stamps makes `when` mandatory, so an untyped
     observation gate written the old way is refused."""
     from conftest import load_script
@@ -549,7 +546,8 @@ def test_a_new_revision_may_no_longer_carry_an_untyped_gate(monkeypatch):
 
 
 @pytest.mark.parametrize("command", ["preview", "revise"])
-def test_plan_cli_distinguishes_preview_from_pending_application(command, monkeypatch, capsys):
+def test_plan_cli_distinguishes_preview_from_pending_application(outside_the_cycle,
+                                                                 command, monkeypatch, capsys):
     from unittest.mock import MagicMock
 
     from conftest import load_script
@@ -558,7 +556,6 @@ def test_plan_cli_distinguishes_preview_from_pending_application(command, monkey
     store = MagicMock()
     store.load_plan.return_value = None
     store.cycle_for_week.return_value = None
-    store.first_cycle_week.return_value = None
     fresh = written_today(number=1, sessions=[session()])
     fresh["gates"] = [gate(when="after")]
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(fresh)))
@@ -814,3 +811,17 @@ def test_a_first_revision_rises_against_the_last_revision_of_the_week_before():
         "w33-sam-sl", workout="long", distance_target_km=16.0, distance_cap_km=16.0)]}
     assert weekly_plan.week_rises(week_before, longer) == ["long run: 14 -> 16 km"]
     assert weekly_plan.week_rises(None, more) == [], "a first week compares with nothing"
+
+
+def test_a_week_no_cycle_version_holds_is_refused_unless_it_is_closed():
+    from redline.service import plan_revision
+
+    class Store:
+        def cycle_for_week(self, week):
+            return None
+
+    written = {"revision": 1, "computed_at": "2026-08-05T10:00:00+02:00"}
+    [refusal] = plan_revision.cycle_errors(Store(), "2026-W32", written, None, print)
+    assert "no cycle version holds the week" in refusal
+    assert plan_revision.cycle_errors(Store(), "2026-W33", written, None, print)
+    assert plan_revision.cycle_errors(Store(), "2026-W31", written, None, print) == []

@@ -83,8 +83,8 @@ def _done_km(rows: list[ledger.Row], week: str) -> float:
     return round(ledger.week_volume([row for row in rows if row.week == week]).km_run, 1)
 
 
-def _on_trame(planned: float, done: float, tolerance_pct: int | None) -> bool | None:
-    if tolerance_pct is None or planned <= 0:
+def _on_trame(planned: float, done: float, tolerance_pct: int) -> bool | None:
+    if planned <= 0:
         return None
     return abs(done - planned) <= planned * tolerance_pct / 100
 

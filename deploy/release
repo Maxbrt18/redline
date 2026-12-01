@@ -4,7 +4,9 @@
 #   deploy/release <ref> [--declarations <dir>]          a commit, tag or branch of origin
 #   deploy/release --rollback [--declarations <dir>]     the commit the last release replaced
 #
-# <dir> holds the redline.toml and/or rulebook.toml the target engine needs. The running
+# <dir> holds the declarations the target engine needs: redline.toml, rulebook.toml,
+# cycle_templates.toml, session_types.toml (the last two only when the instance replaces
+# the engine's). The running
 # engine refuses a key it does not know yet, so they cannot be written to the vault
 # before the release: the script checks them, writes and commits them in the vault while
 # the service is stopped, and puts the previous ones back if the release fails.
@@ -28,7 +30,7 @@ base_url="${REDLINE_LOCAL_URL:-http://127.0.0.1:8000}"
 extras="${REDLINE_EXTRAS:-cards,route}"
 state_dir="${REDLINE_RELEASE_STATE:-$HOME/.local/state/redline-release}"
 ready_attempts="${REDLINE_READY_ATTEMPTS:-30}"
-declaration_names=(redline.toml rulebook.toml)
+declaration_names=(redline.toml rulebook.toml cycle_templates.toml session_types.toml)
 
 die() {
   echo "release: $*" >&2

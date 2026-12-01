@@ -256,7 +256,8 @@ def test_an_easy_session_detail_serves_its_declared_shape(store, connect, monkey
 
 
 @needs_database
-def test_the_reorganise_routes_compute_then_write_the_next_revision(store, connect):
+def test_the_reorganise_routes_compute_then_write_the_next_revision(outside_the_cycle,
+                                                                    store, connect):
     seed_week(store)
     client, _, _ = connect(dt.datetime(2026, 10, 7, 8, 0, tzinfo=PARIS))
     days = [{"date": "2026-10-09", "kind": "off"}]

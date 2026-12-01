@@ -351,3 +351,19 @@ def test_a_window_is_open_when_one_day_of_the_week_falls_in_it(tmp_path):
         catalogue, slot(SessionIntent.FIRST_THRESHOLD, PlanPhase.SPECIFIC, days_to_race=days,
                         race_km=21.1))]
     assert open_on == list(range(10, 21))
+
+
+def test_vault_check_reads_the_instance_catalogue_or_the_engine_s(tmp_path):
+    from conftest import load_script
+
+    vault_check = load_script("vault-check")
+
+    def checked():
+        report = vault_check.Report(quiet=True)
+        vault_check.check_session_types(vault_check.Vault(root=tmp_path, files={}), report)
+        return report
+
+    assert checked().failed == 0, "an instance without the file reads the engine's"
+    (tmp_path / session_types.INSTANCE_NAME).write_text(TEXT.replace("version = 1",
+                                                                     "version = 2"))
+    assert checked().failed == 1

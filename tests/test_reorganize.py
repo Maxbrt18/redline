@@ -436,7 +436,7 @@ THURSDAY_AND_FRIDAY_OFF = {"days": [{"date": "2030-03-06", "kind": "off"},
                                     {"date": "2030-03-08", "kind": "off"}]}
 
 
-def test_taking_a_variant_writes_the_next_revision_with_its_evidence(seeded):
+def test_taking_a_variant_writes_the_next_revision_with_its_evidence(outside_the_cycle, seeded):
     from redline.service import reorganize as service
 
     number = service.take(seeded, WEEK, THURSDAY_AND_FRIDAY_OFF, expected=1, choice=0,
@@ -581,7 +581,7 @@ def test_a_request_to_the_coach_names_the_days_the_wish_and_the_command(seeded):
         service.ask(seeded, WEEK, {"days": []}, "nap", "", dt.date(2030, 3, 5))
 
 
-def test_a_proposal_is_checked_kept_shown_then_taken(seeded):
+def test_a_proposal_is_checked_kept_shown_then_taken(outside_the_cycle, seeded):
     from redline.service import reorganize as service
 
     stamp = "2030-03-05T12:00:00+01:00"
@@ -611,7 +611,8 @@ def test_a_proposal_that_breaks_a_rule_is_refused_before_it_is_kept(seeded):
         service.checked_proposals(seeded, WEEK, {"proposals": []}, "2030-03-05T12:00:00+01:00")
 
 
-def test_a_new_set_of_proposals_replaces_the_open_one_and_can_be_dismissed(seeded):
+def test_a_new_set_of_proposals_replaces_the_open_one_and_can_be_dismissed(outside_the_cycle,
+                                                                           seeded):
     from redline.service import reorganize as service
 
     stamp = "2030-03-05T12:00:00+01:00"
@@ -624,7 +625,8 @@ def test_a_new_set_of_proposals_replaces_the_open_one_and_can_be_dismissed(seede
     assert seeded.open_proposals(WEEK) == []
 
 
-def test_the_command_keeps_proposals_outside_a_turn(seeded, monkeypatch, tmp_path, capsys):
+def test_the_command_keeps_proposals_outside_a_turn(outside_the_cycle,
+                                                    seeded, monkeypatch, tmp_path, capsys):
     from conftest import load_script
 
     week_plan = load_script("week-plan")
@@ -637,7 +639,7 @@ def test_the_command_keeps_proposals_outside_a_turn(seeded, monkeypatch, tmp_pat
     assert len(seeded.open_proposals(WEEK)) == 1
 
 
-def test_proposals_staged_in_a_turn_appear_only_when_the_turn_applies(seeded):
+def test_proposals_staged_in_a_turn_appear_only_when_the_turn_applies(outside_the_cycle, seeded):
     from redline.model import commands
     from redline.service import reorganize as service
 

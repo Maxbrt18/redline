@@ -88,14 +88,6 @@ class Cycles(StoreBase):
                                       holding)
         return found[-1] if found else None
 
-    def first_cycle_week(self) -> str | None:
-        """The first week a taken version holds; the weeks before it have no version."""
-        with self.database.engine.connect() as connection:
-            return connection.execute(sa.select(sa.func.min(cycle_weeks.c.iso_week)).join(
-                cycle_versions, cycle_versions.c.id == cycle_weeks.c.cycle_version_id).where(
-                cycle_versions.c.athlete_id == self.athlete_id,
-                cycle_versions.c.taken_at.is_not(None))).scalar_one_or_none()
-
     def cycle_decision(self, version_id: uuid.UUID) -> dict | None:
         """The typed decision a version was written with."""
         with self.database.engine.connect() as connection:

@@ -221,3 +221,18 @@ def test_graded_permit_thresholds_need_the_permit_itself(tmp_path):
                      if not line.startswith(rulebook.PERMIT_PARAMETERS))
     with pytest.raises(rulebook.RulebookError, match="need the permit thresholds"):
         rulebook.load(_variant(tmp_path, text + "\n"))
+
+
+@pytest.mark.parametrize("key", ["cycle_ramp_max_pct", "cycle_long_step_max_pct",
+                                 "cycle_held_weeks", "cycle_start_weeks", "cycle_floor_pct",
+                                 "cycle_proposal_days", "cycle_week_tolerance_pct"])
+def test_every_week_is_planned_so_the_cycle_thresholds_are_required(tmp_path, key):
+    lines = [line for line in DEFAULT_TEXT.splitlines() if not line.startswith(f"{key} =")]
+    with pytest.raises(rulebook.RulebookError, match=f"{key}' missing"):
+        rulebook.load(_variant(tmp_path, "\n".join(lines) + "\n"))
+
+
+def test_the_retired_skeleton_keys_are_refused(tmp_path):
+    text = DEFAULT_TEXT.replace("cycle_ramp_max_pct", "skeleton_ramp_max_pct")
+    with pytest.raises(rulebook.RulebookError, match="skeleton_ramp_max_pct"):
+        rulebook.load(_variant(tmp_path, text))

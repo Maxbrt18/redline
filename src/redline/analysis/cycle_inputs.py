@@ -30,7 +30,6 @@ from redline.model import calibration as calibration_model
 from redline.model import iso_week, rulebook, session_kinds, week_days, week_settings
 from redline.model.cycle_templates import CycleTemplates
 from redline.model.cycle_transitions import Standing
-from redline.model.errors import ConfigError
 from redline.model.hypotheses import ClosedWeek
 from redline.model.plan_generator import Goal, Inputs
 from redline.model.progression import LEVEL
@@ -140,34 +139,15 @@ def firsts_done(store: Any) -> frozenset[str]:
                      and session.get("status") == SessionStatus.DONE)
 
 
-def declared() -> bool:
-    """Whether the rulebook declares what a trame is generated with."""
-    parameters = rulebook.current().parameters
-    return (parameters.cycle_held_weeks is not None
-            and parameters.cycle_start_weeks is not None
-            and parameters.skeleton_ramp_max_pct is not None
-            and parameters.skeleton_long_step_max_pct is not None)
-
-
-def _parameters() -> rulebook.Parameters:
-    parameters = rulebook.current().parameters
-    if not declared():
-        raise ConfigError("rulebook.toml declares no cycle thresholds (cycle_held_weeks, "
-                          "cycle_start_weeks, skeleton_ramp_max_pct, skeleton_long_step_max_pct)")
-    return parameters
-
-
 def _closed(today: dt.date, parameters: rulebook.Parameters) -> list[str]:
     """The closed weeks the start reads."""
     current = iso_week.of(today)
-    assert parameters.cycle_start_weeks is not None
     return [iso_week.shift(current, -offset)
             for offset in range(1, parameters.cycle_start_weeks + 1)]
 
 
 def _held(rows: list[ledger.Row], today: dt.date, parameters: rulebook.Parameters) -> float:
     current = iso_week.of(today)
-    assert parameters.cycle_held_weeks is not None
     weeks = [iso_week.shift(current, -offset)
              for offset in range(1, parameters.cycle_held_weeks + 1)]
     return max(_volumes(rows, weeks), default=0.0)
@@ -180,7 +160,7 @@ def _mean(rows: list[ledger.Row], weeks: list[str]) -> float | None:
 def standing(store: Any, templates: CycleTemplates, today: dt.date,
              planned_low: Collection[str]) -> Standing:
     """Where the athlete stands on `today`; `planned_low`: the weeks a cycle planned low."""
-    parameters = _parameters()
+    parameters = rulebook.current().parameters
     rows = ledger.parse_ledger(store)
     closed = _closed(today, parameters)
     floor = _held(rows, today, parameters) * templates.rebuild.floor_pct / 100
@@ -213,9 +193,7 @@ def _round(value: float | None) -> float | None:
 def inputs(store: Any, templates: CycleTemplates, today: dt.date) -> Inputs:
     """The inputs of a cycle starting the week after `today`."""
     book = rulebook.current()
-    parameters = _parameters()
-    assert parameters.skeleton_ramp_max_pct is not None
-    assert parameters.skeleton_long_step_max_pct is not None
+    parameters = rulebook.current().parameters
     rows = ledger.parse_ledger(store)
     current = iso_week.of(today)
     held = _held(rows, today, parameters)
@@ -229,8 +207,8 @@ def inputs(store: Any, templates: CycleTemplates, today: dt.date) -> Inputs:
                   and fresh is not None and (today - found.adopted_on).days <= fresh * 7)
     origin = iso_week.shift(current, 1)
     return Inputs(origin, round(start, 1), ledger.longest_recent(rows, today) or 0.0,
-                  round(held, 1), parameters.skeleton_ramp_max_pct,
-                  parameters.skeleton_long_step_max_pct,
+                  round(held, 1), parameters.cycle_ramp_max_pct,
+                  parameters.cycle_long_step_max_pct,
                   minutes(store, iso_week.monday(origin)), _easy_pace(rows, today),
                   calibrated, found.adopted_on if found else None,
                   lineages(store, book, today), parameters.quality_sessions_per_week,

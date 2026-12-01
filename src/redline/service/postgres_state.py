@@ -892,10 +892,7 @@ class PostgresStateStore(StateStore):
         """One cycle in force: the takeover of an instance without one, then the transition
         due, written and announced in the same transaction; the takeover is not announced.
         Then the plan review due: a goal's window that opens, a rebuild that ends while it
-        is open, or a preparation whose hypotheses fell (`redline.model.hypotheses`).
-        Off while the rulebook declares no cycle thresholds."""
-        if not cycle_inputs.declared():
-            return 0
+        is open, or a preparation whose hypotheses fell (`redline.model.hypotheses`)."""
         today = local.date()
         templates = cycle_templates.load(paths.vault_root())
         store.expire_cycle_proposals_in(connection, utc)

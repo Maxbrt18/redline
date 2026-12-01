@@ -31,7 +31,7 @@ from redline.analysis import cycle_choice, cycle_report
 from redline.coach.fr import cycle as text
 from redline.model import agent_input, commands, entrypoint, rulebook
 from redline.model import cycles as cycle_model
-from redline.model.errors import ConfigError, InputError
+from redline.model.errors import InputError
 from redline.model.vocabulary import CycleKind, GeneralLevel
 from redline.model.weekly_plan import DECISION_SCHEMA
 
@@ -99,8 +99,6 @@ def _write(store, args, today: dt.date) -> str:
     decision = _decision(args.decision)
     if args.command == "propose":
         days = rulebook.current().parameters.cycle_proposal_days
-        if days is None:
-            raise ConfigError("rulebook.toml declares no cycle_proposal_days")
         trame, race = cycle_choice.proposal(store, today, args.candidate, args.peak_km)
         expires = dt.datetime.combine(today + dt.timedelta(days=days), dt.time(23, 59),
                                       tzinfo=dt.UTC)

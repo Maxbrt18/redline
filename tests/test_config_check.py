@@ -44,3 +44,31 @@ def test_an_instance_without_its_declarations_is_refused(tmp_path):
     done = _check(tmp_path)
     assert done.returncode == 1
     assert "redline.toml not found" in done.stderr
+
+
+def test_a_rulebook_without_the_cycle_thresholds_stops_the_release(tmp_path):
+    vault = _declarations(tmp_path)
+    rulebook = vault / "rulebook.toml"
+    text = rulebook.read_text(encoding="utf-8")
+    rulebook.write_text(text.replace("cycle_held_weeks = 26\n", ""), encoding="utf-8")
+    done = _check(vault)
+    assert done.returncode == 1
+    assert "cycle_held_weeks" in done.stderr
+
+
+def test_cycle_templates_of_an_older_version_stop_the_release(tmp_path):
+    vault = _declarations(tmp_path)
+    templates = (FIXTURE / "cycle_templates.toml").read_text(encoding="utf-8")
+    (vault / "cycle_templates.toml").write_text(
+        templates.replace("version = 8", "version = 7", 1), encoding="utf-8")
+    done = _check(vault)
+    assert done.returncode == 1
+    assert "version 7" in done.stderr
+
+
+def test_an_instance_catalogue_the_engine_cannot_read_stops_the_release(tmp_path):
+    vault = _declarations(tmp_path)
+    (vault / "session_types.toml").write_text("version = 1\n", encoding="utf-8")
+    done = _check(vault)
+    assert done.returncode == 1
+    assert "session_types.toml" in done.stderr
