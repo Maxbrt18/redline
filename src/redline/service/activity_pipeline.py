@@ -292,7 +292,7 @@ class ActivityPipeline:
                 reps=(debrief.session_reps(laps, session) or [])
                 if debrief.is_quality(session) else [],
                 curve=grade_hr.curve_on(self.store, rows, row.date),
-                band_of=self._band_of(row.week))
+                band_of=self._band_of(row.week), portion_band=self._portion_band(row.week))
             self.store.store_debrief_verdict(activity_id, str(ruled.verdict),
                                              [finding.as_json() for finding in ruled.findings])
             return execution.render(ruled, cost)
@@ -321,6 +321,25 @@ class ActivityPipeline:
             rendered = pacing.segment(domain, version.trame, week, seconds)
             return None if rendered is None else rendered.pace_s
         return band
+
+    def _portion_band(self, week: str) -> Any:
+        """The pace band of the portion `week` ends its long run on, rendered from the
+        calibration in force; None without one. A failed read costs the verdict the band,
+        never the verdict."""
+        from redline.analysis import cycle_report
+        from redline.model import race as race_model
+
+        try:
+            version = self.store.cycle_for_week(week)
+            bound = version.week(week) if version is not None else None
+            if version is None or bound is None or bound.segment is None:
+                return None
+            goal = race_model.active_goal(self.store)
+            pacing = cycle_report.pacing(self.store, goal.goal if goal is not None else None)
+            return pacing.render(bound.segment.intensity, version.trame, week).pace_s
+        except Exception as exc:
+            log.warning("Portion band of %s not rendered: %s", week, exc)
+            return None
 
     def _cost(self, activity_id: int, session: dict | None) -> Cost | None:
         """What the run should have cost, as run and as prescribed, from the athlete's

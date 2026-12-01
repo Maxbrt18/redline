@@ -337,6 +337,8 @@ class FindingKind(StrEnum):
     SEGMENTS_FASTER = "segments_faster"
     #: Recoveries floated at an effort run faster than their pace band.
     FLOATS_FASTER = "floats_faster"
+    #: The portion a long run ends on run faster than its pace band.
+    PORTION_FASTER = "portion_faster"
     #: The dose run expects a clearly higher RPE than the dose prescribed: an execution
     #: choice, which receives the correction, never the RPE.
     RUN_ABOVE_PRESCRIPTION = "run_above_prescription"

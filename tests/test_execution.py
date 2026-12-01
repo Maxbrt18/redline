@@ -16,12 +16,12 @@ REFERENCE = 374.0
 
 
 def _judge(prescribed, legs, *, dplus=None, dminus=None, reference=REFERENCE, cost=None,
-           reps=(), curve=None, band_of=None):
+           reps=(), curve=None, band_of=None, portion_band=None):
     streams = synthetic_streams([list(leg) for leg in legs])
     splits = session_detail.km_splits(streams) or []
     return execution.judge(prescribed, splits, streams, dplus=dplus, dminus=dminus,
                            reference_pace_s=reference, cost=cost, reps=reps, curve=curve,
-                           band_of=band_of)
+                           band_of=band_of, portion_band=portion_band)
 
 
 def _kinds(ruled):
@@ -263,3 +263,20 @@ def test_a_climb_hr_high_is_a_second_sign():
                    curve=CURVE, cost=_cost(6, run=(4.3, 3, 5)))
     rpe = ruled.findings[-1]
     assert rpe.kind is FindingKind.RPE_ABOVE and RpeSign.CLIMB_HR_HIGH in rpe.signs
+
+
+def test_a_long_run_s_portion_faster_than_its_band_is_an_execution_gap():
+    finish = session(workout="long", portion_km=3.0, portion_domain="effort_marathon")
+    band = Range(305.0, 291.0)
+    legs = [FLAT] * 9 + [(1000, 296, 0, 85, 160)] * 3
+    assert _judge(finish, legs, portion_band=band).findings == ()
+    pushed = [FLAT] * 9 + [(1000, 296, 0, 85, 160), (1000, 270, 0, 85, 165),
+                           (1000, 268, 0, 85, 168)]
+    ruled = _judge(finish, pushed, portion_band=band)
+    assert _kinds(ruled) == [FindingKind.PORTION_FASTER]
+    assert ruled.findings[0].kms == (10, 11, 12) and ruled.verdict is DebriefVerdict.EXECUTION_GAP
+    rising = {**finish, "portion_rising": True}
+    assert _kinds(_judge(rising, pushed, portion_band=band)) == [FindingKind.PORTION_FASTER]
+    assert _judge(rising, [*pushed[:-1], (1000, 293, 0, 85, 160)], portion_band=band
+                  ).findings == (), "a rising portion is held to its band on its last km"
+    assert _judge(finish, pushed).findings == (), "no band, no judgement"
