@@ -1,11 +1,15 @@
 """The typed prescription of a run: relief, climb and descent intents, structure."""
 
 import pytest
+from conftest import CATALOGUE
 from test_weekly_plan import plan, revision, session
 
-from redline.model import prescription, weekly_plan
+from redline.model import prescription, session_types, weekly_plan
 from redline.model.schema import SchemaError
 from redline.model.vocabulary import ClimbIntent, SessionStructure
+
+#: The ladder at its smallest size, as the engine expands it.
+LADDER = session_types.payload(session_types.expand(CATALOGUE.named("mixed-ladder"), 18))
 
 
 def test_absent_fields_take_their_defaults():
@@ -128,7 +132,55 @@ def test_a_session_of_repetitions_types_its_dose_and_reads_it():
     ("threshold", {"level": 2}, "needs reps and rep_seconds"),
     ("easy", {"session_type": "threshold-5min", "level": 2},
      "only a session of repetitions types its dose"),
+    ("mixed", {"session_type": "mixed-ladder", "level": 0, "size": 18, "blocks": LADDER,
+               "rep_pace_s": 260}, "a session served in blocks types no repetitions"),
+    ("mixed", {"size": 18, "blocks": LADDER}, "only a session type is served in blocks"),
+    ("threshold", {"reps": 5, "rep_seconds": 300, "session_type": "threshold-5min",
+                   "level": 2, "size": 5}, "the size of a session served in blocks"),
 ])
 def test_a_contradictory_dose_is_refused(workout, overrides, message):
     found = prescription.errors(None, revision(sessions=[session(workout=workout, **overrides)]))
     assert any(message in problem for problem in found), found
+
+
+# ------------------------------------------------------------------ sessions served in blocks
+
+
+def test_a_session_served_in_blocks_reads_one_line_a_block_each_segment_at_its_effort():
+    ladder = session("w32-mar-mixte", workout="mixed", session_type="mixed-ladder", level=0,
+                     size=18, blocks=LADDER, demanding=True)
+    weekly_plan.validate(plan([ladder]))
+    assert prescription.errors(None, revision(sessions=[ladder])) == []
+    assert prescription.readout(ladder)[:3] == [
+        "8 min à l'effort de sa durée, récup 2 min trot",
+        "3 × (3 min à l'effort de sa durée, récup 1 min 30 trot)",
+        "1 min à l'effort de sa durée, récup 1 min trot"]
+    fartlek = session_types.payload(session_types.expand(CATALOGUE.named("fartlek-1-1"), 12))
+    assert prescription.blocks_of({"blocks": fartlek}) == [
+        "12 × (1 min à l'allure objectif, récup 1 min au premier seuil)"]
+    multi = session_types.payload(CATALOGUE.named("multi-pace").blocks)
+    assert prescription.blocks_of({"blocks": multi}, lambda domain, seconds: "vite") == [
+        "4 km vite, récup 3 min 30 trot puis 4 km vite, récup 3 min 30 trot puis 3 km vite "
+        "puis 1 km vite"], "a renderer replaces every effort"
+
+
+def test_the_engine_expands_the_blocks_of_a_session_type_and_keeps_those_a_plan_took():
+    named = session("w32-mar-mixte", workout="mixed", session_type="mixed-ladder", level=0,
+                    size=18)
+    [filled] = prescription.with_blocks(None, revision(sessions=[named]), CATALOGUE)["sessions"]
+    assert filled["blocks"] == LADDER
+    older = [{**LADDER[0], "repeat": 2}]
+    held = revision(sessions=[{**named, "blocks": older}])
+    [kept] = prescription.with_blocks(held, revision(sessions=[named]), CATALOGUE)["sessions"]
+    assert kept["blocks"] == older, "the same type at the same size keeps what was taken"
+    [grown] = prescription.with_blocks(held, revision(sessions=[{**named, "size": 19}]),
+                                       CATALOGUE)["sessions"]
+    assert grown["blocks"] == session_types.payload(
+        session_types.expand(CATALOGUE.named("mixed-ladder"), 19))
+    sizeless = {**named, "size": None}
+    assert prescription.with_blocks(None, revision(sessions=[sizeless]), CATALOGUE)[
+        "sessions"] == [sizeless], "a sized type without its size is left to be refused"
+    threshold = session(workout="threshold", reps=5, rep_seconds=300,
+                        session_type="threshold-5min", level=2)
+    assert prescription.with_blocks(None, revision(sessions=[threshold]), CATALOGUE)[
+        "sessions"] == [threshold], "a dose carries a type of one repeated segment"

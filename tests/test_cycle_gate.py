@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import uuid
 
@@ -18,6 +19,7 @@ from redline.model.vocabulary import (
     OverrideTarget,
     PlanPhase,
     RaceTerrain,
+    SessionIntent,
 )
 
 TEMPLATES = cycle_templates.parse(cycle_templates.DEFAULT.read_text(encoding="utf-8"),
@@ -35,8 +37,14 @@ def _version(trame) -> CycleVersion:
                         CycleCause.TRANSITION)
 
 
-def _general_frame(**kwargs) -> cycle_gate.Frame:
-    trame = generator.general(TEMPLATES.general_at(GeneralLevel.MAINTAIN), INPUTS, CATALOGUE)
+#: The catalogue without its mixed sessions: the general week's hard slot then serves the
+#: first threshold, a dose.
+NO_MIXED = dataclasses.replace(CATALOGUE, types=tuple(
+    kind for kind in CATALOGUE.types if kind.intent != SessionIntent.MIXED))
+
+
+def _general_frame(catalogue=NO_MIXED, **kwargs) -> cycle_gate.Frame:
+    trame = generator.general(TEMPLATES.general_at(GeneralLevel.MAINTAIN), INPUTS, catalogue)
     version = _version(trame)
     week = version.week(WEEK)
     return cycle_gate.Frame(version, week, PACING, frozenset({"p-step"}), **kwargs)
@@ -226,3 +234,43 @@ def test_the_week_s_reminder_rides_on_an_easy_run_at_its_level_never_as_a_qualit
     assert "above the key session's level 0" in cycle_gate.errors(
         frame, _revision(20, _threshold(), harder), None)[0]
 
+
+
+def _mixed(**fields):
+    """The general week's key session with the mixed sessions served: the ladder at level 0,
+    18 fast minutes, in blocks."""
+    kind = CATALOGUE.named("mixed-ladder")
+    return _session("q-1", "mixed", **{
+        "key_position": 1, "session_type": "mixed-ladder", "level": 0, "size": 18,
+        "blocks": session_types.payload(session_types.expand(kind, 18)), **fields})
+
+
+def test_a_session_served_in_blocks_runs_its_type_at_its_size_and_level():
+    frame = _general_frame(CATALOGUE)
+    key = next(key for key in frame.keys if key.position == 1)
+    assert (key.workout, key.session_type, key.size, key.dose) == ("mixed", "mixed-ladder",
+                                                                   18, None)
+    assert cycle_gate.errors(frame, _revision(20, _mixed()), None) == []
+    bigger = _mixed(size=19, blocks=session_types.payload(
+        session_types.expand(CATALOGUE.named("mixed-ladder"), 19)))
+    [refused] = cycle_gate.errors(frame, _revision(20, bigger), None)
+    assert "mixed-ladder at level 0 (size 19) above the key session's level 0" in refused
+    assert cycle_gate.errors(frame, _revision(20, {**bigger, "level": 1},
+                                              overrides=[("key_dose", "q-1")]), None) == [], \
+        "one level above, its size there, with an override"
+    [refused] = cycle_gate.errors(frame, _revision(20, _mixed(size=19)), None)
+    assert "the blocks are not those of mixed-ladder at size 19" in refused, \
+        "the blocks are the engine's expansion, never written apart from the size"
+    [refused] = cycle_gate.errors(frame, _revision(20, _mixed(size=None)), None)
+    assert "give its size" in refused
+
+
+def test_a_fixed_form_is_served_from_its_entry_level_only():
+    frame = _general_frame(CATALOGUE)
+    pyramid = CATALOGUE.named("mixed-pyramid")
+    fixed = _mixed(session_type="mixed-pyramid", size=None,
+                   blocks=session_types.payload(pyramid.blocks))
+    [refused] = cycle_gate.errors(frame, _revision(20, fixed), None)
+    assert "above the key session's level 0" in refused, "its entry level is 3"
+    [refused] = cycle_gate.errors(frame, _revision(20, {**fixed, "size": 21}), None)
+    assert "a fixed form; it takes no size" in refused

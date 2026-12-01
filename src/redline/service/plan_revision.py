@@ -14,7 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from redline.analysis import decision_state
 from redline.coach.fr import plan as wording
-from redline.model import prescription
+from redline.model import paths, prescription, session_types
 from redline.model.errors import ExternalError, RedlineError, StorageError
 from redline.model.schema import SchemaError
 from redline.model.weekly_plan import (
@@ -200,6 +200,8 @@ def checked(store, week: str, revision: dict, existing: dict | None, *, stamp: s
     # measurement that fails costs the register one snapshot, never the prescription.
     current.pop("state_snapshot", None)
     current.pop("draft", None)
+    previous = existing["revisions"][-1] if existing else None
+    current = prescription.with_blocks(previous, current, session_types.load(paths.vault_root()))
     try:
         current["state_snapshot"] = decision_state.snapshot(
             store, dt.date.fromisoformat(current["computed_at"][:10]))
@@ -209,7 +211,6 @@ def checked(store, week: str, revision: dict, existing: dict | None, *, stamp: s
     # to the coach on every prescriptive turn, and title/note go to the athlete's phone.
     # Judged here and not in `validate` because history is append-only: the same rule
     # applied to the whole plan would refuse today's revision because of yesterday's text.
-    previous = existing["revisions"][-1] if existing else None
     where = f"{week} revision {current['revision']}"
     mistakes = [
         *intention_errors(current, where),

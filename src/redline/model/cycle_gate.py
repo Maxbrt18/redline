@@ -34,7 +34,7 @@ from .pacing import Pacing
 from .plan_generator import Key, Week, work
 from .progression import Dose
 from .session_types import SessionTypes
-from .vocabulary import CycleKind, OverrideTarget, PlanPhase, SessionStatus
+from .vocabulary import CycleKind, OverrideTarget, PlanPhase, SessionStatus, SizeUnit
 
 #: A trame's figures are rounded to 0.1 km: a bound is met within this.
 EPSILON_KM = 0.05
@@ -42,6 +42,7 @@ EPSILON_KM = 0.05
 EPSILON_S = 0.5
 #: The dose variables a planned session states, as the key sessions name them.
 DOSE_VARIABLES = ("reps", "rep_seconds", "recovery_seconds")
+TYPE_VARIABLES = ("session_type", "level", "size", "blocks")
 
 
 @dataclass(frozen=True)
@@ -188,7 +189,7 @@ def _key_errors(frame: Frame, session: dict, before: dict | None, overrides: _Ov
         return [f"{at}: runs the key session {position}, a {key.workout}, as a "
                 f"{session.get('workout')}" + tail]
     problems: list[str] = []
-    if _changed(session, before, ("key_position", *DOSE_VARIABLES, "session_type", "level")):
+    if _changed(session, before, ("key_position", *DOSE_VARIABLES, *TYPE_VARIABLES)):
         problems += (_dose_errors(key, session, at, tail)
                      if key.session_type is None else
                      _level_errors(frame, key, session, overrides, at, tail))
@@ -222,26 +223,42 @@ def _dose_errors(key: Key, session: dict, at: str, tail: str) -> list[str]:
 def _level_errors(frame: Frame, key: Key, session: dict, overrides: _Overrides, at: str,
                   tail: str) -> list[str]:
     """A key session served from a type: a type of its intent the phase allows, at most
-    its level, the work at most the type's there; one level above with an override."""
+    its level, the work at most the type's there, or for a type served in blocks its size
+    at most the type's there (a fixed form, its entry level reached) and its blocks the
+    type's at that size; one level above with an override."""
     slug = session.get("session_type")
     if slug is None:
         return [f"{at}: runs a key session served from {key.session_type}; name its "
                 "session_type and level" + tail]
     kind = frame.catalogue.named(slug)
-    if (kind is None or kind.intent != key.intent or frame.week.phase not in kind.phases
-            or not session_types.repeated(kind)):
+    if kind is None or kind.intent != key.intent or frame.week.phase not in kind.phases:
         return [f"{at}: session_type {slug} is not a {key.intent} type of the "
                 f"{frame.week.phase} ({key.session_type} at level {key.level})" + tail]
     assert key.level is not None
     level, dose = int(session["level"]), _dose(session)
+    blocked = not session_types.repeated(kind)
+    if blocked:
+        size = session.get("size")
+        try:
+            expanded = session_types.payload(session_types.expand(kind, size))
+        except ValueError:
+            return [f"{at}: {slug} is served in blocks; give its size"
+                    if kind.size.unit != SizeUnit.FIXED else
+                    f"{at}: {slug} is a fixed form; it takes no size"]
+        if session.get("blocks") != expanded:
+            return [f"{at}: the blocks are not those of {slug} at size {size}" + tail]
 
     def within(ceiling: int) -> bool:
         if level > ceiling or ceiling > frame.catalogue.levels:
             return False
-        size = session_types.size_at(kind, ceiling, frame.catalogue.levels,
-                                     frame.week.volume_km)
-        return (dose is None or size is None
-                or work(dose) <= work(session_types.dose(kind, size)) + EPSILON_S)
+        if (kind.entry_level or 0) > ceiling:
+            return False
+        largest = session_types.size_at(kind, ceiling, frame.catalogue.levels,
+                                        frame.week.volume_km)
+        if blocked:
+            return largest is None or int(session["size"]) <= largest
+        return (dose is None or largest is None
+                or work(dose) <= work(session_types.dose(kind, largest)) + EPSILON_S)
 
     if within(key.level):
         return []
@@ -250,6 +267,7 @@ def _level_errors(frame: Frame, key: Key, session: dict, overrides: _Overrides, 
         return _override_errors(frame, found, OverrideTarget.KEY_DOSE, key.workout, at)
     return [f"{at}: {slug} at level {level}"
             + (f" ({work(dose):g} s of work)" if dose is not None else "")
+            + (f" (size {session['size']})" if blocked and session.get("size") else "")
             + f" above the key session's level {key.level}" + tail]
 
 

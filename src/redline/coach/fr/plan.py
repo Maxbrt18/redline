@@ -44,6 +44,29 @@ RECOVERY = ", récup {duration}"
 REP_PACE = ", à {pace}/km"
 MINUTES = "{minutes} min"
 SECONDS = "{seconds} s"
+METRES = "{metres} m"
+KILOMETRES = "{km} km"
+#: A block of a session served in blocks: its repetitions, then what it runs.
+BLOCK_REPEATED = "{repeat} × ({segments})"
+SEGMENT = "{length} {effort}"
+SEGMENTS_JOINED = " puis "
+SEGMENT_RECOVERY = ", récup {length} {kind}"
+#: The effort a segment is run at, by its domain (`vocabulary.PaceDomain`).
+DOMAINS = {
+    "steady": "en allure soutenue",
+    "first_threshold": "au premier seuil",
+    "effort_marathon": "à l'allure marathon",
+    "effort_half": "à l'allure semi",
+    "effort_10k": "à l'allure 10 km",
+    "effort_5k": "à l'allure 5 km",
+    "effort_3k": "à l'allure 3 km",
+    "goal_pace": "à l'allure objectif",
+    "by_duration": "à l'effort de sa durée",
+    "sprint": "en sprint relâché",
+}
+#: How a segment is recovered from, by its kind (`vocabulary.RecoveryKind`); a float
+#: recovery is run at its domain's effort.
+RECOVERY_KINDS = {"jog": "trot", "walk": "marche"}
 
 DONE = "fait"
 WITH_TRANSITION = ", transition {label}"
