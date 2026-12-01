@@ -45,6 +45,19 @@ def test_without_a_recovery_there_is_no_wer_load():
     assert rep_dose.wer([{"time_s": 1200, "dist_m": 4700}], 4.7, 1200, 50) is None
 
 
+def test_a_floated_recovery_costs_its_share_and_still_spaces_the_efforts():
+    jogged = reps(6, 60, 60, speed=1000 / 240)
+    floated = [{**rep, "recovery": {**rep["recovery"], "dist_m": 60 * 1000 / 270,
+                                    "domain": "first_threshold"}}
+               if "recovery" in rep else rep for rep in jogged]
+    km = sum(rep["dist_m"] + rep.get("recovery", {}).get("dist_m", 0) for rep in floated) / 1000
+    plain = rep_dose.wer(jogged, km, 11 * 60, 50)
+    cost = rep_dose.wer(floated, km, 11 * 60, 50)
+    assert plain is not None and cost is not None and cost > plain
+    alone = rep_dose.wer([floated[0]], km, 11 * 60, 50)
+    assert alone is not None, "a floated recovery is a recovery: the density term holds"
+
+
 def test_an_easy_warm_up_adds_nothing_and_a_brisk_one_its_share():
     session = 5 * 420 + 4 * 90
     work_km = (5 * 420 * T_PACE_MPS + 4 * 90 * 2.5) / 1000
@@ -66,6 +79,9 @@ class Store:
             laps += [{"distance_m": 1647, "moving_s": 420}, {"distance_m": 225, "moving_s": 90}]
         laps += [{"distance_m": 1647, "moving_s": 420}, {"distance_m": 1500, "moving_s": 540}]
         return {"distilled": {"id": activity_id, "sport": "Run", "laps": laps}}
+
+    def load_plan(self, week):
+        return None
 
 
 def test_a_quality_run_reads_its_vdot_from_the_efforts_before_it():

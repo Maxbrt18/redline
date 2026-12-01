@@ -307,12 +307,186 @@ def workout_reps(laps: Sequence[Lap]) -> list[dict] | None:
     return reps
 
 
+#: How far a lap's time may stray from the seconds its stretch declares, as a share, and
+#: in seconds for a short stretch; a lap's distance from the metres it declares (GPS).
+TIME_TOLERANCE = 0.15
+TIME_TOLERANCE_S = 10
+DISTANCE_TOLERANCE = 0.10
+#: The most laps one stretch may span: automatic laps inside a long segment.
+LAPS_PER_STRETCH = 12
+#: Strays within this share of each other are the same fit: the watch's own rounding.
+STRAY_STEP = 0.05
+#: A jogged or walked recovery is the athlete's to stretch: it fits up to this many times
+#: its declared length, plus a margin, and is never held to it.
+RECOVERY_STRETCH = 3
+RECOVERY_MARGIN_S = 60
+RECOVERY_MARGIN_M = 200
+
+
+@dataclass(frozen=True)
+class Stretch:
+    """A stretch a typed session declares, in the order it runs: a segment (`work`) or the
+    recovery after it, for seconds or metres. A segment, and a recovery floated at an
+    effort, carry their domain (`vocabulary.PaceDomain`); a segment its card label."""
+
+    work: bool
+    seconds: int | None
+    metres: int | None
+    domain: str | None = None
+    label: str = ""
+
+
+def _length_label(seconds: int | None, metres: int | None) -> str:
+    if seconds is not None:
+        minutes, rest = divmod(seconds, 60)
+        return f"{minutes}′{rest:02d}″" if minutes and rest else (
+            f"{minutes}′" if minutes else f"{rest}″")
+    assert metres is not None, "a stretch runs for seconds or metres"
+    return f"{metres // 1000} km" if metres >= 1000 and metres % 1000 == 0 else f"{metres} m"
+
+
+def stretches(session: dict | None) -> list[Stretch] | None:
+    """What a typed session declares, stretch by stretch: its blocks, or the repetitions of
+    its dose; the last segment's recovery is the cool-down's. None for a session that
+    declares neither."""
+    if not session:
+        return None
+    found: list[Stretch] = []
+    blocks = session.get("blocks")
+    if blocks:
+        for block in blocks:
+            repeat = int(block["repeat"])
+            for turn in range(repeat):
+                for segment in block["segments"]:
+                    seconds, metres = segment.get("seconds"), segment.get("metres")
+                    label = _length_label(seconds, metres) + (
+                        f" ({turn + 1}/{repeat})" if repeat > 1 else "")
+                    found.append(Stretch(True, seconds, metres, segment["domain"], label))
+                    recovery = segment.get("recovery")
+                    if recovery is not None:
+                        found.append(Stretch(False, recovery.get("seconds"),
+                                             recovery.get("metres"), recovery.get("domain")))
+    elif session.get("reps") and session.get("rep_seconds"):
+        reps, seconds = int(session["reps"]), int(session["rep_seconds"])
+        recovery = session.get("recovery_seconds")
+        for turn in range(reps):
+            found.append(Stretch(True, seconds, None,
+                                 label=f"{_length_label(seconds, None)} ({turn + 1}/{reps})"))
+            if recovery:
+                found.append(Stretch(False, int(recovery), None))
+    else:
+        return None
+    while found and not found[-1].work:
+        found.pop()
+    return found or None
+
+
+def _fits(stretch: Stretch, time_s: float, dist_m: float) -> float | None:
+    """How far laps of `time_s` and `dist_m` stray from the stretch, as a share; None
+    beyond its tolerance. A jogged or walked recovery strays by nothing within its
+    margin: only a segment and a floated recovery are held to their length."""
+    if not stretch.work and stretch.domain is None:
+        within = (time_s <= stretch.seconds * RECOVERY_STRETCH + RECOVERY_MARGIN_S
+                  if stretch.seconds is not None else
+                  dist_m <= (stretch.metres or 0) * RECOVERY_STRETCH + RECOVERY_MARGIN_M)
+        return 0.0 if within else None
+    if stretch.seconds is not None:
+        gap = abs(time_s - stretch.seconds)
+        if gap > max(stretch.seconds * TIME_TOLERANCE, TIME_TOLERANCE_S):
+            return None
+        return gap / stretch.seconds
+    assert stretch.metres is not None
+    gap = abs(dist_m - stretch.metres)
+    return None if gap > stretch.metres * DISTANCE_TOLERANCE else gap / stretch.metres
+
+
+def _aligned(phases: list[dict], expected: list[Stretch]) -> list[list[dict]] | None:
+    """The laps each stretch spans, in order, warm-up before and cool-down after left
+    out: consecutive laps whose time or distance fits the stretch's. A jogged or walked
+    recovery may span no lap (a stop the watch does not keep); a segment or a floated
+    recovery spans at least one. Of the alignments that fit, the one that strays least,
+    by steps of `STRAY_STEP`, then the one whose segments cover the most metres: a
+    segment is the fast part of its alternation. None when none fits."""
+    count, total = len(phases), len(expected)
+    worst = (float("inf"), 0.0)
+    # best[k][i]: (stray steps, -segment metres) to have matched k stretches ending at lap i.
+    best = [[worst] * (count + 1) for _ in range(total + 1)]
+    back: dict[tuple[int, int], int] = {}
+    for start in range(count + 1):
+        best[0][start] = (0.0, 0.0)
+    for k, stretch in enumerate(expected):
+        for i in range(count + 1):
+            here = best[k][i]
+            if here == worst:
+                continue
+            if not stretch.work and stretch.domain is None and here < best[k + 1][i]:
+                best[k + 1][i], back[(k + 1, i)] = here, i
+            time_s = dist_m = 0.0
+            for j in range(i, min(count, i + LAPS_PER_STRETCH)):
+                time_s += phases[j]["time_s"]
+                dist_m += phases[j]["dist_m"]
+                stray = _fits(stretch, time_s, dist_m)
+                if stray is None:
+                    continue
+                cost = (here[0] + round(stray / STRAY_STEP),
+                        here[1] - (dist_m if stretch.work else 0.0))
+                if cost < best[k + 1][j + 1]:
+                    best[k + 1][j + 1], back[(k + 1, j + 1)] = cost, i
+    end = min(range(count + 1), key=lambda i: best[total][i])
+    if best[total][end] == worst:
+        return None
+    spans: list[list[dict]] = []
+    i = end
+    for k in range(total, 0, -1):
+        previous = back[(k, i)]
+        spans.append(phases[previous:i])
+        i = previous
+    return list(reversed(spans))
+
+
+def declared_reps(laps: Sequence[Lap], session: dict | None) -> list[dict] | None:
+    """The segments of a typed session read from its laps against what it declares, each
+    with the recovery that follows it (`stretches`, `_aligned`); None when the session
+    declares nothing or its laps do not fit it."""
+    expected = stretches(session)
+    if expected is None:
+        return None
+    spans = _aligned(_phases(laps), expected)
+    if spans is None:
+        return None
+    reps: list[dict] = []
+    for stretch, span in zip(expected, spans, strict=True):
+        if stretch.work:
+            rep = _merge(span)
+            rep["label"] = stretch.label
+            if stretch.domain is not None:
+                rep["domain"] = stretch.domain
+            if stretch.seconds is not None:
+                rep["declared_s"] = stretch.seconds
+            reps.append(rep)
+        elif span:
+            recovery = _merge(span)
+            reps[-1]["recovery"] = {"time_s": recovery["time_s"], "dist_m": recovery["dist_m"],
+                                    **({"domain": stretch.domain} if stretch.domain else {})}
+    return reps
+
+
+def session_reps(laps: Sequence[Lap], session: dict | None) -> list[dict] | None:
+    """The repetitions of a run: read against what its session declares, or, for a
+    session of repetitions that declares none or whose laps do not fit it, read from the
+    laps alone (`workout_reps`). A session served in blocks is never read without them."""
+    declared = declared_reps(laps, session)
+    if declared is not None or (session or {}).get("blocks"):
+        return declared
+    return workout_reps(laps)
+
+
 def quality_card(laps: Sequence[Lap], session: dict | None,
                  date: str = "") -> dict | None:
     """The `redline chart-workout` payload for a quality session, else None."""
     if session is None or not is_quality(session):
         return None
-    reps = workout_reps(laps)
+    reps = session_reps(laps, session)
     if reps is None:
         return None
     card: dict[str, Any] = {"title": session.get("title") or text.SESSION, "reps": reps}

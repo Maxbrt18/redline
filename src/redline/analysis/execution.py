@@ -17,7 +17,11 @@ What the intents ask (`redline.model.prescription`):
 - `run_slow` names a walked climb; `power_hike` names a steep grade run and gives the
   share walked; `held` descents faster than the flat easy pace are an execution gap;
 - repetitions run faster than their typed pace (`rep_pace_s`) are an execution gap: the
-  pace is the prescription's, a faster one spends what the session was to keep.
+  pace is the prescription's, a faster one spends what the session was to keep;
+- the segments of a session served in blocks, and its recoveries floated at an effort,
+  run faster than the pace band their domain renders that week are an execution gap too;
+  slower is the cost's to tell, a jogged recovery is never judged, and a segment without
+  a band (no calibration of its reference) is not judged.
 
 The cost (`redline.analysis.expected_rpe`): a run whose dose expects an RPE above the
 prescribed session's range was run above its prescription, an execution choice that
@@ -41,6 +45,7 @@ from redline.analysis import climbs, easy_load, grade_hr
 from redline.analysis.expected_rpe import Expectation
 from redline.coach.fr import debrief as text
 from redline.model import prescription, rulebook, terrain
+from redline.model.cycle_templates import Range
 from redline.model.notebook_views import KmSplit
 from redline.model.streams import GAP_S, MOVING_MPS, WALK_CADENCE_PER_LEG, WALKED_SHARE
 from redline.model.vocabulary import (
@@ -49,6 +54,7 @@ from redline.model.vocabulary import (
     DescentIntent,
     FindingKind,
     FindingOwner,
+    PaceDomain,
     RpeSide,
     RpeSign,
 )
@@ -72,6 +78,8 @@ OWNERS = {
     FindingKind.CLIMB_WALKED: FindingOwner.NOTE,
     FindingKind.STEEP_WALKED_SHARE: FindingOwner.NOTE,
     FindingKind.REPS_FASTER: FindingOwner.ATHLETE,
+    FindingKind.SEGMENTS_FASTER: FindingOwner.ATHLETE,
+    FindingKind.FLOATS_FASTER: FindingOwner.ATHLETE,
     FindingKind.RUN_ABOVE_PRESCRIPTION: FindingOwner.ATHLETE,
     FindingKind.RPE_ABOVE: FindingOwner.BODY,
     FindingKind.RPE_BELOW: FindingOwner.NOTE,
@@ -315,6 +323,45 @@ def _reps(session: dict, reps: Sequence[dict]) -> list[Finding]:
                     tuple(number for number, _ in fast))]
 
 
+#: The pace band a segment's domain renders in the run's week, from its declared seconds:
+#: s/km, either end first; None without one.
+BandOf = Callable[[PaceDomain, "int | None"], "Range | None"]
+
+
+def _faster(kind: FindingKind, stretches: Sequence[tuple[int, dict, Range]]) -> list[Finding]:
+    """The stretches run faster than the fast end of their band beyond the GPS noise."""
+    fast = [(number, stretch, min(band.low, band.high)) for number, stretch, band in stretches
+            if stretch["dist_m"] > 0 and stretch["time_s"] * 1000 / stretch["dist_m"]
+            < min(band.low, band.high) * (1 - PACE_NOISE_PCT / 100)]
+    if not fast:
+        return []
+    metres = sum(stretch["dist_m"] for _, stretch, _ in fast)
+    seconds = sum(stretch["time_s"] for _, stretch, _ in fast)
+    reference = sum(end * stretch["dist_m"] for _, stretch, end in fast) / metres
+    return [Finding(kind, round(seconds * 1000 / metres), round(reference),
+                    tuple(number for number, _, _ in fast))]
+
+
+def _segments(session: dict, reps: Sequence[dict], band_of: BandOf | None) -> list[Finding]:
+    """The segments of a session served in blocks (`redline.model.debrief.declared_reps`),
+    and its floated recoveries, faster than the band their domain renders."""
+    if band_of is None or not session.get("blocks"):
+        return []
+    segments, floats = [], []
+    for number, rep in enumerate(reps, start=1):
+        band = band_of(PaceDomain(rep["domain"]), rep.get("declared_s")) \
+            if rep.get("domain") else None
+        if band is not None:
+            segments.append((number, rep, band))
+        recovery = rep.get("recovery") or {}
+        floated = band_of(PaceDomain(recovery["domain"]), None) \
+            if recovery.get("domain") else None
+        if floated is not None:
+            floats.append((number, recovery, floated))
+    return [*_faster(FindingKind.SEGMENTS_FASTER, segments),
+            *_faster(FindingKind.FLOATS_FASTER, floats)]
+
+
 def _above_prescription(cost: Cost | None) -> list[Finding]:
     if cost is None or cost.run is None or cost.prescribed is None:
         return []
@@ -349,10 +396,11 @@ def rpe_findings(cost: Cost | None, findings: Sequence[Finding]) -> list[Finding
 def judge(session: dict | None, splits: Sequence[KmSplit], streams: dict | None, *,
           dplus: float | None, dminus: float | None, reference_pace_s: float | None,
           hr_trusted: bool = True, cost: Cost | None = None,
-          reps: Sequence[dict] = (), curve: grade_hr.Curve | None = None) -> Execution:
+          reps: Sequence[dict] = (), curve: grade_hr.Curve | None = None,
+          band_of: BandOf | None = None) -> Execution:
     """The findings of a run against its prescription and the verdict they make; `reps`
     are the repetitions read from its laps, `curve` the athlete's easy HR by grade on
-    the day."""
+    the day, `band_of` the pace band of a segment's domain in the run's week."""
     if session is None:
         return Execution(DebriefVerdict.UNDETERMINED, ())
     findings = [*_relief(session, dplus, dminus),
@@ -361,6 +409,7 @@ def judge(session: dict | None, splits: Sequence[KmSplit], streams: dict | None,
                 *_climb_intent(session, streams),
                 *_descents(session, splits, reference_pace_s),
                 *_reps(session, reps),
+                *_segments(session, reps, band_of),
                 *_above_prescription(cost)]
     findings += rpe_findings(cost, findings)
     if any(finding.owner in (FindingOwner.ATHLETE, FindingOwner.ROUTE) for finding in findings):
@@ -419,6 +468,7 @@ def render(execution: Execution, cost: Cost | None = None) -> list[str]:
             pace=text.pace(finding.value), reference_pace=text.pace(finding.reference),
             kms=text.kilometres(finding.kms) if finding.kms else "",
             reps=", ".join(f"R{number}" for number in finding.kms),
+            numbers=", ".join(str(number) for number in finding.kms),
             share=round(finding.value * 100), signed=text.signed(
                 round((finding.value - finding.reference) / finding.reference * 100))
             if finding.reference else ""))

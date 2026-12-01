@@ -99,6 +99,9 @@ def test_the_pieces_are_the_recent_flat_runs_and_their_laps():
                     {"distance_m": 1500, "moving_s": 540}]
             return {"distilled": {"id": activity_id, "sport": "Run", "laps": laps}}
 
+        def load_plan(self, week):
+            return None
+
     rows = [ledger.Row(TODAY - dt.timedelta(days=3), "threshold", "strava:7", km=6.2,
                        hours=0.52),
             ledger.Row(TODAY - dt.timedelta(days=4), "easy", km=10, hours=1.0, dplus=400,

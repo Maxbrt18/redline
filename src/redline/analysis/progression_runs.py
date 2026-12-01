@@ -7,6 +7,9 @@ level it was served at (`level`), read from the revision in force on the day it 
 The level runs from 0 to the catalogue's top. Its readings are the declared RPE against
 the range its dose expects, the execution gaps of the debrief verdict, the reserve, the
 pain of the session, the next morning and the runs that follow.
+A session served in blocks is read against the RPE its type aims at until its kind
+calibrates an expected range, and on its execution only once its laps are read against
+its blocks.
 
 A rise passes no veto: the weeks of the taper, an assimilation week, a quality hold of
 rules n3 and n4, a gate that did not open on the closed week before.
@@ -147,7 +150,7 @@ def _over_range(history: expected_rpe.History | None, row: ledger.Row) -> float 
 def _blocks_over_range(catalogue: SessionTypes, session: dict,
                        row: ledger.Row) -> float | None:
     """A session served in blocks without an expected range: the declared RPE minus the
-    top of the RPE its type aims at, until its laps are read."""
+    top of the RPE its type aims at, until enough of its kind calibrate one."""
     kind = catalogue.named(session.get("session_type") or "")
     if kind is None or kind.rpe is None or row.rpe is None:
         return None
@@ -171,9 +174,10 @@ def runs(store: Any, rows: Sequence[ledger.Row], lineage: Lineage, family: Famil
         measured = _over_range(history, row)
         if measured is None and blocked:
             measured = _blocks_over_range(plans.catalogue, session, row)
+        read = not blocked or easy_load.stored_reps(store, row) is not None
         found.append((session, interval_exposure(
             rows, row, dose, zones, row.reserve, over_range=measured,
-            gaps=None if blocked else _gaps(store, row), executed=not blocked)))
+            gaps=_gaps(store, row) if read else None, executed=read)))
     return found
 
 

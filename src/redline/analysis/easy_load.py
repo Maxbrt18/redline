@@ -166,9 +166,24 @@ def group_of(store: Any, activity_id: int) -> bool | None:
     return None if count is None else int(count) > 1
 
 
+def planned_for(store: Any, row: Any) -> dict | None:
+    """The session of the run's kind planned on its day, in the revision in force."""
+    from redline.model import weekly_plan
+    from redline.model.vocabulary import SessionStatus
+
+    plan = store.load_plan(row.week)
+    if not plan:
+        return None
+    return next((session for session in weekly_plan.active(plan)["sessions"]
+                 if session.get("date") == row.date.isoformat()
+                 and session.get("workout") == row.type
+                 and session.get("status") != SessionStatus.CANCELLED), None)
+
+
 def stored_reps(store: Any, row: Any) -> list[dict] | None:
-    """The repetitions the kept laps of a captured run show
-    (`redline.model.debrief.workout_reps`); None without a capture or a clear alternation."""
+    """The repetitions the kept laps of a captured run show, read against the session
+    planned for it (`redline.model.debrief.session_reps`); None without a capture or a
+    reading."""
     from redline.model import debrief
 
     activity = strava_id(row.idempotency_key)
@@ -178,7 +193,7 @@ def stored_reps(store: Any, row: Any) -> list[dict] | None:
         laps = Activity.from_json(store.strava_intake(activity)["distilled"]).laps
     except Exception:  # no capture or an unreadable one: no repetitions are read
         return None
-    return debrief.workout_reps(laps)
+    return debrief.session_reps(laps, planned_for(store, row))
 
 
 def stored_profile(store: Any, activity_id: int) -> Profile | None:

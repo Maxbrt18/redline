@@ -7,6 +7,7 @@ from test_weekly_plan import session
 
 from redline.analysis import execution, expected_rpe, grade_hr
 from redline.evaluation.debrief_bench import synthetic_streams
+from redline.model.cycle_templates import Range
 from redline.model.vocabulary import DebriefVerdict, FindingKind, FindingOwner, RpeSide, RpeSign
 from redline.service import session_detail
 
@@ -15,11 +16,12 @@ REFERENCE = 374.0
 
 
 def _judge(prescribed, legs, *, dplus=None, dminus=None, reference=REFERENCE, cost=None,
-           reps=(), curve=None):
+           reps=(), curve=None, band_of=None):
     streams = synthetic_streams([list(leg) for leg in legs])
     splits = session_detail.km_splits(streams) or []
     return execution.judge(prescribed, splits, streams, dplus=dplus, dminus=dminus,
-                           reference_pace_s=reference, cost=cost, reps=reps, curve=curve)
+                           reference_pace_s=reference, cost=cost, reps=reps, curve=curve,
+                           band_of=band_of)
 
 
 def _kinds(ruled):
@@ -171,6 +173,43 @@ def test_repetitions_faster_than_their_pace_are_an_execution_gap():
     assert "R3 à 4:15/km pour 4:35/km" in execution.render(ruled)[-1]
     assert _judge(session(workout="threshold"), [FLAT], reps=pushed).findings == (), \
         "without a typed pace, the repetitions are compared within the session only"
+
+
+#: Bands by domain, s/km slowest first: the goal pace and the first threshold.
+BANDS = {"goal_pace": Range(258.0, 252.0), "first_threshold": Range(300.0, 286.0)}
+
+
+def _band(domain, seconds):
+    return BANDS.get(str(domain))
+
+
+def _fartlek(segment_paces, float_paces):
+    """Three minutes at the goal pace, each floated for a minute at the first threshold."""
+    return [{"time_s": 60.0, "dist_m": round(60_000 / pace), "label": f"1′ ({n}/3)",
+             "domain": "goal_pace", "declared_s": 60,
+             **({"recovery": {"time_s": 60.0, "dist_m": round(60_000 / floated),
+                              "domain": "first_threshold"}} if floated else {})}
+            for n, (pace, floated) in enumerate(zip(segment_paces, float_paces, strict=True),
+                                                start=1)]
+
+
+def test_segments_and_floats_faster_than_their_band_are_an_execution_gap():
+    served = session(workout="race-pace", session_type="fartlek-1-1", level=0, size=3,
+                     blocks=[{"repeat": 3, "segments": []}])
+    held = _fartlek((255, 253, 262), (295, 290, None))
+    assert _judge(served, [FLAT], reps=held, band_of=_band).findings == (), \
+        "within its band or slower: the cost tells"
+    pushed = _fartlek((255, 238, 240), (295, 250, None))
+    ruled = _judge(served, [FLAT], reps=pushed, band_of=_band)
+    assert _kinds(ruled) == [FindingKind.SEGMENTS_FASTER, FindingKind.FLOATS_FASTER]
+    assert ruled.findings[0].kms == (2, 3) and ruled.findings[1].kms == (2,)
+    assert ruled.verdict is DebriefVerdict.EXECUTION_GAP
+    lines = execution.render(ruled)
+    assert "segments plus rapides que leur allure : n° 2, 3 à 3:59/km pour 4:12/km" in lines[1]
+    assert "après les segments n° 2, à 4:10/km pour 4:46/km" in lines[2]
+    assert _judge(served, [FLAT], reps=pushed).findings == (), "no band, no judgement"
+    assert _judge(served, [FLAT], reps=pushed, band_of=lambda domain, seconds: None
+                  ).findings == (), "a domain the calibration does not render is not judged"
 
 
 def test_an_rpe_ruled_again_keeps_the_other_findings_and_reads_them_as_signs():

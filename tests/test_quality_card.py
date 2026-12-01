@@ -37,6 +37,61 @@ def test_the_threshold_of_the_15th_gives_four_reps_and_three_recoveries():
     assert card["reps"][0]["hr"] == 179.0
 
 
+def test_the_laps_are_read_against_the_dose_the_session_declares():
+    declared = {**THRESHOLD, "reps": 4, "rep_seconds": 180, "recovery_seconds": 180}
+    card = debrief.quality_card(THRESHOLD_ON_THE_15TH, declared, "15/10")
+    assert [(rep["label"], rep["time_s"]) for rep in card["reps"]] == [
+        ("3′ (1/4)", 184.0), ("3′ (2/4)", 182.0), ("3′ (3/4)", 181.0), ("3′ (4/4)", 186.0)]
+    assert card["reps"][1]["recovery"] == {"time_s": 283.0, "dist_m": 683.0}, \
+        "a jogged recovery is the athlete's to stretch"
+    other = {**declared, "rep_seconds": 600}
+    assert [rep["label"] for rep in debrief.quality_card(THRESHOLD_ON_THE_15TH, other)["reps"]] \
+        == ["R1", "R2", "R3", "R4"], "laps that do not fit a dose are read from the laps alone"
+
+
+LADDER = [{"repeat": 1, "segments": [{"domain": "by_duration", "seconds": 480,
+                                      "recovery": {"kind": "jog", "seconds": 120}}]},
+          {"repeat": 3, "segments": [{"domain": "by_duration", "seconds": 180,
+                                      "recovery": {"kind": "jog", "seconds": 90}}]},
+          {"repeat": 2, "segments": [{"domain": "by_duration", "seconds": 60,
+                                      "recovery": {"kind": "jog", "seconds": 60}}]}]
+
+
+def test_a_session_served_in_blocks_is_read_segment_by_segment():
+    laps = _laps(("15:00", 2.4, 140), ("4:12", 1.0, 160), ("3:48", 0.9, 165),
+                 ("2:00", 0.3, 150), ("3:02", 0.7, 170), ("1:30", 0.2, 150),
+                 ("2:58", 0.7, 172), ("1:35", 0.2, 150), ("3:00", 0.7, 173),
+                 ("1:30", 0.2, 150), ("1:00", 0.25, 175), ("1:00", 0.15, 150),
+                 ("0:59", 0.25, 176), ("10:00", 1.7, 145))
+    reps = debrief.session_reps(laps, {"workout": "mixed", "blocks": LADDER})
+    assert [(rep["label"], rep["time_s"], rep["domain"]) for rep in reps] == [
+        ("8′", 480.0, "by_duration"), ("3′ (1/3)", 182.0, "by_duration"),
+        ("3′ (2/3)", 178.0, "by_duration"), ("3′ (3/3)", 180.0, "by_duration"),
+        ("1′ (1/2)", 60.0, "by_duration"), ("1′ (2/2)", 59.0, "by_duration")]
+    assert reps[0]["dist_m"] == 1900.0, "two automatic laps make one segment"
+    assert "recovery" not in reps[-1], "the last recovery is the cool-down's"
+    assert debrief.session_reps(laps[:6], {"workout": "mixed", "blocks": LADDER}) is None, \
+        "a session served in blocks is never read from the laps alone"
+
+
+def test_a_floated_recovery_is_held_to_its_length_and_a_stop_spans_no_lap():
+    fartlek = [{"repeat": 3, "segments": [{"domain": "goal_pace", "seconds": 60, "recovery": {
+        "kind": "float", "seconds": 60, "domain": "first_threshold"}}]}]
+    laps = _laps(("12:00", 2.0, 140), ("1:00", 0.25, 165), ("1:00", 0.21, 160),
+                 ("1:01", 0.25, 166), ("1:00", 0.21, 161), ("0:59", 0.25, 167),
+                 ("8:00", 1.4, 145))
+    reps = debrief.session_reps(laps, {"workout": "race-pace", "blocks": fartlek})
+    assert [rep["recovery"] for rep in reps[:2]] == [
+        {"time_s": 60.0, "dist_m": 210.0, "domain": "first_threshold"},
+        {"time_s": 60.0, "dist_m": 210.0, "domain": "first_threshold"}]
+    long_float = [*laps[:2], *_laps(("2:30", 0.5, 160)), *laps[3:]]
+    assert debrief.session_reps(long_float, {"workout": "race-pace", "blocks": fartlek}) is None
+    stopped = {"workout": "threshold", "reps": 2, "rep_seconds": 300, "recovery_seconds": 60}
+    reps = debrief.session_reps(_laps(("10:00", 1.8, 140), ("5:00", 1.2, 170),
+                                      ("5:02", 1.2, 171), ("8:00", 1.3, 145)), stopped)
+    assert [rep["time_s"] for rep in reps] == [300.0, 302.0] and "recovery" not in reps[0]
+
+
 def test_auto_laps_of_a_continuous_run_are_not_reps():
     ef = _laps(*[("6:05", 1.0, 148)] * 6, ("6:20", 1.0, 150))
     assert debrief.workout_reps(ef) is None

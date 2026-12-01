@@ -16,7 +16,9 @@ the stretch adds nothing. Below CS, D′ is not drawn on: a threshold session co
 spent in the heavy domain, which the share of the limit time measures and a W′ balance
 would count as nothing.
 
-Without a VDOT, or without repetitions read on the laps, a session has no such dose.
+A recovery floated at an effort (a fartlek's, an alternation's) counts its share of the
+limit time like a repetition, and spaces the efforts like any recovery. Without a VDOT,
+or without repetitions read on the laps, a session has no such dose.
 """
 
 from __future__ import annotations
@@ -70,6 +72,10 @@ def wer(reps: Sequence[dict], km: float, seconds: float, points: float,
     if not reps or recovery_s <= 0:
         return None
     used = sum(_share(rep["dist_m"], rep["time_s"], points, fit) for rep in reps)
+    # A recovery floated at an effort costs its share of the limit time too; it still
+    # spaces the efforts, so it stays in the recoveries of the density term.
+    used += sum(_share(rep["recovery"]["dist_m"], rep["recovery"]["time_s"], points, fit)
+                for rep in reps if (rep.get("recovery") or {}).get("domain"))
     rest_m = km * 1000 - sum(rep["dist_m"] for rep in reps) - sum(
         rep["recovery"]["dist_m"] for rep in reps if "recovery" in rep)
     used += _share(rest_m, seconds - work_s - recovery_s, points, fit)
