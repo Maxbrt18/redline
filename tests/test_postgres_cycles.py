@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from conftest import CATALOGUE, reset_database
 from writes import write
 
-from redline.model import commands, cycle_templates
+from redline.model import commands, cycle_templates, session_types
 from redline.model import plan_generator as generator
 from redline.model.vocabulary import CycleCause, CycleKind, GeneralLevel
 from redline.service.postgres_state import PostgresStateStore
@@ -199,21 +199,24 @@ def test_a_session_keeps_the_key_session_it_runs_and_a_revision_its_overrides(st
     key = next(key for key in found.trame.keys if key.week == "2030-W12" and key.position == 1)
     overrides = [{"target": "key_dose", "session": "w12-q", "reason": "athlete_choice",
                   "prediction": "p-step"}]
+    assert key.session_type == "mixed-ladder" and key.blocks is not None
+    blocks = session_types.payload(key.blocks)
     written = store.append_plan_revision("2030-W12", revision(
         computed_at="2030-03-15T19:10:00+01:00", cycle_overrides=overrides,
-        sessions=[session("w12-q", date="2030-03-19", workout="threshold",
-                          key_position=key.position, reps=2, rep_seconds=600,
-                          recovery_seconds=60, session_type=key.session_type,
-                          level=key.level)]))
+        sessions=[session("w12-q", date="2030-03-19", workout="mixed",
+                          key_position=key.position, session_type=key.session_type,
+                          level=key.level, size=key.size, blocks=blocks)]))
     [read] = written["revisions"][-1]["sessions"]
     assert read["key_position"] == key.position
-    assert (read["session_type"], read["level"]) == (key.session_type, key.level)
-    assert key.session_type == "s1-repetitions" and key.size is not None
+    assert (read["session_type"], read["level"], read["size"]) == (key.session_type,
+                                                                   key.level, key.size)
+    assert read["blocks"] == blocks, "the blocks are kept as the engine expanded them"
+    assert store.cycle_version(found.id).trame.keys == found.trame.keys
     assert written["revisions"][-1]["cycle_overrides"] == overrides
     with pytest.raises(StorageError, match="no key session at position 5"):
         store.append_plan_revision("2030-W12", revision(
             2, computed_at="2030-03-16T19:10:00+01:00",
-            sessions=[session("w12-q", date="2030-03-19", workout="threshold",
+            sessions=[session("w12-q", date="2030-03-19", workout="mixed",
                               key_position=5)]))
 
 

@@ -289,7 +289,7 @@ def test_fast_minutes_expand_to_exactly_their_minutes(kind):
         assert session_types.fast_seconds(session_types.expand(kind, size)) == size * 60
 
 
-def test_a_key_session_is_served_from_the_types_of_one_repeated_segment():
+def test_only_the_types_of_one_repeated_segment_carry_a_dose():
     assert [kind.slug for kind in ENGINE.types if session_types.repeated(kind)
             and kind.intent != SessionIntent.SPEED] == [
         "s1-repetitions", "threshold-3min", "threshold-5min", "threshold-10min",
@@ -299,6 +299,18 @@ def test_a_key_session_is_served_from_the_types_of_one_repeated_segment():
         "reps=5, rep_seconds=300, recovery_seconds=60")
     with pytest.raises(ValueError, match="not one repeated segment"):
         session_types.dose(ENGINE.named("race-pace-blocks"), 5000)
+
+
+def test_expanded_blocks_are_stored_and_read_back_whole():
+    for kind in ENGINE.types:
+        blocks = session_types.expand(kind, session_types.size_at(kind, 3, ENGINE.levels, 60))
+        stored = session_types.payload(blocks)
+        assert session_types.blocks_of(stored) == blocks, kind.slug
+        assert "size" not in str(stored), "every size marker is replaced"
+    fartlek = session_types.payload(session_types.expand(ENGINE.named("fartlek-1-1"), 12))
+    assert fartlek == [{"repeat": 12, "segments": [
+        {"domain": "goal_pace", "seconds": 60,
+         "recovery": {"kind": "float", "seconds": 60, "domain": "first_threshold"}}]}]
 
 
 def slot(intent, phase, **values):
@@ -313,7 +325,10 @@ def served(found):
 def test_the_types_eligible_for_a_slot_follow_its_phase_race_and_intent():
     assert served(slot(SessionIntent.THRESHOLD, PlanPhase.GENERAL))[0] == "threshold-3min"
     assert served(slot(SessionIntent.RACE_PACE, PlanPhase.SPECIFIC, days_to_race=40,
-                       race_km=21.1)) == ["goal-pace-10min"]
+                       race_km=21.1)) == ["goal-3000s-relances", "multi-pace", "goal-pace-10min"]
+    assert served(slot(SessionIntent.MIXED, PlanPhase.GENERAL, level=2)) == ["mixed-ladder"]
+    assert served(slot(SessionIntent.MIXED, PlanPhase.GENERAL, level=3)) == [
+        "mixed-ladder", "mixed-pyramid"], "a fixed form from its entry level"
     assert served(slot(SessionIntent.RACE_PACE, PlanPhase.TAPER, days_to_race=6,
                        race_km=42.195)) == ["goal-pace-15min"]
     assert served(slot(SessionIntent.RACE_PACE, PlanPhase.SPECIFIC, race_km=None)) == []

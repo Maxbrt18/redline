@@ -17,7 +17,7 @@ import uuid
 from dataclasses import dataclass, fields
 from typing import Any
 
-from . import iso_week
+from . import iso_week, session_types
 from .cycle_templates import Intensity, Range
 from .plan_generator import (
     BUILD_PHASES,
@@ -153,7 +153,8 @@ def key_values(trame: Trame) -> list[dict]:
              "transition": key.transition,
              "intent": str(key.intent) if key.intent is not None else None,
              "session_type": key.session_type, "level": key.level, "size": key.size,
-             "slot_role": str(key.slot_role) if key.slot_role is not None else None}
+             "slot_role": str(key.slot_role) if key.slot_role is not None else None,
+             "blocks": session_types.payload(key.blocks) if key.blocks is not None else None}
             for key in trame.keys]
 
 
@@ -208,7 +209,8 @@ def _key(row: dict) -> Key:
                SessionIntent(row["intent"]) if row.get("intent") else None,
                row.get("session_type"), _optional_int(row.get("level")),
                _optional_int(row.get("size")),
-               SlotRole(row["slot_role"]) if row.get("slot_role") else None)
+               SlotRole(row["slot_role"]) if row.get("slot_role") else None,
+               session_types.blocks_of(row["blocks"]) if row.get("blocks") else None)
 
 
 def _optional_int(value: Any) -> int | None:

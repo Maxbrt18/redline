@@ -14,6 +14,7 @@ LABELS = {
     "threshold": ("seuil", "Seuil"),
     "hills": ("côtes", "Côtes"),
     "race-pace": ("allure", "Allure course"),
+    "mixed": ("mixte", "Séance mixte"),
     "strides": ("lignes", "Lignes"),
     "cadence": ("cad.", "Cadence"),
     "race": ("course", "Course"),

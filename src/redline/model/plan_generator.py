@@ -102,7 +102,9 @@ REBUILD_WEEKS_MAX = 16
 #: generated from the same inputs, template and catalogue bumps it and writes its line in
 #: `redline.coach.fr.cycle.GENERATIONS`. A preparation written by an older generation asks
 #: for a replan (`redline.model.hypotheses`).
-PLAN_GENERATION = 1
+PLAN_GENERATION = 2
+#: The Monday a slot's turns count weeks from.
+TURNS_FROM = dt.date(2001, 1, 1)
 
 
 class TrameRisk(StrEnum):
@@ -236,8 +238,9 @@ class Week:
 @dataclass(frozen=True)
 class Key:
     """A key session of the trame, in its week: a session type served at its intent's
-    level, the dose its size gives. A key session of a version generated from doses has a
-    dose and no type."""
+    level, the dose its size gives for a type of one repeated segment, else its blocks
+    expanded at its size. A key session of a version generated from doses has a dose and
+    no type."""
 
     week: str
     position: int
@@ -256,6 +259,9 @@ class Key:
     #: the reminder an easy run carries; None for a test, a first time or a version
     #: generated before the roles.
     slot_role: SlotRole | None = None
+    #: The type's blocks at its size when no dose carries them: a type of several
+    #: segments, of metres, of floated recoveries, or a fixed form.
+    blocks: tuple[session_types.Block, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -433,13 +439,19 @@ class _Server:
         self.served += 1
         self.run.add(kind.slug)
 
+    def _served(self, kind: session_types.SessionType, level: int) -> int:
+        """The level a type is served at: the intent's, one below the first time it is run
+        (rule n8). A fixed form is served only from its entry level, so the first time it
+        waits one level more."""
+        return level if kind.slug in self.run else max(level - 1, 0)
+
     def serve(self, slot: KeySlot, week: Week, position: int, *, climbs: bool, cut: int = 0,
               taken: Collection[SessionIntent] = ()) -> Key | None:
         """The key session the slot asks of `week`: its first intent a type serves, at the
         intent's level, one step up when the week climbs and the intent was served before,
         `cut` levels down; None when no intent finds a type, a risk."""
         top = self.catalogue.levels
-        for serve in slot.serve:
+        for serve in slot.order(self.inputs.runs(), _ordinal(week.label)):
             intent = serve.intent
             if intent in taken or intent not in session_kinds.KEY_WORKOUTS:
                 continue
@@ -453,20 +465,22 @@ class _Server:
                               self._days(week),
                               self.goal.distance_km if self.goal is not None else None)
             eligible = [kind for kind in session_types.eligible(self.catalogue, serving)
-                        if self._heavy_ok(kind, slot, week)]
+                        if self._heavy_ok(kind, slot, week)
+                        and (kind.entry_level or 0) <= self._served(kind, serving.level)]
             if not eligible:
                 continue
             kind = self._pick(eligible)
-            served = (serving.level if kind.slug in self.run
-                      else max(serving.level - 1, 0))
+            served = self._served(kind, serving.level)
             self.levels[intent], self.served_on[intent] = level, week.label
             self._record(kind)
             size = session_types.size_at(kind, served, top, week.volume_km)
-            assert size is not None
+            simple = size is not None and session_types.repeated(kind)
             return Key(week.label, position, session_kinds.KEY_WORKOUTS[intent],
                        KeyRole.FLAGSHIP if kind.flagship else KeyRole.KEY,
-                       session_types.dose(kind, size), serve.intensity, intent=intent,
-                       session_type=kind.slug, level=served, size=size, slot_role=slot.role)
+                       session_types.dose(kind, size) if simple and size is not None
+                       else None, serve.intensity, intent=intent, session_type=kind.slug,
+                       level=served, size=size, slot_role=slot.role,
+                       blocks=None if simple else session_types.expand(kind, size))
         first = slot.serve[0].intent
         if not any(risk.kind == TrameRisk.NO_SESSION_TYPE and risk.intent == first
                    and risk.phase == week.phase for risk in self.risks):
@@ -490,6 +504,12 @@ class _Server:
         return Key(week.label, position, session_kinds.STRIDES, KeyRole.KEY,
                    session_types.dose(kind, size), intent=SessionIntent.SPEED,
                    session_type=kind.slug, level=0, size=size, slot_role=SlotRole.REMINDER)
+
+
+def _ordinal(week: str) -> int:
+    """The week's rank from a fixed Monday: a slot's turns follow the calendar, so they
+    run on from one version to the next."""
+    return (iso_week.monday(week) - TURNS_FROM).days // WEEK_DAYS
 
 
 def serve_week(server: _Server, slots: Sequence[KeySlot], week: Week, *, climbs: bool,
