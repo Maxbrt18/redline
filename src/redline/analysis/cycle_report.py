@@ -18,6 +18,7 @@ import datetime as dt
 from typing import Any
 
 from redline.coach.fr import cycle as text
+from redline.coach.fr import session_types as type_words
 from redline.model import calibration as calibration_model
 from redline.model import (
     cycle_templates,
@@ -125,7 +126,9 @@ def _risks(trame: Trame) -> str:
     return text.RISKS.format(risks="; ".join(
         text.RISK_TEXT[risk.kind].format(value=risk.value, reference=risk.reference,
                                          workout=risk.workout,
-                                         phase=text.PHASES.get(risk.phase or "", ""))
+                                         phase=text.PHASES.get(risk.phase or "", ""),
+                                         intent=type_words.INTENTS.get(risk.intent,
+                                                                       risk.intent))
         for risk in trame.risks))
 
 

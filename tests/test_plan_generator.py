@@ -320,8 +320,14 @@ def test_a_general_block_holds_its_level_s_band():
     progress = _general(GeneralLevel.PROGRESS)
     volumes = [week.volume_km for week in progress.weeks]
     assert volumes == sorted(volumes) and volumes[-1] <= 50 + ROUNDING_KM
-    light = _general(GeneralLevel.LIGHT)
-    assert all(key.slot_role == SlotRole.REMINDER for key in light.keys), "no quality"
+    light = _general(GeneralLevel.LIGHT, dataclasses.replace(
+        INPUTS, types_run=_slugs(SessionIntent.FIRST_THRESHOLD)))
+    hard = [key for key in light.keys if key.slot_role == SlotRole.HARD]
+    assert [len(_qualities(light, week)) for week in light.weeks] == [1] * 4, \
+        "one quality a week, every day open"
+    assert {key.intent for key in hard} == {SessionIntent.FIRST_THRESHOLD}
+    assert {key.level for key in hard} == {0}, "its level holds"
+    assert {(key.intensity.band.low, key.intensity.band.high) for key in hard} == {(90, 95)}
 
 
 def test_a_general_block_s_level_climbs_each_week_its_volume_holds():
@@ -662,3 +668,15 @@ def test_a_specific_block_climbs_its_long_run_a_step_a_week_towards_its_share():
     assert len({week.long_run_km for week in ten.weeks
                 if week.phase == PlanPhase.SPECIFIC and not week.deload}) == 1, \
         "a specific block whose share is the development's holds the long run"
+
+
+def test_a_peak_the_ramp_holds_under_the_template_s_share_is_a_risk():
+    def kinds(**changes):
+        trame = _balanced(_runs(5, **changes))
+        return {risk.kind: risk for risk in trame.risks}
+    low = kinds(start_km=38, held_km=45)[TrameRisk.RAMP_BOUND]
+    assert (low.value, low.reference) == (46.0, 54.0), "two volume weeks lift 38 km to 46"
+    assert TrameRisk.RAMP_BOUND not in kinds(start_km=45, held_km=45), "the ramp reaches 54"
+    timed = kinds(start_km=38, held_km=45, minutes_per_week=200, easy_pace_s=330)
+    assert TrameRisk.TIME_BOUND in timed and TrameRisk.RAMP_BOUND not in timed, \
+        "the time holds it first"

@@ -34,6 +34,14 @@ RISK_TEXT = {
                       "première fois avant l'affûtage",
     "below_domain": "plus haut volume tenu {value:g} km, sous le domaine du gabarit "
                     "({reference:g} km)",
+    "ramp_bound": "la rampe plafonne le pic à {value:g} km (le gabarit permettait "
+                  "{reference:g}) : une générale « progresser » avant la fenêtre ferait partir "
+                  "plus haut",
+    "no_session_type": "aucun type de séance du catalogue ne sert {intent} ({phase})",
+    "few_runs": "{value:g} sorties par semaine, sous le domaine de la méthode "
+                "({reference:g} au moins)",
+    "runs_above_days": "{value:g} sorties déclarées pour {reference:g} jours ouverts : la "
+                       "semaine suit les jours",
 }
 WEEK = "  {week} {phase}{deload} : {volume:g} km, SL {long_run}{segment}{keys}"
 DELOAD = " (décharge)"
@@ -135,6 +143,9 @@ GENERATIONS = {
        "soit sa durée ou sa part du volume ; en préparation générale, elle monte à 30 % du "
        "volume ; en spécifique semi, marathon, trail et ultra, elle continue de monter d'un "
        "pas par semaine vers sa part du volume, les footings raccourcissant autour",
+    6: "la préparation générale « détente » sert une qualité de premier seuil, facile, dont "
+       "le niveau ne monte pas ; la trame signale quand la rampe, et non le gabarit, plafonne "
+       "le pic d'une préparation",
 }
 #: A key session whose dose can no longer progress towards its last planned dose.
 NOTE_HEADER = ("# Plan en cours\n\n"
