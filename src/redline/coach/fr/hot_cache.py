@@ -33,10 +33,6 @@ STATE_HEADER = ("- **État calculé** depuis PostgreSQL et decisions.md par le s
 
 LONGEST = "plus longue des 30 j **{km} km**"
 
-STALL_PROTOCOL = " 🔴 protocole des baisses ouvert (s9)"
-
-STALL = "sans nouveau record depuis {weeks} semaine(s) close(s){flag}"
-
 RACE = "course le {race_on:%d/%m}, dans {weeks} semaine(s)"
 
 TRAJECTORY = "- **Trajectoire** : "

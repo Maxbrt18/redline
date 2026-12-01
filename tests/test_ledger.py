@@ -466,7 +466,7 @@ def test_the_longest_of_thirty_days_is_a_landmark_not_a_ceiling():
     assert ledger.longest_recent([], today) is None
 
 
-# ------------------------------------------------ scenario 9: the slope, computed
+# ------------------------------------------------ the longest runs of the last weeks
 
 def _long_runs(series: dict[str, float]) -> list[Row]:
     """A long run on the Sunday of each week, plus a short easy run on the Tuesday."""
@@ -481,44 +481,6 @@ def _long_runs(series: dict[str, float]) -> list[Row]:
 # The real series (journals), one unknown week set to 10.4.
 SEPTEMBER = {"2026-W33": 10.31, "2026-W34": 7.0, "2026-W35": 10.41, "2026-W36": 10.4,
              "2026-W37": 11.53, "2026-W38": 10.80, "2026-W39": 10.5}
-
-
-def test_the_old_three_against_three_verdict_reads_a_stall_as_a_rise():
-    """The defect this block fixes: on a review day, the longest run has not moved since
-    the record, yet the 3-against-3 verdict still shows about +11 %. The stall counter
-    tells the truth; it triggers as soon as the week closes without a record."""
-    rows = _long_runs({**SEPTEMBER, "2026-W40": 11.0})
-    review_w40 = dt.date(2026, 10, 4)
-    verdict = ledger.trajectory_verdict(ledger.trajectory(rows, review_w40))
-    longest_line = next(line for line in verdict if line.startswith("Plus longue"))
-    assert "+11 %" in longest_line
-    stall = ledger.long_run_stall(rows, review_w40)
-    assert stall is not None and stall.weeks == 2 and not stall.triggered
-    stall = ledger.long_run_stall(rows, dt.date(2026, 10, 5))
-    assert stall is not None and stall.triggered
-    assert stall.weeks == 3 and stall.record_week == "2026-W37"
-    assert "protocole d'instruction des baisses" in str(stall)
-
-
-def test_a_stall_counts_closed_weeks_only_and_a_record_resets_it():
-    rows = _long_runs(SEPTEMBER)
-    # On a Sunday the current week is open, so only one week is closed after the record.
-    stall = ledger.long_run_stall(rows, dt.date(2026, 9, 27))
-    assert stall is not None and stall.weeks == 1 and not stall.triggered
-    # Monday 28/09: W39 closes, two weeks without a record.
-    assert ledger.long_run_stall(rows, dt.date(2026, 9, 28)).weeks == 2
-    # A real record clears the counter; 11.6 against 11.53 is GPS noise.
-    noisy = _long_runs({**SEPTEMBER, "2026-W40": 11.6})
-    assert ledger.long_run_stall(noisy, dt.date(2026, 10, 5)).weeks == 3
-    record = _long_runs({**SEPTEMBER, "2026-W40": 12.6})
-    assert ledger.long_run_stall(record, dt.date(2026, 10, 5)).weeks == 0
-
-
-def test_a_week_without_any_run_is_not_progress():
-    rows = _long_runs({"2026-W36": 10.0, "2026-W37": 11.0})
-    rows += _long_runs({"2026-W40": 9.0})
-    stall = ledger.long_run_stall(rows, dt.date(2026, 10, 5))
-    assert stall is not None and stall.weeks == 3        # W38 and W39 empty, W40 shorter
 
 
 def test_the_race_date_comes_from_a_typed_race_deadline_only():

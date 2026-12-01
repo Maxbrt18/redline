@@ -49,7 +49,7 @@ DEFAULT = Path(__file__).with_name("rulebook.default.toml")
 
 #: Rules the engine enforces itself: the coach must read them, otherwise the code would
 #: reject from the program what the injected rulebook does not state.
-ENFORCED = ("n2", "n3", "n4", "n7", "n8", "po", "s9")
+ENFORCED = ("n1", "n2", "n3", "n4", "n7", "n8", "po")
 
 #: The thresholds of the easy-run permit: declared together or not at all, since the
 #: permit cannot be judged on part of them.
@@ -92,8 +92,6 @@ RULEBOOK_SCHEMA = Schema("rulebook.toml", [
               note="on the effort-pain scale, at or below its cap"),
         field("gate_trend_weeks", int, minimum=1, maximum=8),
         field("hard_min_hours", float, minimum=0.25, maximum=6),
-        field("stall_weeks", int, minimum=1, maximum=12),
-        field("stall_tolerance_km", float, minimum=0, maximum=5),
         field("wake_trace_until", str, pattern=formats.TIME,
               note="local time HH:MM"),
         field("missed_after_hours", float, minimum=0.5, maximum=24,
@@ -308,8 +306,6 @@ class Parameters:
     gate_effort_peak: float
     gate_trend_weeks: int
     hard_min_hours: float
-    stall_weeks: int
-    stall_tolerance_km: float
     wake_trace_until: dt.time
     missed_after_hours: float
     missed_cutoff: dt.time
@@ -468,7 +464,7 @@ def parse(text: str, source: Path) -> Rulebook:
         "wake_trace_until": dt.time.fromisoformat(raw["wake_trace_until"]),
         "missed_cutoff": dt.time.fromisoformat(raw["missed_cutoff"]),
         **{name: float(raw[name])
-           for name in ("gate_effort_peak", "hard_min_hours", "stall_tolerance_km",
+           for name in ("gate_effort_peak", "hard_min_hours",
                         "missed_after_hours", "split_fast_start_pct", "split_fade_pct",
                         "split_decoupling_pct", "permit_tolerance_pct", "permit_minor_pct",
                         "rpe_range_width", "rpe_range_width_unsettled",

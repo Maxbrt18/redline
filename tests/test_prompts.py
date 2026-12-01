@@ -729,7 +729,7 @@ def test_weekly_uses_the_dossier_and_closes_every_due_prediction():
     assert "DOSSIER DU BILAN" in weekly and "ne le recalcule pas" in weekly
     assert "fact-read predictions --due" in weekly
     assert "--reason" in weekly and "decisions-index" not in weekly
-    assert "protocole d'instruction des baisses" in weekly
+    assert "protocole d'instruction des baisses" not in weekly
     assert "action prête à faire" in weekly and "repli daté" in weekly
     assert "BROUILLON DU MOTEUR" in weekly and "week-plan draft" in weekly
 

@@ -106,8 +106,7 @@ def _state(**overrides):
 
 def test_the_state_block_carries_what_decides_the_next_weeks():
     block = _state()
-    assert "sans nouveau record depuis 3 semaine(s) close(s)" in block
-    assert "protocole des baisses ouvert" in block
+    assert "protocole des baisses" not in block
     assert "course le 26/11, dans 7 semaine(s)" in block
     assert "verdict-cortex (06/09), bloque descente courue" in block
     assert "targetrace" not in block.split("Échéances échues")[1].split("\n")[0]

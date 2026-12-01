@@ -18,10 +18,6 @@ VOLUME_RUN = "{km_run:.2f} km courus ({outings})"
 
 TRAJECTORY_WEEK = "{label}  {km:6.1f} km   plus longue {longest:5.1f}"
 
-STALL = (
-    "{head}Plus longue sans nouveau record depuis {weeks} semaine(s) close(s) — record "
-    "{record_km:.1f} km en {record_week}")
-
 REPORT_WEEK = "Semaine {label}"
 
 REPORT_VOLUME = "Volume : {week_volume}"
@@ -63,14 +59,6 @@ SLOPE_VOLUME = "Volume"
 SLOPE_LONGEST = "Plus longue"
 
 SLOPE_LINE = "{name} : {now:.1f} contre {then:.1f} sur les {trajectory_half} d'avant — {change}"
-
-STALL_RECORD_BEATEN = (
-    "Plus longue : record de {record_km:.1f} km battu en {record_week}, la dernière "
-    "semaine close")
-
-STALL_RULE_S9 = (
-    " · règle s9 : le protocole d'instruction des baisses s'ouvre maintenant, sans "
-    "attendre son jalon daté")
 
 PLANNED_GAP = "{session} {planned:.1f} km = {gap:+.0f} % de {longest:.1f} km (plus longue des 30 j)"
 

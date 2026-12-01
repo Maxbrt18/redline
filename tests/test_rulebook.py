@@ -44,12 +44,12 @@ def test_the_current_rulebook_follows_vault_path(tmp_path, monkeypatch):
 
 def test_an_edited_rulebook_is_read_again_without_restart(tmp_path):
     vault = _variant(tmp_path, DEFAULT_TEXT)
-    assert rulebook.load(vault).parameters.stall_weeks == 3
+    assert rulebook.load(vault).parameters.gate_trend_weeks == 2
     path = vault / rulebook.FILENAME
-    path.write_text(DEFAULT_TEXT.replace("stall_weeks = 3", "stall_weeks = 4"), encoding="utf-8")
+    path.write_text(DEFAULT_TEXT.replace("gate_trend_weeks = 2", "gate_trend_weeks = 3"), encoding="utf-8")
     stat = path.stat()
     os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000))
-    assert rulebook.load(vault).parameters.stall_weeks == 4
+    assert rulebook.load(vault).parameters.gate_trend_weeks == 3
 
 
 def test_a_cited_threshold_is_the_applied_value_said_in_french():

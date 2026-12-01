@@ -737,60 +737,6 @@ def trajectory_verdict(traces: list[WeekTrace]) -> list[str]:
     return lines
 
 
-@dataclass
-class Stall:
-    """For how many CLOSED weeks the longest run has not beaten its record."""
-
-    weeks: int
-    record_km: float
-    record_week: str
-
-    @property
-    def triggered(self) -> bool:
-        return self.weeks >= rulebook.current().parameters.stall_weeks
-
-    def __str__(self) -> str:
-        if not self.weeks:
-            return (text.STALL_RECORD_BEATEN.format(record_km=self.record_km, record_week=self.record_week))
-        head = "🔴 " if self.triggered else ""
-        line = (text.STALL.format(head=head, weeks=self.weeks, record_km=self.record_km, record_week=self.record_week))
-        if self.triggered:
-            line += (text.STALL_RULE_S9)
-        return line
-
-
-def long_run_stall(rows: list[Row], today: dt.date) -> Stall | None:
-    """The tripwire of pre-mortem scenario 9, COMPUTED: a stalled longest run.
-
-    `trajectory_verdict` does not measure it: it compares the maximum of three weeks to
-    the maximum of the previous three, so a longest run flat for three weeks after a
-    record reads there as a rise. Here, a record is the maximum of ALL earlier closed
-    weeks; we count the latest closed weeks that do not beat it (within the stall
-    tolerance: 11.53 against 11.5 is not progress). The current week is never judged.
-    """
-    current = iso_week.of(today)
-    closed = sorted({row.week for row in _runs(rows)} - {current})
-    if not closed:
-        return None
-    # Weeks without a run count too: not having run is not progressing.
-    labels = []
-    week = iso_week.monday(closed[0])
-    last_closed = iso_week.monday(current) - dt.timedelta(weeks=1)
-    while week <= last_closed:
-        labels.append(iso_week.of(week))
-        week += dt.timedelta(weeks=1)
-    longest = {label: max((row.km or 0 for row in _runs(rows) if row.week == label),
-                          default=0.0) for label in labels}
-    tolerance = rulebook.current().parameters.stall_tolerance_km
-    record, record_week, stalled = 0.0, labels[0], 0
-    for label in labels:
-        if longest[label] > record + tolerance:
-            record, record_week, stalled = longest[label], label, 0
-        else:
-            stalled += 1
-    return Stall(weeks=stalled, record_km=record, record_week=record_week)
-
-
 def next_race_date(store: LedgerStore, today: dt.date) -> dt.date | None:
     """The day of the next active race, whatever its priority, never prose."""
     race = race_model.next_race(store, today)

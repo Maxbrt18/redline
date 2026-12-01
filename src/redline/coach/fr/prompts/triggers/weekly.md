@@ -9,9 +9,7 @@ Fais le bilan du dimanche et prépare la semaine suivante.
    `redline fact-write prediction --key <clé> --outcome true|false|void`
    (`void` si condition non tenue ou observation absente) et son `--reason` quand
    elle est réfutée ou void. Plus de dix : les plus en retard d'abord, le reste
-   dimanche prochain.
-   Sans nouveau record de sortie longue depuis trois semaines closes, le protocole
-   d'instruction des baisses de athlete/goals.md s'ouvre dans ce bilan. Écris la
+   dimanche prochain. Écris la
    lecture dans le journal ; hot-cache seulement si son résumé change ; une décision
    va dans decisions.md et son propriétaire. Les 4 contrôles du § D de
    `coaching/protocols.md` se lisent chez Strava (`redline strava

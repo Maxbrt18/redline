@@ -2297,7 +2297,7 @@ def test_the_weekly_dossier_is_computed_from_the_same_functions_as_the_clis(stor
     assert text.startswith("[DOSSIER DU BILAN") and text.endswith("[/DOSSIER]")
     assert "Semaine 2026-W39" in text and "13.60 km courus (1 sortie)" in text
     # The Sunday review closes the week: its record already counts.
-    assert "record de 13.6 km battu en 2026-W39" in text
+    assert "nouveau record" not in text
     assert "en cours" not in text.split("Trajectoire")[1].split("Plus longue des")[0]
     assert "Plus longue des 30 j : 13.6 km" in text
     assert "verdict-cortex (due le 06/09)" in text and "bloque descente courue" in text
