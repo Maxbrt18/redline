@@ -6269,6 +6269,9 @@ public extension Notebook {
         public let longRunKm: Double
         public let qualities: Int
         public let segmentKm: Double?
+        public let segmentDomain: SegmentDomain?
+        public let segmentRising: Bool
+        public let segmentPaceS: [Double]?
         public let keys: [PlanKey]
         public let state: State
         public let written: Bool
@@ -6303,6 +6306,47 @@ public extension Notebook {
                 case .taper: "taper"
                 case .general: "general"
                 case .rebuild: "rebuild"
+                case .unknown(let rawValue): rawValue
+                }
+            }
+    
+            public init(from decoder: any Decoder) throws {
+                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+            }
+    
+            public func encode(to encoder: any Encoder) throws {
+                var container = encoder.singleValueContainer()
+                try container.encode(rawValue)
+            }
+        }
+
+        public enum SegmentDomain: Codable, Hashable, Sendable {
+            case steady
+            case firstThreshold
+            case effortMarathon
+            case effortHalf
+            case goalPace
+            /// A value this build does not know yet: the server is newer than the app.
+            case unknown(String)
+    
+            public init(rawValue: String) {
+                switch rawValue {
+                case "steady": self = .steady
+                case "first_threshold": self = .firstThreshold
+                case "effort_marathon": self = .effortMarathon
+                case "effort_half": self = .effortHalf
+                case "goal_pace": self = .goalPace
+                default: self = .unknown(rawValue)
+                }
+            }
+    
+            public var rawValue: String {
+                switch self {
+                case .steady: "steady"
+                case .firstThreshold: "first_threshold"
+                case .effortMarathon: "effort_marathon"
+                case .effortHalf: "effort_half"
+                case .goalPace: "goal_pace"
                 case .unknown(let rawValue): rawValue
                 }
             }
@@ -6352,7 +6396,7 @@ public extension Notebook {
             }
         }
 
-        public init(week: String, monday: String, phase: Phase, deload: Bool, volumeKm: Double, doneKm: Double? = nil, onTrame: Bool? = nil, longRunKm: Double, qualities: Int, segmentKm: Double? = nil, keys: [PlanKey], state: State, written: Bool) {
+        public init(week: String, monday: String, phase: Phase, deload: Bool, volumeKm: Double, doneKm: Double? = nil, onTrame: Bool? = nil, longRunKm: Double, qualities: Int, segmentKm: Double? = nil, segmentDomain: SegmentDomain? = nil, segmentRising: Bool, segmentPaceS: [Double]? = nil, keys: [PlanKey], state: State, written: Bool) {
             self.week = week
             self.monday = monday
             self.phase = phase
@@ -6363,6 +6407,9 @@ public extension Notebook {
             self.longRunKm = longRunKm
             self.qualities = qualities
             self.segmentKm = segmentKm
+            self.segmentDomain = segmentDomain
+            self.segmentRising = segmentRising
+            self.segmentPaceS = segmentPaceS
             self.keys = keys
             self.state = state
             self.written = written
@@ -6379,6 +6426,9 @@ public extension Notebook {
             case longRunKm = "long_run_km"
             case qualities = "qualities"
             case segmentKm = "segment_km"
+            case segmentDomain = "segment_domain"
+            case segmentRising = "segment_rising"
+            case segmentPaceS = "segment_pace_s"
             case keys = "keys"
             case state = "state"
             case written = "written"
@@ -6396,6 +6446,9 @@ public extension Notebook {
             longRunKm = try container.decode(Double.self, forKey: .longRunKm)
             qualities = try container.decode(Int.self, forKey: .qualities)
             segmentKm = try container.decode(Double?.self, forKey: .segmentKm)
+            segmentDomain = try container.decode(SegmentDomain?.self, forKey: .segmentDomain)
+            segmentRising = try container.decode(Bool.self, forKey: .segmentRising)
+            segmentPaceS = try container.decode([Double]?.self, forKey: .segmentPaceS)
             keys = try container.decode([PlanKey].self, forKey: .keys)
             state = try container.decode(State.self, forKey: .state)
             written = try container.decode(Bool.self, forKey: .written)
@@ -6413,6 +6466,9 @@ public extension Notebook {
             try container.encode(longRunKm, forKey: .longRunKm)
             try container.encode(qualities, forKey: .qualities)
             try container.encode(segmentKm, forKey: .segmentKm)
+            try container.encode(segmentDomain, forKey: .segmentDomain)
+            try container.encode(segmentRising, forKey: .segmentRising)
+            try container.encode(segmentPaceS, forKey: .segmentPaceS)
             try container.encode(keys, forKey: .keys)
             try container.encode(state, forKey: .state)
             try container.encode(written, forKey: .written)

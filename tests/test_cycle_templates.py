@@ -1,4 +1,4 @@
-"""The cycle templates, version 6: every sort parsed into frozen objects, every rule
+"""The cycle templates, version 7: every sort parsed into frozen objects, every rule
 refused with where it fails."""
 
 from __future__ import annotations
@@ -55,7 +55,11 @@ def test_every_sort_is_read_into_frozen_objects():
     assert [serve.intent for serve in race.serve] == [SessionIntent.RACE_PACE,
                                                        SessionIntent.THRESHOLD]
     assert (race.heavy_max, race.heavy_spacing_days) == (2, 7)
-    assert specific.segments.share == Range(0.2, 0.5)
+    goal, progressive = specific.long_runs.turns
+    assert (goal.slug, goal.portion.domain, goal.portion.share) == (
+        "goal-pace", PaceDomain.GOAL_PACE, Range(0.2, 0.5))
+    assert goal.portion.intensity == Intensity(IntensityRef.GOAL_PACE, Range(98, 102))
+    assert progressive.portion.rising and not specific.long_runs.from_cap
     assert half.long_run_minutes_by_runs == ((3, 60), (5, 80))
     assert half.week == found.week == WeekRule(((1, 0), (2, 1), (5, 2)), 3, 7, 25, 4)
     assert taper.weeks == Range(2, 2), "the taper lasts the template's taper weeks"
@@ -112,7 +116,7 @@ def test_the_instance_file_is_read_when_it_exists(tmp_path):
 
 
 def test_the_file_says_its_version_and_declares_every_sort():
-    refused("version = 6", "version = 5", "this engine reads version 6")
+    refused("version = 7", "version = 6", "this engine reads version 7")
     refused("[[rebuild]]\nfloor_pct = 50\nramp_max_pct = 10\nlong_run_share_max = 0.25\n", "",
             "'rebuild' missing")
     assert set(cycle_templates.SORTS) == set(CycleKind)
@@ -220,8 +224,8 @@ def _checked(root):
 def test_vault_check_reads_the_instance_templates_or_the_engine_s(tmp_path):
     assert _checked(TEST_VAULT).failed == 0
     assert _checked(tmp_path).failed == 0, "an instance without the file reads the engine's"
-    (tmp_path / cycle_templates.INSTANCE_NAME).write_text(TEXT.replace("version = 6",
-                                                                       "version = 5"))
+    (tmp_path / cycle_templates.INSTANCE_NAME).write_text(TEXT.replace("version = 7",
+                                                                       "version = 6"))
     assert _checked(tmp_path).failed == 1
 
 
@@ -261,3 +265,21 @@ def test_every_effort_domain_declares_the_intensity_it_is_rendered_from():
             "effort_3k")
     refused('effort_5k = { ref = "critical_speed", band = [101, 104] }',
             'effort_5k = { ref = "critical_speed", band = [101, 140] }', "from 50 to 130")
+
+
+def test_a_long_run_takes_its_formats_in_turn_from_its_cap():
+    [maintain] = [general for general in parse().general if general.level == "maintain"]
+    long_runs = maintain.long_runs
+    assert long_runs.from_cap and [item.slug for item in long_runs.turns] == ["progressive",
+                                                                              "easy"]
+    assert long_runs.format_for(0, capped=False) is None, "easy below its cap"
+    assert long_runs.format_for(0, capped=True).slug == "progressive"
+    assert long_runs.format_for(1, capped=True).portion is None
+    first = long_runs.turns[0].portion
+    assert first.intensity == Intensity(IntensityRef.FIRST_THRESHOLD, Range(90, 100))
+    refused('long_run_turns = ["progressive", "easy"]', 'long_run_turns = ["tempo"]',
+            "long run format tempo is not declared")
+    refused('[[long_run_format]]\nslug = "easy"', '[[long_run_format]]\nslug = "goal-pace"',
+            "duplicate long run format: goal-pace")
+    refused('domain = "first_threshold", band = [90, 100]', 'domain = "by_duration", band = [90, 100]',
+            "by_duration")

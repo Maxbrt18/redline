@@ -100,6 +100,31 @@ enum PlanWords {
         return "\(name) \(reps)\u{00a0}×\u{00a0}\(length(seconds))"
     }
 
+    /// The portion a week's long run ends on: its last kilometres at their pace band, or
+    /// rising to it; at its effort in words before a calibration renders the band.
+    static func portion(of week: Notebook.PlanWeek) -> String? {
+        guard let km = week.segmentKm, let domain = week.segmentDomain else { return nil }
+        let effort: String
+        if let pace = week.segmentPaceS, pace.count == 2 {
+            effort = week.segmentRising
+                ? "jusqu’à \(Numbers.pace(pace[1]))–\(Numbers.pace(pace[0]))\u{00a0}/km"
+                : "de \(Numbers.pace(pace[1])) à \(Numbers.pace(pace[0]))\u{00a0}/km"
+        } else {
+            switch domain {
+            case .steady: effort = "en allure soutenue"
+            case .firstThreshold: effort = week.segmentRising ? "jusqu’au premier seuil" : "au premier seuil"
+            case .effortMarathon: effort = week.segmentRising ? "jusqu’à l’allure marathon" : "à l’allure marathon"
+            case .effortHalf: effort = week.segmentRising ? "jusqu’à l’allure semi" : "à l’allure semi"
+            case .goalPace: effort = week.segmentRising ? "jusqu’à l’allure objectif" : "à l’allure objectif"
+            case .unknown(let value): effort = value
+            }
+        }
+        let distance = Numbers.text(km)
+        return week.segmentRising
+            ? "Finir en progressif sur les \(distance) derniers km, \(effort)"
+            : "Dont les \(distance) derniers km \(effort)"
+    }
+
     /// A block in short: `3 × 3′`, `12 × 1′`, `2 × (9′ + 5′)`.
     static func short(_ block: Notebook.PlanBlock) -> String {
         let segments = block.segments.map { stretch($0.seconds, $0.metres) }

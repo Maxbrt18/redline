@@ -552,8 +552,22 @@ def plan_week(week, phase, deload, volume, long_run, keys, *, current=CURRENT_WE
             "volume_km": volume, "done_km": None if state == "upcoming" else RUN_KM[week],
             "on_trame": on_trame,
             "long_run_km": long_run, "qualities": len(keys),
-            "segment_km": 3.0 if phase == "specific" and not deload else None, "keys": keys,
+            **_portion(phase, deload, week), "keys": keys,
             "state": state, "written": week in {CURRENT_WEEK, "2026-W42"}}
+
+
+def _portion(phase, deload, week):
+    """The portion a week ends its long run on: the goal pace in the specific block, a
+    progressive finish once at its cap in the development, none otherwise."""
+    if deload or phase not in ("specific", "development") or (
+            phase == "development" and week < "2026-W40"):
+        return {"segment_km": None, "segment_domain": None, "segment_rising": False,
+                "segment_pace_s": None}
+    if phase == "specific":
+        return {"segment_km": 3.0, "segment_domain": "goal_pace", "segment_rising": False,
+                "segment_pace_s": [259.0, 251.0]}
+    return {"segment_km": 3.5, "segment_domain": "first_threshold", "segment_rising": True,
+            "segment_pace_s": [301.0, 271.0]}
 
 
 TIME_BOUND = {"kind": "time_bound", "value": 36.0, "reference": 38.0, "workout": "",

@@ -327,6 +327,9 @@ def test_the_types_eligible_for_a_slot_follow_its_phase_race_and_intent():
     assert served(slot(SessionIntent.RACE_PACE, PlanPhase.SPECIFIC, days_to_race=40,
                        race_km=21.1)) == ["goal-3000s-relances", "multi-pace", "goal-pace-10min"]
     assert served(slot(SessionIntent.MIXED, PlanPhase.GENERAL, level=2)) == ["mixed-ladder"]
+    assert served(slot(SessionIntent.SPEED, PlanPhase.GENERAL, runs=4)) == ["strides"]
+    assert served(slot(SessionIntent.SPEED, PlanPhase.GENERAL, runs=5)) == [
+        "strides", "short-hills"], "the short hills from five runs a week"
     assert served(slot(SessionIntent.MIXED, PlanPhase.GENERAL, level=3)) == [
         "mixed-ladder", "mixed-pyramid"], "a fixed form from its entry level"
     assert served(slot(SessionIntent.RACE_PACE, PlanPhase.TAPER, days_to_race=6,

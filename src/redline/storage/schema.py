@@ -510,6 +510,10 @@ planned_sessions = sa.Table(
     #: at it, frozen as the engine wrote them (`session_types.payload`).
     sa.Column("size", sa.Integer),
     sa.Column("blocks", JSONB(none_as_null=True)),
+    #: The portion a long run ends on: its kilometres, its effort domain, whether it rises.
+    sa.Column("portion_km", sa.Numeric(5, 1)),
+    sa.Column("portion_domain", sa.Text),
+    sa.Column("portion_rising", sa.Boolean),
     sa.Column("demanding", sa.Boolean, nullable=False),
     sa.Column("priority", sa.Text),
     # Typed guardrail: the kind that drops out of the last 30 days. NULL = known session.
@@ -610,6 +614,12 @@ planned_sessions = sa.Table(
         "(blocks IS NULL OR (session_type IS NOT NULL AND jsonb_typeof(blocks) = 'array')) "
         "AND (size IS NULL OR (blocks IS NOT NULL AND size > 0))",
         name="ck_planned_sessions_blocks"),
+    sa.CheckConstraint(
+        "(portion_km IS NULL) = (portion_domain IS NULL) AND (portion_domain IS NULL OR "
+        f"(workout = '{session_kinds.LONG}' AND portion_km > 0 AND portion_domain IN "
+        f"({voc.sql_values(voc.PaceDomain)}))) AND (portion_rising IS NULL OR "
+        "portion_km IS NOT NULL)",
+        name="ck_planned_sessions_portion"),
     sa.CheckConstraint(
         "strength_spec IS NULL OR jsonb_typeof(strength_spec) = 'object'",
         name="ck_planned_sessions_strength_spec"),
@@ -1046,6 +1056,9 @@ cycle_weeks = sa.Table(
     sa.Column("segment_ref", sa.Text),
     sa.Column("segment_low", sa.Numeric(5, 1)),
     sa.Column("segment_high", sa.Numeric(5, 1)),
+    #: The portion's effort domain, and whether it rises from the easy pace to its band.
+    sa.Column("segment_domain", sa.Text),
+    sa.Column("segment_rising", sa.Boolean, nullable=False, server_default=sa.false()),
     sa.CheckConstraint("iso_week ~ '^20[0-9]{2}-W(0[1-9]|[1-4][0-9]|5[0-3])$'",
                        name="ck_cycle_weeks_iso_week"),
     sa.CheckConstraint(f"phase IN ({voc.sql_values(voc.PlanPhase)})",
@@ -1058,6 +1071,11 @@ cycle_weeks = sa.Table(
         name="ck_cycle_weeks_segment"),
     sa.CheckConstraint(f"segment_ref IS NULL OR segment_ref IN ({voc.sql_values(voc.IntensityRef)})",
                        name="ck_cycle_weeks_segment_ref"),
+    sa.CheckConstraint(
+        "(segment_domain IS NULL) = (segment_km IS NULL) AND (segment_domain IS NULL OR "
+        f"segment_domain IN ({voc.sql_values(voc.PaceDomain)})) AND (NOT segment_rising OR "
+        "segment_km IS NOT NULL)",
+        name="ck_cycle_weeks_segment_domain"),
 )
 
 #: A key session of a version's trame, in its week.

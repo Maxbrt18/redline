@@ -99,6 +99,8 @@ FINDINGS = {
                     "{reference_pace}/km ; écart d'exécution, à corriger"),
     "segments_faster": ("segments plus rapides que leur allure : n° {numbers} à {pace}/km pour "
                         "{reference_pace}/km au plus vite ; écart d'exécution, à corriger"),
+    "portion_faster": ("fin de sortie longue plus rapide que prescrit : {kms} à {pace}/km pour "
+                       "{reference_pace}/km au plus vite ; écart d'exécution, à corriger"),
     "floats_faster": ("récupérations sans arrêt plus rapides que leur allure : après les "
                       "segments n° {numbers}, à {pace}/km pour {reference_pace}/km au plus "
                       "vite ; la séance devient continue, écart d'exécution"),

@@ -43,6 +43,7 @@ EPSILON_S = 0.5
 #: The dose variables a planned session states, as the key sessions name them.
 DOSE_VARIABLES = ("reps", "rep_seconds", "recovery_seconds")
 TYPE_VARIABLES = ("session_type", "level", "size", "blocks")
+PORTION_VARIABLES = ("portion_km", "portion_domain", "portion_rising")
 
 
 @dataclass(frozen=True)
@@ -153,6 +154,8 @@ def errors(frame: Frame, revision: dict, previous: dict | None) -> list[str]:
                 and (old is None or (_distance(old) or 0) < distance)):
             beyond(OverrideTarget.LONG_RUN, distance, bound.long_run_km,
                    inputs.long_step_max_pct, f".{session['id']}: long run of {distance:g} km")
+        if _changed(session, old, PORTION_VARIABLES):
+            problems += _portion_errors(week, session, f"{where}.{session['id']}", tail)
     quality = [session for session in live if session.get("workout") in session_kinds.QUALITY]
     held_quality = [session for session in before.values()
                     if session.get("workout") in session_kinds.QUALITY]
@@ -208,6 +211,27 @@ def _key_errors(frame: Frame, session: dict, before: dict | None, overrides: _Ov
             problems.append(f"{at}: rep_pace_s {pace} outside the key session's band "
                             f"({min(band.low, band.high):.0f}-{max(band.low, band.high):.0f} "
                             "s/km)" + tail)
+    return problems
+
+
+def _portion_errors(week: Week, session: dict, at: str, tail: str) -> list[str]:
+    """A long run's portion: the week's at most, at its effort, rising only where the
+    week's rises; none where the week's long run is easy."""
+    km = session.get("portion_km")
+    if km is None:
+        return []
+    segment = week.segment
+    if segment is None:
+        return [f"{at}: the week's long run is easy; it ends on no portion" + tail]
+    problems = []
+    if segment.domain is not None and session.get("portion_domain") != str(segment.domain):
+        problems.append(f"{at}: portion_domain {session.get('portion_domain')} is not the "
+                        f"week's {segment.domain}" + tail)
+    if float(km) > segment.km + EPSILON_KM:
+        problems.append(f"{at}: a portion of {float(km):g} km above the week's "
+                        f"{segment.km:g} km" + tail)
+    if session.get("portion_rising") and not segment.rising:
+        problems.append(f"{at}: the week's portion holds its effort; it does not rise" + tail)
     return problems
 
 

@@ -21,7 +21,9 @@ What the intents ask (`redline.model.prescription`):
 - the segments of a session served in blocks, and its recoveries floated at an effort,
   run faster than the pace band their domain renders that week are an execution gap too;
   slower is the cost's to tell, a jogged recovery is never judged, and a segment without
-  a band (no calibration of its reference) is not judged.
+  a band (no calibration of its reference) is not judged;
+- the portion a long run ends on, read on its last flat kilometres, run faster than its
+  band is an execution gap; a rising portion is held to its band on its last kilometre.
 
 The cost (`redline.analysis.expected_rpe`): a run whose dose expects an RPE above the
 prescribed session's range was run above its prescription, an execution choice that
@@ -36,6 +38,7 @@ cadence stream; without it, no walking is claimed.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
@@ -80,6 +83,7 @@ OWNERS = {
     FindingKind.REPS_FASTER: FindingOwner.ATHLETE,
     FindingKind.SEGMENTS_FASTER: FindingOwner.ATHLETE,
     FindingKind.FLOATS_FASTER: FindingOwner.ATHLETE,
+    FindingKind.PORTION_FASTER: FindingOwner.ATHLETE,
     FindingKind.RUN_ABOVE_PRESCRIPTION: FindingOwner.ATHLETE,
     FindingKind.RPE_ABOVE: FindingOwner.BODY,
     FindingKind.RPE_BELOW: FindingOwner.NOTE,
@@ -362,6 +366,25 @@ def _segments(session: dict, reps: Sequence[dict], band_of: BandOf | None) -> li
             *_faster(FindingKind.FLOATS_FASTER, floats)]
 
 
+def _portion(session: dict, splits: Sequence[KmSplit], band: Range | None) -> list[Finding]:
+    """The portion a long run ends on, read on its last kilometres on the flat (its last
+    one alone for a rising portion), faster than the fast end of its band."""
+    km = session.get("portion_km")
+    if band is None or km is None or not splits:
+        return []
+    count = 1 if session.get("portion_rising") else max(math.ceil(float(km)), 1)
+    last = [row for row in splits[-count:] if _terrain(row) is terrain.Terrain.FLAT
+            and row["dist_m"] > 0]
+    if not last:
+        return []
+    fast_end = min(band.low, band.high)
+    pace = _pace(last)
+    if pace >= fast_end * (1 - PACE_NOISE_PCT / 100):
+        return []
+    return [Finding(FindingKind.PORTION_FASTER, round(pace), round(fast_end),
+                    tuple(row["n"] for row in last))]
+
+
 def _above_prescription(cost: Cost | None) -> list[Finding]:
     if cost is None or cost.run is None or cost.prescribed is None:
         return []
@@ -397,10 +420,11 @@ def judge(session: dict | None, splits: Sequence[KmSplit], streams: dict | None,
           dplus: float | None, dminus: float | None, reference_pace_s: float | None,
           hr_trusted: bool = True, cost: Cost | None = None,
           reps: Sequence[dict] = (), curve: grade_hr.Curve | None = None,
-          band_of: BandOf | None = None) -> Execution:
+          band_of: BandOf | None = None, portion_band: Range | None = None) -> Execution:
     """The findings of a run against its prescription and the verdict they make; `reps`
     are the repetitions read from its laps, `curve` the athlete's easy HR by grade on
-    the day, `band_of` the pace band of a segment's domain in the run's week."""
+    the day, `band_of` the pace band of a segment's domain in the run's week,
+    `portion_band` the band of the portion its week ends its long run on."""
     if session is None:
         return Execution(DebriefVerdict.UNDETERMINED, ())
     findings = [*_relief(session, dplus, dminus),
@@ -410,6 +434,7 @@ def judge(session: dict | None, splits: Sequence[KmSplit], streams: dict | None,
                 *_descents(session, splits, reference_pace_s),
                 *_reps(session, reps),
                 *_segments(session, reps, band_of),
+                *_portion(session, splits, portion_band),
                 *_above_prescription(cost)]
     findings += rpe_findings(cost, findings)
     if any(finding.owner in (FindingOwner.ATHLETE, FindingOwner.ROUTE) for finding in findings):

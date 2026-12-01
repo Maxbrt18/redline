@@ -73,6 +73,7 @@ from .cycle_templates import (
     General,
     Intensity,
     KeySlot,
+    LongRuns,
     Preparation,
     Range,
     Rebuild,
@@ -86,6 +87,7 @@ from .vocabulary import (
     CycleKind,
     FatigueClass,
     KeyRole,
+    PaceDomain,
     PlanPhase,
     RaceTerrain,
     SessionIntent,
@@ -94,6 +96,8 @@ from .vocabulary import (
 
 #: A trame's figures are rounded to 0.1 km.
 ROUND_KM = 1
+#: A long run within this of its cap has reached it.
+EPSILON_KM = 0.05
 #: The phases whose weeks build.
 BUILD_PHASES = (PlanPhase.DEVELOPMENT, PlanPhase.SPECIFIC)
 #: The longest rebuild a trame lays out, in weeks.
@@ -102,7 +106,7 @@ REBUILD_WEEKS_MAX = 16
 #: generated from the same inputs, template and catalogue bumps it and writes its line in
 #: `redline.coach.fr.cycle.GENERATIONS`. A preparation written by an older generation asks
 #: for a replan (`redline.model.hypotheses`).
-PLAN_GENERATION = 2
+PLAN_GENERATION = 3
 #: The Monday a slot's turns count weeks from.
 TURNS_FROM = dt.date(2001, 1, 1)
 
@@ -217,10 +221,13 @@ class Goal:
 
 @dataclass(frozen=True)
 class Segment:
-    """The part of a long run run at an intensity."""
+    """The part of a long run at its end run at an effort: its kilometres, the intensity
+    it renders from, its domain, and whether it rises from the easy pace to it."""
 
     km: float
     intensity: Intensity
+    domain: PaceDomain | None = None
+    rising: bool = False
 
 
 @dataclass(frozen=True)
@@ -493,7 +500,8 @@ class _Server:
         its range, never a progression, the one served least recently."""
         serving = Serving(SessionIntent.SPEED, week.phase, week.volume_km, 0,
                           self._days(week),
-                          self.goal.distance_km if self.goal is not None else None)
+                          self.goal.distance_km if self.goal is not None else None,
+                          self.inputs.runs())
         eligible = session_types.eligible(self.catalogue, serving)
         if not eligible:
             return None
@@ -612,6 +620,18 @@ def _turns(phases: Sequence[PlanPhase], deloads: set[int], qualities: Sequence[i
     return turns
 
 
+def _portion(long_runs: LongRuns, week: str, capped: bool, long_km: float,
+             position: float) -> Segment | None:
+    """The portion a week's long run ends on: its format's in the turn the calendar
+    gives, at the share its place in the phase calls for; None for an easy long run."""
+    found = long_runs.format_for(_ordinal(week), capped)
+    portion = found.portion if found is not None else None
+    if portion is None:
+        return None
+    share = portion.share.low + (portion.share.high - portion.share.low) * position
+    return Segment(_km(long_km * share), portion.intensity, portion.domain, portion.rising)
+
+
 def _long_max(km_max: float, caps: Sequence[tuple[int, int]], inputs: Inputs) -> float:
     """The longest long run: the template's, and the minutes its runs a week allow at the
     easy pace, the smallest cap under the first number of runs it names."""
@@ -691,12 +711,10 @@ def preparation(template: Preparation, goal: Goal, levers: Levers, inputs: Input
             week_long = min(long_run, long_max, volume * share if share else long_run)
             long_run = built_long = week_long
         segment = None
-        if spec and spec.segments and turn != _Turn.DELOAD and week_long:
+        if spec and spec.long_runs and turn not in (_Turn.DELOAD, _Turn.TAPER) and week_long:
             own = [week for week in range(len(phases)) if phases[week] == phase]
-            position = own.index(index) / max(len(own) - 1, 1)
-            share_low, share_high = spec.segments.share.low, spec.segments.share.high
-            segment = Segment(_km(week_long * (share_low + (share_high - share_low)
-                                              * position)), spec.segments.intensity)
+            segment = _portion(spec.long_runs, label, week_long >= long_max - EPSILON_KM,
+                               week_long, own.index(index) / max(len(own) - 1, 1))
         weeks.append(Week(label, phase, turn == _Turn.DELOAD, _km(week_volume), _km(week_long),
                           qualities[index], segment))
     climbing = {label: turn == _Turn.DOSES for label, turn in zip(labels, turns, strict=True)}
@@ -811,10 +829,15 @@ def general(template: General, inputs: Inputs, catalogue: SessionTypes) -> Trame
         volume = min(target, volume * (1 + ramp / 100)) if target > volume else target
         long_run = min(inputs.start_long_km * (1 + inputs.long_step_max_pct / 100) ** index,
                        volume * template.long_run_share_max, long_max)
-        week = Week(label, PlanPhase.GENERAL, False, _km(volume), _km(long_run), qualities)
+        segment = (_portion(template.long_runs, label, long_run >= long_max - EPSILON_KM,
+                            long_run, index / max(template.block_weeks - 1, 1))
+                   if template.long_runs and long_run else None)
+        week = Week(label, PlanPhase.GENERAL, False, _km(volume), _km(long_run), qualities,
+                    segment)
         held = bool(weeks) and week.volume_km <= weeks[-1].volume_km
         weeks.append(week)
-        keys += serve_week(server, template.slots, week, climbs=held)
+        keys += serve_week(server, template.slots, week, climbs=held,
+                           lighter=qualities <= 1 and segment is not None)
     return Trame(CycleKind.GENERAL, str(template.level), "", tuple(weeks), tuple(keys),
                  tuple(server.risks + _few_runs(template.week, inputs)), inputs,
                  generation=PLAN_GENERATION)

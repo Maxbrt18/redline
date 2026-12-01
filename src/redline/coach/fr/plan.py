@@ -64,6 +64,9 @@ DOMAINS = {
     "by_duration": "à l'effort de sa durée",
     "sprint": "en sprint relâché",
 }
+#: The portion a long run ends on, held at its effort or rising to it.
+PORTION = "dont les {km} derniers km {effort}"
+PORTION_RISING = "finir en progressif sur les {km} derniers km, jusqu'{effort}"
 #: How a segment is recovered from, by its kind (`vocabulary.RecoveryKind`); a float
 #: recovery is run at its domain's effort.
 RECOVERY_KINDS = {"jog": "trot", "walk": "marche"}

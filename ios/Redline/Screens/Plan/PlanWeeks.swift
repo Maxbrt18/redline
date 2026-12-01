@@ -30,10 +30,15 @@ struct ThisWeek: View {
             }
             if week.longRunKm > 0 {
                 Divider()
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Sortie longue").textRole(.body).fontWeight(.semibold)
-                    Spacer(minLength: Space.xs)
-                    Text("\(Numbers.text(week.longRunKm))\u{00a0}km").textRole(.secondary).foregroundStyle(Palette.muted)
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Sortie longue").textRole(.body).fontWeight(.semibold)
+                        Spacer(minLength: Space.xs)
+                        Text("\(Numbers.text(week.longRunKm))\u{00a0}km").textRole(.secondary).foregroundStyle(Palette.muted)
+                    }
+                    if let portion = PlanWords.portion(of: week) {
+                        Text(portion).textRole(.secondary).foregroundStyle(Palette.muted)
+                    }
                 }
                 .accessibilityElement(children: .combine)
             }

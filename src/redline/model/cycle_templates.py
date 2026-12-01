@@ -49,7 +49,7 @@ from .vocabulary import (
 
 DEFAULT = Path(__file__).with_name("cycle_templates.default.toml")
 INSTANCE_NAME = "cycle_templates.toml"
-VERSION = 6
+VERSION = 7
 #: The phases of a preparation's window, in the order they run; the taper ends it.
 PREPARATION_PHASES = (PlanPhase.DEVELOPMENT, PlanPhase.SPECIFIC, PlanPhase.TAPER)
 #: The bounds a band may take, by reference: % of a speed, the 1-10 effort scale, zones.
@@ -102,11 +102,35 @@ INTENSITY = Schema("intensity", [
            note="% of the speed for a speed reference, the 1-10 scale for rpe, zones"),
 ], check=_band_check)
 
-SEGMENTS = Schema("long_run_segments", [
-    field("ref", str, choices=tuple(IntensityRef)),
-    _range("band", float, 0, 1000),
-    _range("share", float, 0, 1, note="the share of the long run run at this intensity"),
-], check=_all(_band_check, _ordered("share")))
+#: The domains a long run's portion may run at: an effort a speed band renders.
+PORTION_DOMAINS = (PaceDomain.STEADY, PaceDomain.FIRST_THRESHOLD, PaceDomain.EFFORT_MARATHON,
+                   PaceDomain.EFFORT_HALF, PaceDomain.GOAL_PACE)
+
+PORTION = Schema("portion", [
+    field("domain", str, choices=PORTION_DOMAINS,
+          note="the effort the portion runs at, rendered from [pace.domains]"),
+    _range("share", float, 0, 1,
+           note="the share of the long run at its end the portion takes, from the phase's "
+                "first week to its last"),
+    _range("band", float, 50, 130, required=False,
+           note="% of the domain's reference speed; absent, the domain's own band"),
+    field("rising", bool, required=False,
+          note="the portion rises from the easy pace to its band, instead of holding it"),
+], check=_ordered("share", "band"))
+
+LONG_RUN_FORMAT = Schema("[[long_run_format]]", [
+    field("slug", str, pattern=formats.SLUG),
+    field("portion", dict, required=False, schema=PORTION,
+          note="the part of the long run run at an effort; absent, the long run is easy"),
+])
+
+LONG_RUN_TURNS = (
+    field("long_run_turns", list, required=False, minimum=1, maximum=6,
+          item=field("format", str, pattern=formats.SLUG),
+          note="the long run's formats, week after week in turn; absent, an easy long run"),
+    field("long_run_from_cap", bool, required=False,
+          note="the long run takes its turns only once it reaches its cap; easy before"),
+)
 
 
 #: The intents a slot may serve: every intent but the reminder's, which the week adds.
@@ -224,7 +248,7 @@ def _phase_schema(phase: PlanPhase) -> Schema:
                  note="what climbs in the phase: the volume, or the levels")]
           if ranged else []),
         field("slot", list, required=False, maximum=2, item=field("slot", dict, schema=SLOT)),
-        field("long_run_segments", dict, required=False, schema=SEGMENTS),
+        *LONG_RUN_TURNS,
     ], check=_all(_ordered("weeks"), _slots_check))
 
 
@@ -320,6 +344,7 @@ GENERAL = Schema("[[general]]", [
     field("min_held_km", float, minimum=0),
     field("ramp_max_pct", float, required=False, minimum=0, maximum=20),
     field("slot", list, required=False, maximum=2, item=field("slot", dict, schema=SLOT)),
+    *LONG_RUN_TURNS,
 ], check=_all(_ordered("volume_pct", "deload_every_weeks", "deload_days"), _deload_check,
               _slots_check, _general_check, _caps_check))
 
@@ -402,6 +427,9 @@ DECLARATION = Schema(INSTANCE_NAME, [
           note="what the number of runs a week the athlete holds makes of the week"),
     field("pace", dict, schema=PACE,
           note="how a band moves with the length of what is run at it"),
+    field("long_run_format", list, minimum=1, maximum=20,
+          item=field("long_run_format", dict, schema=LONG_RUN_FORMAT),
+          note="the long run's formats a phase takes in turn"),
     *(field(str(kind), list, minimum=1, maximum=1 if kind == CycleKind.REBUILD else 20,
             item=field(str(kind), dict, schema=schema)) for kind, schema in SORTS.items()),
 ])
@@ -536,11 +564,37 @@ class KeySlot:
 
 
 @dataclass(frozen=True)
-class Segments:
-    """The share of the long run run at an intensity (goal pace, in a specific block)."""
+class Portion:
+    """The part of a long run at its end run at an effort: its domain, the intensity it
+    renders from, the share of the long run it takes from the phase's first week to its
+    last, and whether it rises from the easy pace to that intensity."""
 
+    domain: PaceDomain
     intensity: Intensity
     share: Range
+    rising: bool = False
+
+
+@dataclass(frozen=True)
+class LongRunFormat:
+    slug: str
+    #: None: an easy long run.
+    portion: Portion | None = None
+
+
+@dataclass(frozen=True)
+class LongRuns:
+    """The formats a phase's long runs take, week after week in turn."""
+
+    turns: tuple[LongRunFormat, ...]
+    #: The turns start once the long run reaches its cap; easy before.
+    from_cap: bool = False
+
+    def format_for(self, turn: int, capped: bool) -> LongRunFormat | None:
+        """The format of the `turn`-th week's long run; None for an easy one."""
+        if self.from_cap and not capped:
+            return None
+        return self.turns[turn % len(self.turns)]
 
 
 @dataclass(frozen=True)
@@ -549,7 +603,7 @@ class Phase:
     #: The phase's length; the taper's is the template's `taper_weeks`.
     weeks: Range
     slots: tuple[KeySlot, ...] = ()
-    segments: Segments | None = None
+    long_runs: LongRuns | None = None
     #: The largest share of a week's volume its long run takes; None in the taper, whose
     #: long run follows its cut.
     long_run_share_max: float | None = None
@@ -610,6 +664,7 @@ class General:
     ramp_max_pct: float | None = None
     long_run_minutes_by_runs: tuple[tuple[int, int], ...] = ()
     week: WeekRule = WeekRule()
+    long_runs: LongRuns | None = None
 
 
 @dataclass(frozen=True)
@@ -699,16 +754,37 @@ def _week(data: dict) -> WeekRule:
                     data["short_jog_minutes"], data["hard_apart_from_runs"])
 
 
-def _preparation(data: dict, week: WeekRule) -> Preparation:
+def _formats(data: list[dict], pace: PaceTables) -> dict[str, LongRunFormat]:
+    found = {}
+    for item in data:
+        raw = item.get("portion")
+        portion = None
+        if raw is not None:
+            domain = PaceDomain(raw["domain"])
+            declared = pace.domain(domain)
+            assert declared is not None, "every portion domain has its [pace.domains] entry"
+            band = Range.of(raw["band"]) if raw.get("band") else declared.band
+            portion = Portion(domain, Intensity(declared.ref, band), Range.of(raw["share"]),
+                              bool(raw.get("rising")))
+        found[item["slug"]] = LongRunFormat(item["slug"], portion)
+    return found
+
+
+def _long_runs(data: dict, formats: dict[str, LongRunFormat]) -> LongRuns | None:
+    turns = data.get("long_run_turns")
+    if not turns:
+        return None
+    return LongRuns(tuple(formats[slug] for slug in turns if slug in formats),
+                    bool(data.get("long_run_from_cap")))
+
+
+def _preparation(data: dict, week: WeekRule, formats: dict[str, LongRunFormat]) -> Preparation:
     phases = []
     for name in data["phases"]:
         raw, phase = data[name], PlanPhase(name)
-        segments = raw.get("long_run_segments")
         weeks = raw.get("weeks", [data["taper_weeks"], data["taper_weeks"]])
         share, climbs = raw.get("long_run_share_max"), raw.get("climbs")
-        phases.append(Phase(phase, Range.of(weeks), _slots(raw),
-                            Segments(_intensity(segments), Range.of(segments["share"]))
-                            if segments else None,
+        phases.append(Phase(phase, Range.of(weeks), _slots(raw), _long_runs(raw, formats),
                             None if share is None else float(share),
                             Climbs(climbs) if climbs else None))
     terrain = data.get("terrain")
@@ -720,12 +796,27 @@ def _preparation(data: dict, week: WeekRule) -> Preparation:
                        _caps(data), week, _points(data.get("goal_pace_pct_by_weeks") or ()))
 
 
-def _general(data: dict, week: WeekRule) -> General:
+def _general(data: dict, week: WeekRule, formats: dict[str, LongRunFormat]) -> General:
     ramp = data.get("ramp_max_pct")
     return General(GeneralLevel(data["level"]), _deload(data), data["block_weeks"],
                    Range.of(data["volume_pct"]), float(data["band_from_km"]),
                    float(data["long_run_share_max"]), float(data["min_held_km"]),
-                   _slots(data), None if ramp is None else float(ramp), _caps(data), week)
+                   _slots(data), None if ramp is None else float(ramp), _caps(data), week,
+                   _long_runs(data, formats))
+
+
+def _turn_problems(payload: dict, formats: dict[str, LongRunFormat]) -> list[str]:
+    """Every long run turn names a declared format."""
+    problems = []
+    for template in payload[CycleKind.PREPARATION]:
+        for name in template["phases"]:
+            problems += [f"{template['slug']}.{name}: long run format {slug} is not declared"
+                         for slug in template[name].get("long_run_turns") or ()
+                         if slug not in formats]
+    for template in payload[CycleKind.GENERAL]:
+        problems += [f"general {template['level']}: long run format {slug} is not declared"
+                     for slug in template.get("long_run_turns") or () if slug not in formats]
+    return problems
 
 
 def _doubled(values: Sequence[object]) -> list[str]:
@@ -747,17 +838,21 @@ def parse(text: str, source: Path) -> CycleTemplates:
     except SchemaError as exc:
         raise TemplateError(str(exc)) from None
     week = _week(payload["week"])
+    pace = _pace(payload["pace"])
+    formats = _formats(payload["long_run_format"], pace)
     found = CycleTemplates(
-        tuple(_preparation(item, week) for item in payload[CycleKind.PREPARATION]),
-        tuple(_general(item, week) for item in payload[CycleKind.GENERAL]),
+        tuple(_preparation(item, week, formats) for item in payload[CycleKind.PREPARATION]),
+        tuple(_general(item, week, formats) for item in payload[CycleKind.GENERAL]),
         tuple(Recovery(float(item["distance_km_max"]), Range.of(item["weeks"]),
                        item["no_quality_days"], Range.of(item["volume_pct"]),
                        float(item["long_run_share_max"]))
               for item in payload[CycleKind.RECOVERY]),
         Rebuild(*(float(payload[CycleKind.REBUILD][0][name])
                   for name in ("floor_pct", "ramp_max_pct", "long_run_share_max"))),
-        GeneralLevel(payload["default_level"]), _pace(payload["pace"]), week)
-    problems = []
+        GeneralLevel(payload["default_level"]), pace, week)
+    problems = _turn_problems(payload, formats)
+    if doubled := _doubled([item["slug"] for item in payload["long_run_format"]]):
+        problems.append(f"duplicate long run format: {', '.join(doubled)}")
     if doubled := _doubled([template.slug for template in found.preparation]):
         problems.append(f"duplicate preparation template: {', '.join(doubled)}")
     if doubled := _doubled([template.level for template in found.general]):

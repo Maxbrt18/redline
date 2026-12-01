@@ -39,6 +39,7 @@ from .vocabulary import (
     GeneralLevel,
     IntensityRef,
     KeyRole,
+    PaceDomain,
     PlanPhase,
     RaceTerrain,
     SessionIntent,
@@ -139,7 +140,9 @@ def week_values(trame: Trame) -> list[dict]:
             "segment_km": segment.km if segment else None,
             "segment_ref": str(segment.intensity.ref) if segment else None,
             "segment_low": segment.intensity.band.low if segment else None,
-            "segment_high": segment.intensity.band.high if segment else None})
+            "segment_high": segment.intensity.band.high if segment else None,
+            "segment_domain": str(segment.domain) if segment and segment.domain else None,
+            "segment_rising": bool(segment and segment.rising)})
     return rows
 
 
@@ -193,7 +196,9 @@ def inputs_of(data: dict) -> Inputs:
 def _week(row: dict) -> Week:
     intensity = _intensity(row.get("segment_ref"), row.get("segment_low"),
                            row.get("segment_high"))
-    segment = (Segment(_float(row["segment_km"]), intensity)
+    domain = row.get("segment_domain")
+    segment = (Segment(_float(row["segment_km"]), intensity,
+                       PaceDomain(domain) if domain else None, bool(row.get("segment_rising")))
                if intensity is not None and row.get("segment_km") is not None else None)
     return Week(row["iso_week"], PlanPhase(row["phase"]), bool(row["deload"]),
                 _float(row["volume_km"]), _float(row["long_run_km"]), int(row["qualities"]),

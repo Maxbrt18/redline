@@ -102,6 +102,11 @@ def _week(week: Week, trame: Trame, pacing: Pacing, current: str,
             "long_run_km": week.long_run_km,
             "qualities": week.qualities,
             "segment_km": week.segment.km if week.segment is not None else None,
+            "segment_domain": (_slug(week.segment.domain)
+                               if week.segment is not None and week.segment.domain else None),
+            "segment_rising": bool(week.segment and week.segment.rising),
+            "segment_pace_s": (_band(pacing.render(week.segment.intensity, trame, week.label))
+                               if week.segment is not None else None),
             "keys": [_key(key, trame, pacing) for key in trame.keys
                      if key.week == week.label],
             "state": _slug(state), "written": week.label in written}

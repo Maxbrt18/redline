@@ -274,3 +274,25 @@ def test_a_fixed_form_is_served_from_its_entry_level_only():
     assert "above the key session's level 0" in refused, "its entry level is 3"
     [refused] = cycle_gate.errors(frame, _revision(20, {**fixed, "size": 21}), None)
     assert "a fixed form; it takes no size" in refused
+
+
+def test_a_long_run_ends_on_its_week_s_portion_at_most():
+    four = dataclasses.replace(INPUTS, start_km=40, runs_per_week=4, easy_pace_s=360)
+    trame = generator.general(TEMPLATES.general_at(GeneralLevel.PROGRESS), four, NO_MIXED)
+    version = _version(trame)
+    week = next(week for week in trame.weeks if week.segment is not None)
+    easy = next(week for week in trame.weeks if week.segment is None)
+    frame = cycle_gate.Frame(version, week, PACING)
+    portion = {"portion_km": week.segment.km, "portion_domain": str(week.segment.domain),
+               **({"portion_rising": True} if week.segment.rising else {})}
+    long_run = _session("sl", "long", distance_target_km=week.long_run_km, **portion)
+    assert cycle_gate.errors(frame, _revision(20, long_run), None) == []
+    more = {**long_run, "portion_km": week.segment.km + 2}
+    assert "above the week's" in cycle_gate.errors(frame, _revision(20, more), None)[0]
+    other = {**long_run, "portion_domain": "goal_pace"}
+    assert "is not the week's" in cycle_gate.errors(frame, _revision(20, other), None)[0]
+    plain = cycle_gate.Frame(version, easy, PACING)
+    [refused] = cycle_gate.errors(plain, _revision(10, {**long_run,
+                                                       "distance_target_km": easy.long_run_km}),
+                                  None)
+    assert "the week's long run is easy" in refused
