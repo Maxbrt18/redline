@@ -130,6 +130,10 @@ GENERATIONS = {
        "que la dure, entre l'effort marathon et l'effort semi en spécifique ; un marathon à "
        "quatre sorties ou moins prend des intervalles de seuil pour sa qualité ; le trail et "
        "l'ultra gagnent un seuil en seconde qualité",
+    5: "la sortie longue prend ses formats dès qu'elle ne peut plus grandir, que la limite "
+       "soit sa durée ou sa part du volume ; en préparation générale, elle monte à 30 % du "
+       "volume ; en spécifique semi, marathon, trail et ultra, elle continue de monter d'un "
+       "pas par semaine vers sa part du volume, les footings raccourcissant autour",
 }
 #: A key session whose dose can no longer progress towards its last planned dose.
 NOTE_HEADER = ("# Plan en cours\n\n"

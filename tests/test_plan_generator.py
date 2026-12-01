@@ -329,12 +329,14 @@ def test_a_general_block_s_level_climbs_each_week_its_volume_holds():
                                types_run=("mixed-ladder",), runs_per_week=4)
     maintain = _general(GeneralLevel.MAINTAIN, four)
     hard = [key for key in maintain.keys if key.slot_role == SlotRole.HARD]
+    assert [week.segment is not None for week in maintain.weeks] == [True, False, True, True]
     assert [key.session_type for key in hard] == [
-        "mixed-ladder", "mixed-ladder", "mixed-pyramid", "mixed-ladder"], \
+        "mixed-ladder", "mixed-ladder", "mixed-ladder", "mixed-pyramid"], \
         "the pyramid, a fixed form, waits until its first time one level below reaches its entry"
-    assert [key.level for key in hard] == [2, 3, 3, 5]
-    assert [key.size for key in hard] == [20, 22, None, 24]
-    assert hard[2].blocks == CATALOGUE.named("mixed-pyramid").blocks and hard[2].dose is None
+    assert [key.level for key in hard] == [1, 3, 3, 3], \
+        "a week whose long run is active serves its hard session a level lower"
+    assert [key.size for key in hard] == [19, 22, 22, None]
+    assert hard[3].blocks == CATALOGUE.named("mixed-pyramid").blocks and hard[3].dose is None
     progress = _general(GeneralLevel.PROGRESS, dataclasses.replace(four, lineages=(),
                                                                     start_km=40))
     assert [week.volume_km for week in progress.weeks] == [43.2, 46.7, 50.0, 50.0]
@@ -344,7 +346,8 @@ def test_a_general_block_s_level_climbs_each_week_its_volume_holds():
 
 
 def test_a_long_run_at_its_cap_grows_in_intensity_in_turn_and_lightens_one_quality():
-    four = dataclasses.replace(INPUTS, start_km=40, runs_per_week=4)
+    # 75 minutes at 6:00 per km cap the long run at 12.5 km, under 30 % of the volume.
+    four = dataclasses.replace(INPUTS, start_km=40, start_long_km=10.5, runs_per_week=4)
     block = _general(GeneralLevel.PROGRESS, four)
     capped = [week for week in block.weeks if week.long_run_km >= 12.5 - ROUNDING_KM]
     assert [week.segment for week in block.weeks if week not in capped] == [None, None], \
@@ -612,3 +615,50 @@ def test_every_slot_of_every_template_finds_a_session_type(runs):
                                           CATALOGUE):
             assert TrameRisk.NO_SESSION_TYPE not in {risk.kind for risk in trame.risks}, \
                 f"{template.slug} {trame.candidate} at {runs} runs"
+
+
+def test_a_long_run_held_by_its_share_takes_its_formats_once_at_that_ceiling():
+    # 80 minutes at 5:30 per km allow 14.5 km; 30 % of the peak holds the long run first.
+    inputs = _runs(5, start_km=38, start_long_km=12, held_km=45, easy_pace_s=330)
+    trame = _balanced(inputs)
+    development = [week for week in trame.weeks
+                   if week.phase == PlanPhase.DEVELOPMENT and not week.deload]
+    ceiling = max(week.long_run_km for week in development)
+    assert ceiling < 80 * 60 / 330 - ROUNDING_KM, "the share holds it under the minutes"
+    assert all(week.segment is None for week in development
+               if week.long_run_km < ceiling - ROUNDING_KM), "below its ceiling, easy"
+    assert any(week.segment is not None for week in development), \
+        "at its ceiling, it grows in intensity"
+
+
+def test_the_general_long_run_takes_thirty_percent_of_the_week_the_light_level_a_quarter():
+    # 85 minutes at 5:00 per km allow 17 km: the share holds the long run first.
+    inputs = dataclasses.replace(INPUTS, start_km=40, start_long_km=20, runs_per_week=6,
+                                 easy_pace_s=300)
+    for level, share in ((GeneralLevel.MAINTAIN, 0.30), (GeneralLevel.PROGRESS, 0.30),
+                         (GeneralLevel.LIGHT, 0.25)):
+        block = _general(level, inputs)
+        assert all(abs(week.long_run_km - week.volume_km * share) <= ROUNDING_KM
+                   for week in block.weeks), level
+
+
+def test_a_specific_block_climbs_its_long_run_a_step_a_week_towards_its_share():
+    marathon = TEMPLATES.preparation_for(42.2, RaceTerrain.ROAD)
+    inputs = _runs(5, start_km=60, start_long_km=22, held_km=65, easy_pace_s=320)
+    trame = _balanced(inputs, marathon)
+    specific = [week for week in trame.weeks if week.phase == PlanPhase.SPECIFIC]
+    built = [week for week in specific if not week.deload]
+    assert len({week.volume_km for week in built}) == 1, "the volume holds"
+    longs = [week.long_run_km for week in built]
+    assert longs == sorted(longs) and longs[-1] > longs[0], "the long run climbs"
+    assert all(after <= before * 1.1 + ROUNDING_KM
+               for before, after in itertools.pairwise(longs)), "a step at most"
+    assert longs[-1] <= min(marathon.long_run_km_max, built[0].volume_km * 0.35) + ROUNDING_KM
+    development = max(week.long_run_km for week in trame.weeks
+                      if week.phase == PlanPhase.DEVELOPMENT)
+    assert longs[0] == development, "the week that adds a quality holds the long run"
+    short = TEMPLATES.preparation_for(10, RaceTerrain.ROAD)
+    ten = _balanced(_runs(5), short)
+    assert len({week.long_run_km for week in ten.weeks
+                if week.phase == PlanPhase.SPECIFIC and not week.deload}) == 1, \
+        "a specific block whose share is the development's holds the long run"

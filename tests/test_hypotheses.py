@@ -130,9 +130,10 @@ def test_two_weeks_whose_long_runs_the_step_cannot_lift_drop_the_long_run():
     trame = _trame()
     short = _weeks(("2031-W09", 48.4, 11.0), ("2031-W08", 48.4, 10.0))
     review = hypotheses.check(trame, _observed(trame, weeks=short))
-    # From 2031-W09, two build weeks lift the long run to the 14.5 km of 2031-W12.
+    # From 2031-W09, two build weeks lift the long run to the 15.5 km of 2031-W12, the
+    # specific block's long run climbing towards its share.
     assert review.fallen == (Fallen(HypothesisKind.LONG_RUN_HELD, round(11 * 1.1 ** 2, 1),
-                                    14.5),)
+                                    15.5),)
     one = _weeks(("2031-W09", 48.4, 12.0), ("2031-W08", 48.4, 14.5))
     assert hypotheses.check(trame, _observed(trame, weeks=one)) == hypotheses.HOLDS
 
