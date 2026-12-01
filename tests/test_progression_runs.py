@@ -75,6 +75,18 @@ class Store:
         return []
 
 
+class ReadStore(Store):
+    """A store that kept the laps of every capture."""
+
+    def __init__(self, plans, verdicts, *, laps):
+        super().__init__(plans, verdicts)
+        self.laps = laps
+
+    def strava_intake(self, activity_id):
+        return {"distilled": {"id": activity_id, "sport": "Run", "laps": [
+            {"moving_s": seconds, "distance_m": metres} for seconds, metres in self.laps]}}
+
+
 def run(on: dt.date, activity: int, *, rpe=7.0, reserve=1.0, pain=0.5) -> ledger.Row:
     return ledger.Row(on, "threshold", idempotency_key=f"strava:{activity}", km=10, hours=1.0,
                       rpe=rpe, reserve=reserve, pains={ZONE: pain})
@@ -162,7 +174,7 @@ def test_a_session_run_as_its_dose_expects_rises_one_level():
     assert proposal.dose == Dose.of(level=5)
 
 
-def test_a_session_served_in_blocks_is_read_on_its_type_s_rpe_and_not_on_its_execution():
+def test_a_session_served_in_blocks_is_read_on_its_type_s_rpe_and_on_its_laps_once_read():
     blocks = session_types.payload(session_types.expand(CATALOGUE.named("threshold-400s"), 12))
     served = session(f"thr-{day(1).isoformat()}", day(1).isoformat(), "threshold",
                      session_type="threshold-400s", level=4, size=12, blocks=blocks)
@@ -174,9 +186,18 @@ def test_a_session_served_in_blocks_is_read_on_its_type_s_rpe_and_not_on_its_exe
     assert [exposure.prescribed for exposure in found] == [Dose.of(level=4)]
     readings = {reading.signal: reading.value for reading in found[0].readings}
     assert readings[Signal.RPE_OVER_RANGE] == -0.5, "6 declared against the 6.5 it aims at"
-    assert Signal.EXECUTION_GAPS not in readings, "its laps are not read yet"
+    assert Signal.EXECUTION_GAPS not in readings, "no capture: its laps are not read"
     proposal = propose(FAMILY, lineage(), found, current=None, today=day(7))
     assert proposal.move == Move.UP and proposal.dose == Dose.of(level=5)
+    read = ReadStore({"2030-W10": [served]}, {11: [{"owner": "athlete"}]}, laps=[
+        (900, 2400), *[(round(400 / 4.5), 400), (60, 150)] * 11, (round(400 / 4.5), 400),
+        (600, 1600)])
+    found = progression_runs.exposures(read, rows, lineage(), FAMILY, plans_of(read),
+                                       [ZONE], None)
+    readings = {reading.signal: reading.value for reading in found[0].readings}
+    assert readings[Signal.EXECUTION_GAPS] == 1, "its laps read against its blocks"
+    assert propose(FAMILY, lineage(), found, current=None, today=day(7)).move == Move.HOLD, \
+        "an execution gap once read holds the level"
 
 
 def test_a_session_without_a_typed_level_is_no_exposure_and_the_plan_gives_the_current_one():
