@@ -289,14 +289,38 @@ class ActivityPipeline:
                 session, splits, streams, dplus=row.dplus, dminus=row.dminus,
                 reference_pace_s=easy_load.reference_pace_s(self.store, rows, row.date),
                 hr_trusted=row.hr_doubt != HrDoubt.NO_SENSOR, cost=cost,
-                reps=(debrief.workout_reps(laps) or []) if debrief.is_quality(session) else [],
-                curve=grade_hr.curve_on(self.store, rows, row.date))
+                reps=(debrief.session_reps(laps, session) or [])
+                if debrief.is_quality(session) else [],
+                curve=grade_hr.curve_on(self.store, rows, row.date),
+                band_of=self._band_of(row.week))
             self.store.store_debrief_verdict(activity_id, str(ruled.verdict),
                                              [finding.as_json() for finding in ruled.findings])
             return execution.render(ruled, cost)
         except Exception as exc:
             log.warning("Verdict of activity %s not ruled: %s", activity_id, exc)
             return []
+
+    def _band_of(self, week: str) -> Any:
+        """The pace band of a segment's domain in `week`, rendered from the calibration in
+        force against the cycle version that holds the week; None without one. A failed
+        read costs the verdict its segments' bands, never the verdict."""
+        from redline.analysis import cycle_report
+        from redline.model import race as race_model
+
+        try:
+            version = self.store.cycle_for_week(week)
+            goal = race_model.active_goal(self.store) if version is not None else None
+            pacing = cycle_report.pacing(self.store, goal.goal if goal is not None else None)
+        except Exception as exc:
+            log.warning("Pace bands of %s not rendered: %s", week, exc)
+            return None
+        if version is None:
+            return None
+
+        def band(domain: Any, seconds: int | None) -> Any:
+            rendered = pacing.segment(domain, version.trame, week, seconds)
+            return None if rendered is None else rendered.pace_s
+        return band
 
     def _cost(self, activity_id: int, session: dict | None) -> Cost | None:
         """What the run should have cost, as run and as prescribed, from the athlete's

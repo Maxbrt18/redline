@@ -97,6 +97,11 @@ FINDINGS = {
                          "(consigne : retenues) ; écart d'exécution"),
     "reps_faster": ("répétitions plus rapides que prescrit : {reps} à {pace}/km pour "
                     "{reference_pace}/km ; écart d'exécution, à corriger"),
+    "segments_faster": ("segments plus rapides que leur allure : n° {numbers} à {pace}/km pour "
+                        "{reference_pace}/km au plus vite ; écart d'exécution, à corriger"),
+    "floats_faster": ("récupérations sans arrêt plus rapides que leur allure : après les "
+                      "segments n° {numbers}, à {pace}/km pour {reference_pace}/km au plus "
+                      "vite ; la séance devient continue, écart d'exécution"),
     "run_above_prescription": ("séance courue au-dessus de la consigne : sa dose attend un RPE "
                                "de {value}, au-delà de {reference} pour la séance prescrite ; "
                                "choix d'exécution, à corriger, jamais le chiffre"),
