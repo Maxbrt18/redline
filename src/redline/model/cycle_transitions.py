@@ -17,7 +17,9 @@ new cycle starts, of which kind and why. It reads arguments only.
   (`redline.model.hypotheses`).
 - The general preparation gives way to a recovery when a race is run after it was
   written, and to its next block on the last day of its block.
-- A recovery gives way to the general preparation on its last day; so does a rebuild,
+- A recovery whose morning trace stays above its base on its last day (`sore`) is
+  lengthened by a week, up to the longest its template gives; otherwise it gives way to the
+  general preparation on its last day, and so does a rebuild,
   or as soon as the volume held is run again. A rebuild's end asks for a plan review at
   once when a goal's window is open (`review_week`, `returned`): the preparation it
   interrupted, or the one it delayed, is replanned from where the athlete stands.
@@ -104,9 +106,10 @@ def _general(templates: CycleTemplates, cause: CycleCause = CycleCause.TRANSITIO
 
 def next_cycle(active: CycleVersion | None, races: Sequence[Race], breaks: Sequence[Break],
                standing: Standing, today: dt.date, templates: CycleTemplates, *,
-               first: bool = False) -> Transition | None:
+               first: bool = False, sore: bool = False) -> Transition | None:
     """The transition due today, or None: the active cycle goes on. `first`: the instance
-    has no version yet, so the one written is its takeover."""
+    has no version yet, so the one written is its takeover. `sore`: a zone's morning trace
+    stands above its base, which lengthens a recovery."""
     if active is None:
         cause = CycleCause.MIGRATION if first else CycleCause.TRANSITION
         ran = _recovering_from(races, templates, today)
@@ -137,7 +140,26 @@ def next_cycle(active: CycleVersion | None, races: Sequence[Race], breaks: Seque
         if last_day:
             return _general(templates, CycleCause.BLOCK_END, active.level)
         return None
+    if active.kind == CycleKind.RECOVERY and last_day and sore:
+        extended = _extension(active, races, templates)
+        if extended is not None:
+            return extended
     return _general(templates) if last_day else None
+
+
+def _extension(active: CycleVersion, races: Sequence[Race],
+               templates: CycleTemplates) -> Transition | None:
+    """One more week of the recovery, while it is shorter than its template's longest."""
+    race = next((race for race in races if race.key == active.race_key), None)
+    if race is None or race.distance_km is None:
+        return None
+    template = templates.recovery_after(race.distance_km)
+    if template is None:
+        return None
+    lasted = (iso_week.monday(active.last_week) - iso_week.monday(iso_week.of(race.on))).days // 7
+    if lasted >= int(template.weeks.high):
+        return None
+    return Transition(CycleKind.RECOVERY, CycleCause.EXTENSION, race=race)
 
 
 def review_week(active: CycleVersion | None, goal: Race | None, templates: CycleTemplates,
@@ -177,6 +199,8 @@ def trame(transition: Transition, templates: CycleTemplates, inputs: Inputs,
         recovery = templates.recovery_after(distance) if distance is not None else None
         if recovery is None:
             raise ConfigError("no recovery template serves the race's distance")
+        if transition.cause == CycleCause.EXTENSION:
+            return generator.recovery_extension(recovery, inputs)
         return generator.recovery(recovery, inputs)
     if transition.kind == CycleKind.REBUILD:
         return generator.rebuild(templates.rebuild, inputs)

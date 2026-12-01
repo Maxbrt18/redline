@@ -212,6 +212,20 @@ def holds(rows: list[Row], daily: list[dict], zones: list[str],
     return [hold for hold in found if hold.end >= today and hold.start <= today]
 
 
+def sore(rows: list[Row], daily: list[dict], zones: list[str], today: dt.date) -> bool:
+    """Whether a zone's latest morning, read within the `persistent_wake_mornings` days up
+    to `today`, stands above its base, or rule n3 holds quality: what lengthens a recovery."""
+    book = rulebook.current()
+    window = book.parameters.persistent_wake_mornings or 1
+    since = today - dt.timedelta(days=window - 1)
+    for zone in zones:
+        readings = [(day, value) for day, value in _wakes(rows, zone) if day <= today]
+        if readings and readings[-1][0] >= since \
+                and book.scales.morning_trace.above_base(readings[-1][1]):
+            return True
+    return any(hold.rule == "n3" for hold in holds(rows, daily, zones, today))
+
+
 def volume_ceilings(rows: list[Row], zones: list[str], week: str,
                     revisions: list[dict], today: dt.date) -> list[VolumeCeiling]:
     """Rule n3's cut on a week planned before persistence was established.

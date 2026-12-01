@@ -873,6 +873,16 @@ def recovery(template: Recovery, inputs: Inputs) -> Trame:
                  tuple(weeks), (), (), inputs, generation=PLAN_GENERATION)
 
 
+def recovery_extension(template: Recovery, inputs: Inputs) -> Trame:
+    """One more week of a recovery whose morning trace stays above its base: no quality
+    session, the top of its volume band."""
+    volume = max(inputs.held_km, inputs.start_km) * template.volume_pct.high / 100
+    week = Week(inputs.origin, PlanPhase.RECOVERY, False, _km(volume),
+                _km(volume * template.long_run_share_max), 0)
+    return Trame(CycleKind.RECOVERY, f"recovery-{template.distance_km_max:g}", "", (week,), (),
+                 (), inputs, generation=PLAN_GENERATION)
+
+
 def rebuild(template: Rebuild, inputs: Inputs) -> Trame:
     """The way back after a break: from the floor to the volume held, at the ramp."""
     held = max(inputs.held_km, inputs.start_km)

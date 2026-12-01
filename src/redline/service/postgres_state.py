@@ -22,6 +22,7 @@ from redline.analysis import (
     cycle_inputs,
     cycle_review,
     ledger,
+    pain_rules,
     triggered_deload,
 )
 from redline.analysis import signals as signal_model
@@ -901,10 +902,13 @@ class PostgresStateStore(StateStore):
         created = 0
         before = store.active_cycle_in(connection)
         planned_low = store.planned_low_weeks_in(connection)
+        rows = [row for row in ledger.parse_ledger(store) if row.date <= today]
+        sore = pain_rules.sore(rows, store.daily_rows(),
+                               [zone.slug for zone in ledger.pain_zones(store)], today)
         transition = cycle_transitions.next_cycle(
             before, race_model.typed(store), effort_model.breaks(store.break_rows()),
             cycle_inputs.standing(store, templates, today, planned_low),
-            today, templates, first=not store.has_cycle_in(connection))
+            today, templates, first=not store.has_cycle_in(connection), sore=sore)
         if transition is not None:
             trame = cycle_transitions.trame(transition, templates,
                                             cycle_inputs.inputs(store, templates, today),

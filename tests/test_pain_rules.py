@@ -337,3 +337,10 @@ def test_declaring_a_past_session_differently_is_not_held_to_the_volume_cut():
                     {**SUNDAY_EASY, "distance_target_km": 12.0}, volume=40)
     assert weekly_plan.pain_rule_errors(ahead, [], [CEILING], previous=previous)
 
+
+def test_a_recovery_is_sore_while_its_latest_morning_stands_above_its_base():
+    zones = [ZONE]
+    assert pain_rules.sore(wakes(0, 2), [], zones, day(1)), "yesterday clear, today clear"
+    assert not pain_rules.sore(wakes(2, 1), [], zones, day(1)), "back to its usual morning"
+    assert not pain_rules.sore(wakes(2), [], zones, day(5)), "a morning too old to tell"
+    assert pain_rules.sore(wakes(1, 1, 1), [], zones, day(2)), "rule n3 holds quality"

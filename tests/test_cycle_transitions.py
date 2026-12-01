@@ -159,3 +159,32 @@ def test_each_transition_has_its_trame_and_a_preparation_is_never_entered_by_one
     with pytest.raises(ValueError, match="never entered by a transition"):
         cycle_transitions.trame(Transition(CycleKind.PREPARATION, CycleCause.CREATE),
                                 TEMPLATES, INPUTS, CATALOGUE)
+
+
+def _half_recovery(origin: str) -> CycleVersion:
+    inputs = generator.Inputs(origin, 40, 14, 50, 10, 10)
+    trame = generator.recovery(TEMPLATES.recovery_after(21.1), inputs)
+    return CycleVersion(uuid.uuid4(), uuid.uuid4(), 1, CycleVersionState.ACTIVE, trame,
+                        CycleCause.TRANSITION, "half", None, TODAY)
+
+
+def test_a_recovery_whose_morning_stays_above_its_base_is_lengthened_up_to_its_longest():
+    ran = race("half", iso_week.monday(NEXT) - dt.timedelta(days=1), "run", distance_km=21.1)
+    active = _half_recovery(NEXT)
+    last = _last_day_of(active)
+    sore = cycle_transitions.next_cycle(active, [ran], (), STANDING, last, TEMPLATES, sore=True)
+    assert sore == Transition(CycleKind.RECOVERY, CycleCause.EXTENSION, race=ran)
+    assert cycle_transitions.next_cycle(active, [ran], (), STANDING, last, TEMPLATES).kind == \
+        CycleKind.GENERAL, "a morning at its base ends the recovery on its last day"
+    assert cycle_transitions.next_cycle(active, [ran], (), STANDING, last - dt.timedelta(days=1),
+                                        TEMPLATES, sore=True) is None, "only on its last day"
+    extended = cycle_transitions.trame(sore, TEMPLATES, generator.Inputs(
+        iso_week.shift(NEXT, 1), 20, 8, 50, 10, 10), CATALOGUE)
+    template = TEMPLATES.recovery_after(21.1)
+    assert [(week.volume_km, week.qualities) for week in extended.weeks] == [
+        (round(50 * template.volume_pct.high / 100, 1), 0)], "one week, its band's top"
+    second = CycleVersion(uuid.uuid4(), uuid.uuid4(), 2, CycleVersionState.ACTIVE, extended,
+                          CycleCause.EXTENSION, "half", None, TODAY)
+    assert cycle_transitions.next_cycle(second, [ran], (), STANDING, _last_day_of(second),
+                                        TEMPLATES, sore=True).kind == CycleKind.GENERAL, \
+        "two weeks after a half, the longest its template gives"

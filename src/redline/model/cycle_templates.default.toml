@@ -614,7 +614,8 @@ min_held_km = 20
 #
 # After a race, by its distance: weeks without a quality session, a volume coming back
 # within its band. These lengths are conventions, sourced at the transitions;
-# a recovery is lengthened while pain or the morning trace stays above its base.
+# a recovery is lengthened a week at a time, up to its longest, while a zone's morning
+# trace stays above its base.
 
 [[recovery]]
 distance_km_max = 15
