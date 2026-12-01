@@ -1,4 +1,4 @@
-"""Cycle templates: the method each kind of training cycle follows, version 5.
+"""Cycle templates: the method each kind of training cycle follows, version 8.
 
 One template sort per `CycleKind`, each a top-level table list of `cycle_templates.toml`:
 - `[[preparation]]`, by race distance and terrain: the window before the goal, its
@@ -49,7 +49,7 @@ from .vocabulary import (
 
 DEFAULT = Path(__file__).with_name("cycle_templates.default.toml")
 INSTANCE_NAME = "cycle_templates.toml"
-VERSION = 7
+VERSION = 8
 #: The phases of a preparation's window, in the order they run; the taper ends it.
 PREPARATION_PHASES = (PlanPhase.DEVELOPMENT, PlanPhase.SPECIFIC, PlanPhase.TAPER)
 #: The bounds a band may take, by reference: % of a speed, the 1-10 effort scale, zones.
@@ -257,16 +257,20 @@ DELOAD_FIELDS = (
     _range("deload_every_weeks", int, 2, 8, required=False,
            note="a scheduled deload comes every N weeks"),
     _range("deload_days", int, 1, 7, required=False, note="a triggered deload lasts N days"),
-    field("deload_cut_pct", int, required=False, minimum=10, maximum=60),
+    field("deload_cut_pct", int, required=False, minimum=10, maximum=60,
+          note="the share of the volume a deload cuts, of the days it covers when triggered"),
+    field("deload_spacing_days", int, required=False, minimum=1, maximum=28,
+          note="a triggered deload starts at least N days after the previous one ended"),
 )
-#: What each deload mode needs; the fields of the other mode do not apply to it.
+#: What each deload mode needs; the fields only the other mode needs do not apply to it.
 DELOAD_NEEDS = {DeloadMode.SCHEDULED: ("deload_every_weeks", "deload_cut_pct"),
-                DeloadMode.TRIGGERED: ("deload_days",)}
+                DeloadMode.TRIGGERED: ("deload_days", "deload_cut_pct", "deload_spacing_days")}
 
 
 def _deload_check(data: dict) -> list[str]:
     mode = DeloadMode(data["deload_mode"])
-    others = {name for other, names in DELOAD_NEEDS.items() if other != mode for name in names}
+    others = {name for other, names in DELOAD_NEEDS.items() if other != mode
+              for name in names} - set(DELOAD_NEEDS[mode])
     return ([f"a {mode} deload needs {name}" for name in DELOAD_NEEDS[mode]
              if data.get(name) is None]
             + [f"{name} does not apply to a {mode} deload" for name in sorted(others)
@@ -352,7 +356,6 @@ RECOVERY = Schema("[[recovery]]", [
     field("distance_km_max", float, minimum=1, maximum=400,
           note="the longest race this recovery follows"),
     _range("weeks", int, 0, 8),
-    field("no_quality_days", int, minimum=0, maximum=28),
     _range("volume_pct", float, 0, 150, note="% of the highest weekly volume held"),
     field("long_run_share_max", float, minimum=0, maximum=1),
 ], check=_ordered("weeks", "volume_pct"))
@@ -618,6 +621,7 @@ class Deload:
     every_weeks: Range | None = None
     days: Range | None = None
     cut_pct: int | None = None
+    spacing_days: int | None = None
 
 
 @dataclass(frozen=True)
@@ -672,7 +676,6 @@ class General:
 class Recovery:
     distance_km_max: float
     weeks: Range
-    no_quality_days: int
     volume_pct: Range
     long_run_share_max: float
 
@@ -734,7 +737,8 @@ def _caps(data: dict) -> tuple[tuple[int, int], ...]:
 def _deload(data: dict) -> Deload:
     every, days = data.get("deload_every_weeks"), data.get("deload_days")
     return Deload(DeloadMode(data["deload_mode"]), Range.of(every) if every else None,
-                  Range.of(days) if days else None, data.get("deload_cut_pct"))
+                  Range.of(days) if days else None, data.get("deload_cut_pct"),
+                  data.get("deload_spacing_days"))
 
 
 def _points(data: Sequence[Sequence[float]], column: int = 1) -> Points:
@@ -845,7 +849,7 @@ def parse(text: str, source: Path) -> CycleTemplates:
         tuple(_preparation(item, week, formats) for item in payload[CycleKind.PREPARATION]),
         tuple(_general(item, week, formats) for item in payload[CycleKind.GENERAL]),
         tuple(Recovery(float(item["distance_km_max"]), Range.of(item["weeks"]),
-                       item["no_quality_days"], Range.of(item["volume_pct"]),
+                       Range.of(item["volume_pct"]),
                        float(item["long_run_share_max"]))
               for item in payload[CycleKind.RECOVERY]),
         Rebuild(*(float(payload[CycleKind.REBUILD][0][name])

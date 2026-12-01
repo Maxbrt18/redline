@@ -54,3 +54,6 @@ DESIRE_LOW = "envie basse sur les trois dernières lectures"
 PREDICTIONS_DUE = "{count} prédiction(s) échue(s) à résoudre"
 
 SESSIONS_MISSED = "{count} séances manquées sur 21 jours"
+
+DELOAD_TRIGGERED = ("décharge déclenchée du {start:%d/%m} au {end:%d/%m} (règle n2) : pas de "
+                    "qualité, semaine allégée ; révise la semaine")

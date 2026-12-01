@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 from typing import Any
 
@@ -19,6 +20,7 @@ from ..schema import (
     planned_sessions,
     session_cycles,
     strava_activity_intakes,
+    strength_sessions,
     weekly_plans,
 )
 from ._common import _audit, _plain
@@ -218,6 +220,21 @@ class SessionCycles(Observations):
             rows = connection.execute(query.order_by(
                 planned_sessions.c.scheduled_on, session_cycles.c.logical_key)).mappings()
             return [{key: _plain(value) for key, value in dict(row).items()} for row in rows]
+
+    def missed_session_dates(self) -> list[dt.date]:
+        """The day of each planned session missed, a strength routine done that day aside:
+        what the triggered deloads read (`redline.analysis.triggered_deload`)."""
+        with self.database.engine.connect() as connection:
+            return list(connection.execute(sa.select(planned_sessions.c.scheduled_on).join(
+                session_cycles, session_cycles.c.source_session_id == planned_sessions.c.id
+            ).where(
+                session_cycles.c.athlete_id == self.athlete_id,
+                session_cycles.c.state == CycleState.MISSED,
+                ~sa.exists().where(
+                    strength_sessions.c.athlete_id == self.athlete_id,
+                    strength_sessions.c.performed_on == planned_sessions.c.scheduled_on,
+                    planned_sessions.c.routine == strength_sessions.c.workout,
+                )).order_by(planned_sessions.c.scheduled_on)).scalars())
 
     def unmatched_session_activities(self) -> list[dict]:
         """Activités non liées et choix compatibles, sans décision silencieuse."""

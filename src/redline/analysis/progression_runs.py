@@ -53,7 +53,7 @@ from redline.model.progression import (
 from redline.model.session_types import SessionTypes
 from redline.model.vocabulary import FindingOwner, OverrideReason, SessionIntent, SessionStatus
 
-from . import easy_load, expected_rpe, ledger, pain_rules
+from . import easy_load, expected_rpe, ledger, pain_rules, triggered_deload
 from .progression import (
     TALLY_MIN_RISES,
     StepTally,
@@ -206,8 +206,10 @@ def vetoes(store: Any, book: rulebook.Rulebook, rows: Sequence[ledger.Row], week
     """The taper, assimilation, quality holds and a gate not green, for `week`."""
     found = list(calendar_vetoes(store, book, week, today))
     start, end = iso_week.monday(week), iso_week.monday(week) + dt.timedelta(days=6)
-    for hold in pain_rules.holds(list(rows), store.daily_rows(), [zone.slug for zone in zones],
-                                 today):
+    slugs = [zone.slug for zone in zones]
+    deloads, _, _ = triggered_deload.current(store, rows, slugs, today)
+    for hold in [*pain_rules.holds(list(rows), store.daily_rows(), slugs, today),
+                 *triggered_deload.holds(deloads)]:
         if hold.start <= end and hold.end >= start:
             found.append(Veto(VetoKind.QUALITY_HOLD, hold.rule, hold.fact))
     closed = iso_week.shift(week, -1)
