@@ -1130,8 +1130,14 @@ class PlanWeek(TypedDict):
     on_trame: bool | None
     long_run_km: float
     qualities: int
-    #: The long run's part at an intensity, in km; None without one.
+    #: The portion the long run ends on, in km; None for an easy long run.
     segment_km: float | None
+    #: The portion's effort domain, whether it rises from the easy pace to it, and its
+    #: pace band in s/km (slowest first) from today's calibration, none before one.
+    segment_domain: Literal["steady", "first_threshold", "effort_marathon", "effort_half",
+                            "goal_pace"] | None
+    segment_rising: bool
+    segment_pace_s: list[float] | None
     keys: list[PlanKey]
     state: Literal["done", "current", "upcoming"]
     #: The week's program is written: the Week screen opens it.
