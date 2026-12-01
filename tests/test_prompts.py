@@ -854,3 +854,11 @@ def test_every_turn_that_may_revise_learns_the_typed_prescription():
     for kind in prompts.REVISING_TRIGGERS:
         assert "CONSIGNE TYPÉE" in prompts.build_proactive_prompt(kind, "2026-W33")
     assert "CONSIGNE TYPÉE" not in prompts.build_proactive_prompt("morning", "")
+
+
+def test_a_week_is_repaired_from_the_engine_s_draft_never_from_memory():
+    repair = " ".join(PROACTIVE_TRIGGERS["weekly_repair"].split())
+    assert "week-plan draft --week {detail}" in repair
+    assert "au plus près de la dernière semaine valide" not in repair
+    canonical = prompts.canonical_plan_note(None)
+    assert "jamais un repli" not in canonical and "week-plan draft" in canonical

@@ -442,3 +442,37 @@ def test_the_planner_asks_once_for_the_review_a_moved_race_calls_for(store):
         connection.execute(sa.text("DELETE FROM redline.proactive_jobs"))
     state.materialize_intelligence(NOW + dt.timedelta(days=1))
     assert replans() == [], "a replan reviewed is never asked again for the same set"
+
+
+def _ruled_general() -> generator.Trame:
+    """A general block generated as the planner does, with the rulebook's rule n1."""
+    inputs = generator.Inputs("2030-W12", 40, 14, 50, 10, 10, qualities_max=1)
+    return generator.general(TEMPLATES.general_at(GeneralLevel.MAINTAIN), inputs, CATALOGUE)
+
+
+def test_a_week_that_starts_without_a_plan_gets_the_engine_s_draft_once(store):
+    _apply(store, _ruled_general(), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
+    state = PostgresStateStore(store.database)
+    monday = dt.datetime(2030, 3, 18, 6, tzinfo=dt.UTC)
+    state.materialize_intelligence(monday)
+    plan = store.load_plan("2030-W12")
+    assert plan is not None
+    [revision] = plan["revisions"]
+    assert revision["decision"] == {"by": "engine", "alternatives": []}
+    assert revision["sessions"] == revision["draft"]["sessions"]
+    assert revision["volume_target_km"] > 0
+    state.materialize_intelligence(monday + dt.timedelta(hours=6))
+    assert len(store.load_plan("2030-W12")["revisions"]) == 1, "written once"
+    assert store.load_plan("2030-W13") is None, "only the week that started"
+
+
+def test_a_week_the_coach_wrote_is_left_to_the_coach(store):
+    from test_weekly_plan import revision, session
+    _apply(store, _general(), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
+    store.append_plan_revision("2030-W12", revision(
+        computed_at="2030-03-17T19:10:00+01:00",
+        sessions=[session("w12-mar-ef", date="2030-03-19")]))
+    PostgresStateStore(store.database).materialize_intelligence(
+        dt.datetime(2030, 3, 18, 6, tzinfo=dt.UTC))
+    [kept] = store.load_plan("2030-W12")["revisions"]
+    assert (kept.get("decision") or {}).get("by") != "engine"

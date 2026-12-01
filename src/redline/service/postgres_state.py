@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 import json
+import logging
 import math
 import re
 import time
@@ -24,6 +25,7 @@ from redline.analysis import (
     ledger,
     pain_rules,
     triggered_deload,
+    weekly_draft,
 )
 from redline.analysis import signals as signal_model
 from redline.coach.fr import relationship as wording
@@ -43,7 +45,8 @@ from redline.model import (
 from redline.model import efforts as effort_model
 from redline.model import race as race_model
 from redline.model import vocabulary as voc
-from redline.model.errors import StorageError
+from redline.model.errors import RedlineError, StorageError
+from redline.model.schema import SchemaError
 from redline.model.vocabulary import (
     CycleState,
     DeadlineStatus,
@@ -51,6 +54,7 @@ from redline.model.vocabulary import (
     MeasurementState,
     ThreadStatus,
 )
+from redline.service import plan_revision
 from redline.storage.database import Database
 from redline.storage.repository import ATHLETE, CORRECTION_ANNOUNCE_WINDOW, OperationalStore
 from redline.storage.schema import (
@@ -96,6 +100,8 @@ from .relationship import SERVICE_LINE_PREFIXES, question_fingerprint, render_me
 from .state import Disposition, ProactiveState, StateStore
 
 JOB_KEEP = 100
+
+log = logging.getLogger("redline")
 
 
 def _words(text: str) -> set[str]:
@@ -699,7 +705,8 @@ class PostgresStateStore(StateStore):
                                                      local, utc)
                     + self._materialize_gear(connection, utc)
                     + self._materialize_calibration(connection, store, local)
-                    + self._materialize_cycle(connection, store, local, utc))
+                    + self._materialize_cycle(connection, store, local, utc)
+                    + self._materialize_week(connection, store, local))
 
     @staticmethod
     def _materialize_cycles(connection, store: OperationalStore, local: dt.datetime,
@@ -871,6 +878,30 @@ class PostgresStateStore(StateStore):
         rows = [row for row in ledger.parse_ledger(store) if row.date <= today]
         zones = [zone.slug for zone in ledger.pain_zones(store)]
         return triggered_deload.current(store, rows, zones, today)[0]
+
+    @staticmethod
+    def _materialize_week(connection, store: OperationalStore, local: dt.datetime) -> int:
+        """The week that starts without a revision gets the engine's draft as its first
+        one, decided `by` engine: a week is never left without a plan, nor written by hand
+        outside its cycle version. The coach amends it like any revision. It creates no
+        job."""
+        week = iso_week.of(local.date())
+        if store.load_plan(week) is not None:
+            return 0
+        found = weekly_draft.frame(store, week, local.date())
+        if found is None:
+            return 0
+        stamp = local.isoformat(timespec="seconds")
+        drafted = {**weekly_draft.draft(found, stamp),
+                   "decision": {"by": voc.Decider.ENGINE, "alternatives": []}}
+        try:
+            _, revision = plan_revision.checked(store, week, drafted, None, stamp=stamp,
+                                                warn=log.warning, engine=True)
+        except (SchemaError, RedlineError) as exc:
+            log.error("the engine's draft of %s was refused: %s", week, exc)
+            return 0
+        store.append_plan_revision_in(connection, week, revision, actor="engine")
+        return 0
 
     @staticmethod
     def _materialize_calibration(connection, store: OperationalStore, local: dt.datetime) -> int:

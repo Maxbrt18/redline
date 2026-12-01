@@ -825,3 +825,15 @@ def test_a_week_no_cycle_version_holds_is_refused_unless_it_is_closed():
     assert "no cycle version holds the week" in refusal
     assert plan_revision.cycle_errors(Store(), "2026-W33", written, None, print)
     assert plan_revision.cycle_errors(Store(), "2026-W31", written, None, print) == []
+
+
+def test_only_the_engine_decides_by_engine():
+    from redline.model.weekly_plan import decision_errors
+
+    engine = {"decision": {"by": "engine", "alternatives": []}}
+    judged = {"decision": {"by": "judgment", "alternatives": [
+        {"option": "rien", "rejected_because": "la semaine tient"}]}}
+    [refused] = decision_errors(engine)
+    assert "the engine's own revision" in refused
+    assert decision_errors(engine, engine=True) == []
+    assert decision_errors(judged, engine=True)

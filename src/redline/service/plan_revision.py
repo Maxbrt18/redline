@@ -193,8 +193,9 @@ def draft_errors(store, week: str, current: dict, warn: Callable[[str], None]) -
 
 
 def checked(store, week: str, revision: dict, existing: dict | None, *, stamp: str,
-            warn: Callable[[str], None]) -> tuple[dict | None, dict]:
-    """The previous revision and the new one, stamped and measured, or SchemaError."""
+            warn: Callable[[str], None], engine: bool = False) -> tuple[dict | None, dict]:
+    """The previous revision and the new one, stamped and measured, or SchemaError.
+    `engine`: the engine's own revision, the week's draft (`Decider.ENGINE`)."""
     expected = 1 if existing is None else len(existing["revisions"]) + 1
     if revision.get("revision") != expected:
         raise SchemaError([f"revision: expected {expected}, got {revision.get('revision')!r}"])
@@ -228,7 +229,7 @@ def checked(store, week: str, revision: dict, existing: dict | None, *, stamp: s
         *rpe_band_errors(previous, current, where),
         *easy_bound_errors(previous, current, where),
         *prescription.errors(previous, current, where),
-        *decision_errors(current, where),
+        *decision_errors(current, where, engine=engine),
         *fuelling_errors(current, where),
         *taper_errors(store, week, current, warn),
         *pain_errors(store, week, current, existing, warn),

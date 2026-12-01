@@ -1180,17 +1180,23 @@ def pain_rule_errors(revision: dict, holds: list[QualityHold],
     return problems
 
 
-def decision_errors(revision: dict, where: str = "revision") -> list[str]:
+def decision_errors(revision: dict, where: str = "revision", *,
+                    engine: bool = False) -> list[str]:
     """A new revision says what settled it and, for a judgment, what it set aside.
 
     Afterwards nobody can rebuild the options that were dropped, so the register is
-    written at the moment of deciding or not at all.
+    written at the moment of deciding or not at all. `engine`: the engine writes the
+    week's draft; only it decides `by` engine.
     """
     decision = revision.get("decision")
     if not isinstance(decision, dict):
         return [f"{where}.decision: missing -- `by` (rule, judgment or request), `rule` "
                 "when by is rule, and `alternatives`: the options set aside, each with "
                 "`option` and `rejected_because`"]
+    if (decision.get("by") == Decider.ENGINE) != engine:
+        return [f"{where}.decision.by: engine is the engine's own revision, written when a "
+                "week starts without one" if not engine else
+                f"{where}.decision.by: the engine's revision is decided by engine"]
     rule = decision.get("rule")
     known = [entry for entry in restriction_rules() if entry != REQUEST_RULE]
     if decision.get("by") == Decider.RULE and rule and rule not in known:
