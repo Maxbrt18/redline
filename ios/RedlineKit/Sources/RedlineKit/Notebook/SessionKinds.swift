@@ -16,6 +16,7 @@ public extension Notebook {
         "hills": SessionKind(short: "côtes", name: "Côtes", family: "run"),
         "race-pace": SessionKind(short: "allure", name: "Allure course", family: "run"),
         "mixed": SessionKind(short: "mixte", name: "Séance mixte", family: "run"),
+        "vo2": SessionKind(short: "VO2", name: "Séance VO2", family: "run"),
         "strides": SessionKind(short: "lignes", name: "Lignes", family: "run"),
         "cadence": SessionKind(short: "cad.", name: "Cadence", family: "run"),
         "race": SessionKind(short: "course", name: "Course", family: "run"),

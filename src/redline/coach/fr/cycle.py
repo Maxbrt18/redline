@@ -125,6 +125,11 @@ GENERATIONS = {
        "rotation) ; en spécifique semi, une fin à l'allure objectif ; en spécifique "
        "marathon, longue facile, longue avec allure objectif, longue facile ; les côtes "
        "courtes à partir de cinq sorties par semaine",
+    4: "en développement, la séance dure alterne mixte, mixte et une séance VO2 (1000 m ou "
+       "400 m à l'effort 5 km à 3 km) ; la seconde qualité est toujours un seuil, plus facile "
+       "que la dure, entre l'effort marathon et l'effort semi en spécifique ; un marathon à "
+       "quatre sorties ou moins prend des intervalles de seuil pour sa qualité ; le trail et "
+       "l'ultra gagnent un seuil en seconde qualité",
 }
 #: A key session whose dose can no longer progress towards its last planned dose.
 NOTE_HEADER = ("# Plan en cours\n\n"

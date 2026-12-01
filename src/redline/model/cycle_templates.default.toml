@@ -104,7 +104,11 @@ portion = { domain = "goal_pace", band = [98, 102], share = [0.20, 0.50] }
 # highest weekly volume held (a convention: lost weeks are never caught up). The
 # development climbs the volume, the specific block the levels at the volume it reached;
 # a slot's first intent a type serves holds it, and the specific block's hard slot serves
-# three heavy sessions at most, a week apart at least. The goal pace is run at effort,
+# three heavy sessions at most, a week apart at least. The development's hard session is a
+# mixed one, a single-pace one at 5 km to 3 km effort every third week; the second quality
+# is a threshold, easier than the hard one, between the marathon and the half-marathon
+# effort in the specific block; a marathon of four runs a week or fewer takes threshold
+# intervals for its one quality instead of the mixed session. The goal pace is run at effort,
 # near 95 % of it, early in the block, and at 100 % from the last 6 weeks of a marathon,
 # the last 3 of a shorter race (conventions of the method).
 
@@ -134,13 +138,23 @@ long_run_from_cap = true
 
   [[preparation.development.slot]]
   role = "hard"
+  turns = ["mixed", "mixed", "vo2"]
+  turns_from_runs = 3
+
+    [[preparation.development.slot.serve]]
+    intent = "mixed"
+    intensity = { ref = "rpe", band = [7, 8] }
+
+    [[preparation.development.slot.serve]]
+    intent = "vo2"
+    intensity = { ref = "critical_speed", band = [101, 104] }
+
+  [[preparation.development.slot]]
+  role = "moderate"
 
     [[preparation.development.slot.serve]]
     intent = "threshold"
     intensity = { ref = "critical_speed", band = [90, 95] }
-
-  [[preparation.development.slot]]
-  role = "moderate"
 
     [[preparation.development.slot.serve]]
     intent = "first_threshold"
@@ -166,6 +180,10 @@ climbs = "quality"
 
   [[preparation.specific.slot]]
   role = "moderate"
+
+    [[preparation.specific.slot.serve]]
+    intent = "threshold"
+    intensity = { ref = "critical_speed", band = [86, 93] }
 
     [[preparation.specific.slot.serve]]
     intent = "first_threshold"
@@ -206,13 +224,23 @@ long_run_from_cap = true
 
   [[preparation.development.slot]]
   role = "hard"
+  turns = ["mixed", "mixed", "vo2"]
+  turns_from_runs = 3
+
+    [[preparation.development.slot.serve]]
+    intent = "mixed"
+    intensity = { ref = "rpe", band = [7, 8] }
+
+    [[preparation.development.slot.serve]]
+    intent = "vo2"
+    intensity = { ref = "critical_speed", band = [101, 104] }
+
+  [[preparation.development.slot]]
+  role = "moderate"
 
     [[preparation.development.slot.serve]]
     intent = "threshold"
     intensity = { ref = "critical_speed", band = [90, 95] }
-
-  [[preparation.development.slot]]
-  role = "moderate"
 
     [[preparation.development.slot.serve]]
     intent = "first_threshold"
@@ -239,6 +267,10 @@ long_run_turns = ["goal-pace"]
 
   [[preparation.specific.slot]]
   role = "moderate"
+
+    [[preparation.specific.slot.serve]]
+    intent = "threshold"
+    intensity = { ref = "critical_speed", band = [86, 93] }
 
     [[preparation.specific.slot.serve]]
     intent = "first_threshold"
@@ -278,13 +310,27 @@ long_run_from_cap = true
 
   [[preparation.development.slot]]
   role = "hard"
+  turns = ["mixed", "mixed", "vo2"]
+  turns_from_runs = 5
 
     [[preparation.development.slot.serve]]
     intent = "threshold"
     intensity = { ref = "critical_speed", band = [88, 93] }
 
+    [[preparation.development.slot.serve]]
+    intent = "mixed"
+    intensity = { ref = "rpe", band = [7, 8] }
+
+    [[preparation.development.slot.serve]]
+    intent = "vo2"
+    intensity = { ref = "critical_speed", band = [101, 104] }
+
   [[preparation.development.slot]]
   role = "moderate"
+
+    [[preparation.development.slot.serve]]
+    intent = "threshold"
+    intensity = { ref = "critical_speed", band = [88, 93] }
 
     [[preparation.development.slot.serve]]
     intent = "first_threshold"
@@ -311,6 +357,10 @@ long_run_turns = ["easy", "goal-pace", "easy"]
 
   [[preparation.specific.slot]]
   role = "moderate"
+
+    [[preparation.specific.slot.serve]]
+    intent = "threshold"
+    intensity = { ref = "critical_speed", band = [86, 93] }
 
     [[preparation.specific.slot.serve]]
     intent = "first_threshold"
@@ -373,6 +423,17 @@ climbs = "quality"
     intent = "hills"
     intensity = { ref = "rpe", band = [6, 7] }
 
+  [[preparation.specific.slot]]
+  role = "moderate"
+
+    [[preparation.specific.slot.serve]]
+    intent = "threshold"
+    intensity = { ref = "critical_speed", band = [88, 93] }
+
+    [[preparation.specific.slot.serve]]
+    intent = "first_threshold"
+    intensity = { ref = "first_threshold", band = [95, 100] }
+
 [preparation.taper]
 
   [[preparation.taper.slot]]
@@ -408,6 +469,17 @@ climbs = "volume"
     intent = "hills"
     intensity = { ref = "rpe", band = [6, 7] }
 
+  [[preparation.development.slot]]
+  role = "moderate"
+
+    [[preparation.development.slot.serve]]
+    intent = "threshold"
+    intensity = { ref = "critical_speed", band = [88, 93] }
+
+    [[preparation.development.slot.serve]]
+    intent = "first_threshold"
+    intensity = { ref = "first_threshold", band = [95, 100] }
+
 [preparation.specific]
 weeks = [5, 8]
 long_run_share_max = 0.45
@@ -419,6 +491,17 @@ climbs = "quality"
     [[preparation.specific.slot.serve]]
     intent = "hills"
     intensity = { ref = "rpe", band = [5, 6] }
+
+  [[preparation.specific.slot]]
+  role = "moderate"
+
+    [[preparation.specific.slot.serve]]
+    intent = "threshold"
+    intensity = { ref = "critical_speed", band = [88, 93] }
+
+    [[preparation.specific.slot.serve]]
+    intent = "first_threshold"
+    intensity = { ref = "first_threshold", band = [95, 100] }
 
 [preparation.taper]
 
