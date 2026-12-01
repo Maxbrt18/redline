@@ -1174,7 +1174,7 @@ def pain_rule_errors(revision: dict, holds: list[QualityHold],
             problems.append(
                 f"{where}.volume_target_km: {target:g} km is above {ceiling.ceiling_km:g} km, "
                 f"the cut of rule {ceiling.rule} on the {ceiling.reference_km:g} km planned "
-                f"before {ceiling.fact!r}. Only moving sessions (changing nothing but "
+                f"({ceiling.fact!r}). Only moving sessions (changing nothing but "
                 f"{' and '.join(sorted(RESCHEDULE_FIELDS))}, volume target unchanged) "
                 f"or changing only sessions already past keeps the volume")
     return problems

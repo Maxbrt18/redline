@@ -74,8 +74,9 @@ def taper_errors(store, week: str, revision: dict, warn: Callable[[str], None]) 
 
 def pain_errors(store, week: str, revision: dict, existing: dict | None,
                 warn: Callable[[str], None]) -> list[str]:
-    """Rules n3 and n4, from the ledger at the instant of writing."""
-    from redline.analysis import ledger, pain_rules
+    """Rules n3 and n4, and the general block's triggered deloads (n2), from the ledger at
+    the instant of writing."""
+    from redline.analysis import ledger, pain_rules, triggered_deload
     today = dt.date.fromisoformat(revision["computed_at"][:10])
 
     def check() -> list[str]:
@@ -84,6 +85,13 @@ def pain_errors(store, week: str, revision: dict, existing: dict | None,
         holds = pain_rules.holds(rows, store.daily_rows(), zones, today)
         ceilings = pain_rules.volume_ceilings(
             rows, zones, week, (existing or {}).get("revisions", []), today)
+        deloads, version, cut = triggered_deload.current(store, rows, zones, today)
+        holds += [hold for hold in triggered_deload.holds(deloads) if hold.end >= today]
+        held = version.trame.week(week) if version is not None else None
+        if held is not None:
+            ceilings += triggered_deload.ceilings(
+                [deload for deload in deloads if deload.end >= today], week, held.volume_km,
+                cut)
         previous = existing["revisions"][-1] if existing else None
         return pain_rule_errors(revision, holds, ceilings, _where(week, revision), previous)
 

@@ -480,6 +480,12 @@ class NoFacts:
     def daily_rows(self):
         return []
 
+    def active_cycle(self):
+        return None
+
+    def missed_session_dates(self):
+        return []
+
     def pain_zones(self):
         return []
 

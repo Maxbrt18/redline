@@ -116,7 +116,7 @@ def test_the_instance_file_is_read_when_it_exists(tmp_path):
 
 
 def test_the_file_says_its_version_and_declares_every_sort():
-    refused("version = 7", "version = 6", "this engine reads version 7")
+    refused("version = 8", "version = 7", "this engine reads version 8")
     refused("[[rebuild]]\nfloor_pct = 50\nramp_max_pct = 10\nlong_run_share_max = 0.25\n", "",
             "'rebuild' missing")
     assert set(cycle_templates.SORTS) == set(CycleKind)
@@ -224,7 +224,7 @@ def _checked(root):
 def test_vault_check_reads_the_instance_templates_or_the_engine_s(tmp_path):
     assert _checked(TEST_VAULT).failed == 0
     assert _checked(tmp_path).failed == 0, "an instance without the file reads the engine's"
-    (tmp_path / cycle_templates.INSTANCE_NAME).write_text(TEXT.replace("version = 7",
+    (tmp_path / cycle_templates.INSTANCE_NAME).write_text(TEXT.replace("version = 8",
                                                                        "version = 6"))
     assert _checked(tmp_path).failed == 1
 
@@ -283,3 +283,14 @@ def test_a_long_run_takes_its_formats_in_turn_from_its_cap():
             "duplicate long run format: goal-pace")
     refused('domain = "first_threshold", band = [90, 100]', 'domain = "by_duration", band = [90, 100]',
             "by_duration")
+
+
+def test_a_triggered_deload_says_its_cut_and_its_spacing_and_a_recovery_no_quality_days():
+    maintain = parse().general_at(GeneralLevel.MAINTAIN)
+    assert (maintain.deload.days, maintain.deload.cut_pct, maintain.deload.spacing_days) == \
+        (Range(2, 4), 25, 7)
+    refused('deload_days = [2, 4]\ndeload_cut_pct = 25\ndeload_spacing_days = 7',
+            'deload_days = [2, 4]\ndeload_cut_pct = 25',
+            "a triggered deload needs deload_spacing_days")
+    refused("weeks = [1, 2]\nvolume_pct = [40, 60]",
+            "weeks = [1, 2]\nno_quality_days = 7\nvolume_pct = [40, 60]", "no_quality_days")

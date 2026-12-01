@@ -106,6 +106,9 @@ class Store:
     def active_cycle(self) -> CycleVersion | None:
         return self.cycle
 
+    def missed_session_dates(self) -> list[dt.date]:
+        return []
+
     def cycle_for_week(self, week: str) -> CycleVersion | None:
         return self.cycle if self.cycle is not None and self.cycle.week(week) else None
 

@@ -71,6 +71,12 @@ class Store:
     def daily_rows(self):
         return []
 
+    def active_cycle(self):
+        return None
+
+    def missed_session_dates(self):
+        return []
+
     def weekly_instrument_rows(self):
         return []
 

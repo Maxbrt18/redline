@@ -241,6 +241,12 @@ class Store:
     def daily_rows(self):
         return []
 
+    def active_cycle(self):
+        return None
+
+    def missed_session_dates(self):
+        return []
+
     def pain_zones(self):
         return [{"slug": ZONE, "label": "Genou", "active": True}]
 
@@ -330,3 +336,4 @@ def test_declaring_a_past_session_differently_is_not_held_to_the_volume_cut():
     ahead = written({**declared, "structure": "efforts"},
                     {**SUNDAY_EASY, "distance_target_km": 12.0}, volume=40)
     assert weekly_plan.pain_rule_errors(ahead, [], [CEILING], previous=previous)
+

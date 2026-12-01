@@ -17,7 +17,13 @@ import sqlalchemy as sa
 from sqlalchemy import RowMapping
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from redline.analysis import calibration, cycle_inputs, cycle_review
+from redline.analysis import (
+    calibration,
+    cycle_inputs,
+    cycle_review,
+    ledger,
+    triggered_deload,
+)
 from redline.analysis import signals as signal_model
 from redline.coach.fr import relationship as wording
 from redline.coach.fr import signals as signal_wording
@@ -849,11 +855,21 @@ class PostgresStateStore(StateStore):
                 ))).scalar_one()
         if missed_count >= parameters.missed_sessions_signal:
             signals.append(signal_wording.SESSIONS_MISSED.format(count=missed_count))
+        signals += [signal_wording.DELOAD_TRIGGERED.format(start=deload.start, end=deload.end)
+                    for deload in PostgresStateStore._deloads(store, local.date())
+                    if deload.start == local.date()]
         if signals:
             created += int(PostgresProactiveState._enqueue(
                 connection, f"daily-signal:{local.date().isoformat()}", "daily_signal",
                 json.dumps(signals, ensure_ascii=False), utc.timestamp(), priority=True))
         return created
+
+    @staticmethod
+    def _deloads(store: OperationalStore, today: dt.date) -> list[triggered_deload.Deload]:
+        """The general block's triggered deloads up to `today`; none outside one."""
+        rows = [row for row in ledger.parse_ledger(store) if row.date <= today]
+        zones = [zone.slug for zone in ledger.pain_zones(store)]
+        return triggered_deload.current(store, rows, zones, today)[0]
 
     @staticmethod
     def _materialize_calibration(connection, store: OperationalStore, local: dt.datetime) -> int:

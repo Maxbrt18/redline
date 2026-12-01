@@ -3156,3 +3156,20 @@ def test_the_daily_pass_adopts_a_calibration_once_and_keeps_it_unchanged(store):
     with store.database.engine.begin() as connection, pytest.raises(
             sa.exc.DBAPIError, match="a fitness calibration is append-only"):
         connection.execute(sa.text("UPDATE redline.fitness_calibrations SET vdot = 60"))
+
+
+def test_the_days_of_the_sessions_missed_leave_out_a_strength_routine_done_that_day(store):
+    from test_weekly_plan import revision, session
+    store.append_plan_revision("2026-W33", revision(sessions=[
+        session("w33-mar-ef", date="2026-08-11", workout="easy"),
+        session("w33-mar-a", date="2026-08-11", workout="strength", routine="a")],
+        computed_at="2026-08-09T19:10:00+02:00"))
+    PostgresStateStore(store.database).materialize_intelligence(
+        dt.datetime(2026, 8, 12, 8, tzinfo=dt.UTC))
+    assert store.missed_session_dates() == [dt.date(2026, 8, 11)] * 2
+    assert store.accept_strength_report({
+        "session_key": "strength-a", "performed_on": dt.date(2026, 8, 11),
+        "workout": "a", "duration_minutes": 61, "pains": {"knee": {"after": 1}},
+        "psid": "4242", "message_id": "strength:strength-a", "message": "Renfo A fait",
+    }, 8) == "accepted"
+    assert store.missed_session_dates() == [dt.date(2026, 8, 11)], "the easy run alone"

@@ -1,4 +1,4 @@
-# The engine's cycle templates, version 7: the method each kind of training cycle
+# The engine's cycle templates, version 8: the method each kind of training cycle
 # follows (`redline.model.cycle_templates`). An instance's `cycle_templates.toml` at its
 # vault root replaces this file as a whole.
 #
@@ -27,7 +27,7 @@
 #   (Seiler and Sjursen 2004: 93, 88, 86 and 84 % of the speed at VO2max over repetitions
 #   of 1, 2, 4 and 6 minutes); recreational marathon runners race near 85 % of their
 #   critical speed, the faster ones closer to it (Smyth and Muniz-Pumares 2020).
-version = 7
+version = 8
 default_level = "maintain"
 
 # The week, from the runs the athlete holds: one quality up to four runs, two from five,
@@ -521,13 +521,17 @@ climbs = "quality"
 # The first threshold started easy, a mixed session first where one is served, and from
 # five runs a week two mixed sessions for one of the first threshold, in turn (conventions
 # of the method; the elite practice holds two qualities, Casado et al. 2022); the easier
-# threshold from five runs a week. Deloads are triggered blocks of 2 to 4
-# days, outside the trame. A version covers a block of 4 weeks (O6).
+# threshold from five runs a week. Deloads are triggered, outside the trame: a day a signal
+# fires (low desire, sessions missed, a morning above its base) starts one, which lasts 2
+# to 4 days as the signal holds, without quality and a quarter lighter over those days, a
+# week at least after the previous one. A version covers a block of 4 weeks (O6).
 
 [[general]]
 level = "maintain"
 deload_mode = "triggered"
 deload_days = [2, 4]
+deload_cut_pct = 25
+deload_spacing_days = 7
 block_weeks = 4
 volume_pct = [70, 80]
 band_from_km = 40
@@ -561,6 +565,8 @@ long_run_from_cap = true
 level = "progress"
 deload_mode = "triggered"
 deload_days = [2, 4]
+deload_cut_pct = 25
+deload_spacing_days = 7
 block_weeks = 4
 volume_pct = [80, 100]
 band_from_km = 40
@@ -595,6 +601,8 @@ long_run_from_cap = true
 level = "light"
 deload_mode = "triggered"
 deload_days = [2, 4]
+deload_cut_pct = 25
+deload_spacing_days = 7
 block_weeks = 4
 volume_pct = [50, 70]
 band_from_km = 30
@@ -604,35 +612,31 @@ min_held_km = 20
 
 # ------------------------------------------------------------------ recovery and rebuild
 #
-# After a race, by its distance: the first days without a quality session, then a volume
-# coming back within its band. These lengths are conventions, sourced at the transitions;
+# After a race, by its distance: weeks without a quality session, a volume coming back
+# within its band. These lengths are conventions, sourced at the transitions;
 # a recovery is lengthened while pain or the morning trace stays above its base.
 
 [[recovery]]
 distance_km_max = 15
 weeks = [1, 1]
-no_quality_days = 5
 volume_pct = [50, 70]
 long_run_share_max = 0.25
 
 [[recovery]]
 distance_km_max = 25
 weeks = [1, 2]
-no_quality_days = 7
 volume_pct = [40, 60]
 long_run_share_max = 0.25
 
 [[recovery]]
 distance_km_max = 45
 weeks = [2, 3]
-no_quality_days = 10
 volume_pct = [30, 50]
 long_run_share_max = 0.25
 
 [[recovery]]
 distance_km_max = 400
 weeks = [3, 4]
-no_quality_days = 14
 volume_pct = [20, 40]
 long_run_share_max = 0.25
 
