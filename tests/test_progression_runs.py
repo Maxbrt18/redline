@@ -13,7 +13,7 @@ from test_weekly_plan import revision, session
 
 from redline.analysis import expected_rpe, ledger, progression_runs
 from redline.analysis.progression import StepTally, propose
-from redline.model import rulebook
+from redline.model import rulebook, session_types
 from redline.model.progression import (
     Bound,
     Dose,
@@ -160,6 +160,23 @@ def test_a_session_run_as_its_dose_expects_rises_one_level():
     proposal = propose(FAMILY, lineage(), found, current=None, today=day(7))
     assert proposal.move == Move.UP
     assert proposal.dose == Dose.of(level=5)
+
+
+def test_a_session_served_in_blocks_is_read_on_its_type_s_rpe_and_not_on_its_execution():
+    blocks = session_types.payload(session_types.expand(CATALOGUE.named("threshold-400s"), 12))
+    served = session(f"thr-{day(1).isoformat()}", day(1).isoformat(), "threshold",
+                     session_type="threshold-400s", level=4, size=12, blocks=blocks)
+    rows = [morning(day(-5)), run(day(1), 11, rpe=6.0), morning(day(2)), easy(day(2)),
+            easy(day(3)), easy(day(5))]
+    store = Store({"2030-W10": [served]}, {11: [{"owner": "athlete"}]})
+    found = progression_runs.exposures(store, rows, lineage(), FAMILY, plans_of(store),
+                                       [ZONE], None)
+    assert [exposure.prescribed for exposure in found] == [Dose.of(level=4)]
+    readings = {reading.signal: reading.value for reading in found[0].readings}
+    assert readings[Signal.RPE_OVER_RANGE] == -0.5, "6 declared against the 6.5 it aims at"
+    assert Signal.EXECUTION_GAPS not in readings, "its laps are not read yet"
+    proposal = propose(FAMILY, lineage(), found, current=None, today=day(7))
+    assert proposal.move == Move.UP and proposal.dose == Dose.of(level=5)
 
 
 def test_a_session_without_a_typed_level_is_no_exposure_and_the_plan_gives_the_current_one():
