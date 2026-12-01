@@ -213,9 +213,8 @@ struct KeyLine: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xxs) {
-            if let reps = key.reps, let seconds = key.repSeconds {
-                KeyProfile(reps: reps, seconds: seconds, recovery: key.recoverySeconds ?? 0)
-                    .padding(.bottom, 2)
+            if !key.bars.isEmpty {
+                KeyProfile(bars: key.bars).padding(.bottom, 2)
             }
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 if key.role == .flagship {
@@ -228,17 +227,21 @@ struct KeyLine: View {
             if let detail = PlanWords.detail(of: key, recovery: !compact) {
                 Text(detail).textRole(compact ? .caption : .secondary).foregroundStyle(Palette.muted)
             }
+            if !compact {
+                ForEach(PlanWords.blockLines(of: key), id: \.self) { line in
+                    Text(line).textRole(.secondary).foregroundStyle(Palette.muted)
+                }
+            }
         }
         .accessibilityElement(children: .combine)
     }
 }
 
-/// A key session's shape: each repetition a bar as long as it lasts, each recovery a low
-/// step between two, all on one scale, so that 3 × 10′ reads longer than 6 × 45″.
+/// A key session's shape: each stretch of work a bar as long as it lasts, each recovery a
+/// low step after it, all on one scale, so that 3 × 10′ reads longer than 6 × 45″ and a
+/// ladder shows its steps.
 struct KeyProfile: View {
-    let reps: Int
-    let seconds: Int
-    let recovery: Int
+    let bars: [Notebook.PlanKey.Bar]
     /// The repetitions' colour, and the recoveries': ink and pale on paper, the surface's own
     /// on the day's card.
     var work = Palette.data
@@ -250,12 +253,12 @@ struct KeyProfile: View {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 1.5) {
-            ForEach(0..<max(reps, 0), id: \.self) { index in
+            ForEach(Array(bars.enumerated()), id: \.offset) { _, bar in
                 RoundedRectangle(cornerRadius: 2).fill(work)
-                    .frame(width: max(3, CGFloat(seconds) / 60 * perMinute), height: height)
-                if index < reps - 1 {
+                    .frame(width: max(3, CGFloat(bar.work) / 60 * perMinute), height: height)
+                if bar.recovery > 0 {
                     RoundedRectangle(cornerRadius: 1).fill(ease)
-                        .frame(width: max(3, CGFloat(recovery) / 60 * perMinute), height: 3)
+                        .frame(width: max(3, CGFloat(bar.recovery) / 60 * perMinute), height: 3)
                 }
             }
         }

@@ -16,6 +16,8 @@ from redline.coach.fr import cycle as text
 from redline.model import iso_week
 from redline.model import plan_generator as generator
 from redline.model.cycles import CycleVersion
+from redline.model.intensity import References
+from redline.model.pacing import Pacing
 from redline.model.vocabulary import CycleCause, CycleVersionState, GeneralLevel
 
 TEMPLATES = trajectory.TEMPLATES
@@ -151,3 +153,15 @@ def test_the_projection_keeps_a_hand_written_plan_aside_and_never_overwrites_it(
     with pytest.raises(StorageError, match="merge them"):
         projector.project_cycle(store, tmp_path)
     assert written.read_text(encoding="utf-8") == "# Encore à la main\n"
+
+
+def test_a_key_session_served_in_blocks_lists_its_blocks_each_at_its_pace():
+    general = generator.general(TEMPLATES.general_at(GeneralLevel.MAINTAIN),
+                                generator.Inputs("2030-W10", 38, 14, 50, 10, 10,
+                                                 runs_per_week=4), CATALOGUE)
+    key = next(key for key in general.keys if key.session_type == "mixed-ladder")
+    calibrated = Pacing(References(critical_speed_mps=4.0), TEMPLATES, CATALOGUE)
+    line = cycle_report._key(key, general, calibrated)
+    assert "8 min à 4:32–4:46/km, récup 2 min trot · 3 × (3 min à 4:18–4:29/km" in line
+    blind = cycle_report._key(key, general, Pacing(References(), TEMPLATES, CATALOGUE))
+    assert "8 min à l'effort de sa durée" in blind, "the effort in words before a calibration"

@@ -31,7 +31,8 @@
             "recovery_seconds": null,
             "pace_s": null,
             "rpe": null,
-            "transition": null
+            "transition": null,
+            "blocks": null
           }
         ],
         "state": "done",
@@ -61,7 +62,8 @@
               252.0
             ],
             "rpe": null,
-            "transition": null
+            "transition": null,
+            "blocks": null
           }
         ],
         "state": "done",
@@ -81,17 +83,79 @@
         "keys": [
           {
             "position": 1,
-            "workout": "hills",
+            "workout": "mixed",
             "role": "key",
-            "reps": 6,
-            "rep_seconds": 45,
-            "recovery_seconds": 60,
+            "reps": null,
+            "rep_seconds": null,
+            "recovery_seconds": null,
             "pace_s": null,
             "rpe": [
               7.0,
               8.0
             ],
-            "transition": null
+            "transition": null,
+            "blocks": [
+              {
+                "repeat": 1,
+                "segments": [
+                  {
+                    "domain": "by_duration",
+                    "seconds": 480,
+                    "metres": null,
+                    "pace_s": [
+                      276.0,
+                      265.0
+                    ],
+                    "recovery": {
+                      "kind": "jog",
+                      "seconds": 120,
+                      "metres": null,
+                      "pace_s": null
+                    }
+                  }
+                ]
+              },
+              {
+                "repeat": 3,
+                "segments": [
+                  {
+                    "domain": "by_duration",
+                    "seconds": 180,
+                    "metres": null,
+                    "pace_s": [
+                      268.0,
+                      258.0
+                    ],
+                    "recovery": {
+                      "kind": "jog",
+                      "seconds": 90,
+                      "metres": null,
+                      "pace_s": null
+                    }
+                  }
+                ]
+              },
+              {
+                "repeat": 5,
+                "segments": [
+                  {
+                    "domain": "by_duration",
+                    "seconds": 60,
+                    "metres": null,
+                    "pace_s": [
+                      250.0,
+                      240.0
+                    ],
+                    "recovery": {
+                      "kind": "jog",
+                      "seconds": 60,
+                      "metres": null,
+                      "pace_s": null
+                    }
+                  }
+                ]
+              }
+            ]
           }
         ],
         "state": "done",
@@ -121,7 +185,8 @@
               252.0
             ],
             "rpe": null,
-            "transition": null
+            "transition": null,
+            "blocks": null
           },
           {
             "position": 2,
@@ -132,7 +197,8 @@
             "recovery_seconds": null,
             "pace_s": null,
             "rpe": null,
-            "transition": "reconnaissance du tracé"
+            "transition": "reconnaissance du tracé",
+            "blocks": null
           }
         ],
         "state": "done",
@@ -162,7 +228,8 @@
               252.0
             ],
             "rpe": null,
-            "transition": null
+            "transition": null,
+            "blocks": null
           }
         ],
         "state": "current",
@@ -192,7 +259,8 @@
               7.0,
               8.0
             ],
-            "transition": null
+            "transition": null,
+            "blocks": null
           }
         ],
         "state": "upcoming",
@@ -222,7 +290,8 @@
               254.0
             ],
             "rpe": null,
-            "transition": null
+            "transition": null,
+            "blocks": null
           }
         ],
         "state": "upcoming",
@@ -252,7 +321,8 @@
               254.0
             ],
             "rpe": null,
-            "transition": null
+            "transition": null,
+            "blocks": null
           },
           {
             "position": 2,
@@ -266,7 +336,8 @@
               252.0
             ],
             "rpe": null,
-            "transition": null
+            "transition": null,
+            "blocks": null
           }
         ],
         "state": "upcoming",
@@ -288,15 +359,40 @@
             "position": 1,
             "workout": "race-pace",
             "role": "key",
-            "reps": 3,
-            "rep_seconds": 900,
-            "recovery_seconds": 60,
+            "reps": null,
+            "rep_seconds": null,
+            "recovery_seconds": null,
             "pace_s": [
               258.0,
               254.0
             ],
             "rpe": null,
-            "transition": null
+            "transition": null,
+            "blocks": [
+              {
+                "repeat": 12,
+                "segments": [
+                  {
+                    "domain": "goal_pace",
+                    "seconds": 60,
+                    "metres": null,
+                    "pace_s": [
+                      258.0,
+                      254.0
+                    ],
+                    "recovery": {
+                      "kind": "float",
+                      "seconds": 60,
+                      "metres": null,
+                      "pace_s": [
+                        301.0,
+                        286.0
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
           }
         ],
         "state": "upcoming",
@@ -326,7 +422,8 @@
               254.0
             ],
             "rpe": null,
-            "transition": null
+            "transition": null,
+            "blocks": null
           }
         ],
         "state": "upcoming",
@@ -356,7 +453,8 @@
               254.0
             ],
             "rpe": null,
-            "transition": null
+            "transition": null,
+            "blocks": null
           }
         ],
         "state": "upcoming",
@@ -386,7 +484,8 @@
               254.0
             ],
             "rpe": null,
-            "transition": null
+            "transition": null,
+            "blocks": null
           }
         ],
         "state": "upcoming",

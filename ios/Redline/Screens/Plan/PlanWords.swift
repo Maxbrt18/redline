@@ -87,14 +87,83 @@ enum PlanWords {
         return "\(head) au \(day(end.text))"
     }
 
-    /// A key session's name and dose: `Seuil 3 × 10′`, `Côtes 6 × 45″`; a test or a first
-    /// time says what it is.
+    /// A key session's name and dose: `Seuil 3 × 10′`, `Côtes 6 × 45″`, or its blocks in
+    /// short: `Séance mixte 8′ + 3 × 3′ + 5 × 1′`; a test or a first time says what it is.
     static func name(of key: Notebook.PlanKey) -> String {
         if key.role == .test { return "Test 1 200 m puis 3 600 m à fond" }
         if key.role == .first { return "1re fois : \(key.transition ?? "nouveauté")" }
         let name = Notebook.kinds[key.workout]?.name ?? key.workout
+        if let blocks = key.blocks, !blocks.isEmpty {
+            return "\(name) " + blocks.map(short).joined(separator: " + ")
+        }
         guard let reps = key.reps, let seconds = key.repSeconds else { return name }
         return "\(name) \(reps)\u{00a0}×\u{00a0}\(length(seconds))"
+    }
+
+    /// A block in short: `3 × 3′`, `12 × 1′`, `2 × (9′ + 5′)`.
+    static func short(_ block: Notebook.PlanBlock) -> String {
+        let segments = block.segments.map { stretch($0.seconds, $0.metres) }
+        let inner = segments.joined(separator: " + ")
+        if block.repeat <= 1 { return inner }
+        let shown = segments.count > 1 ? "(\(inner))" : inner
+        return "\(block.repeat)\u{00a0}×\u{00a0}\(shown)"
+    }
+
+    /// Each block of a session served in blocks, one line each: what it runs, how fast,
+    /// how it recovers: `3 × 3′ de 4:18 à 4:29 /km, récupération 1′30″ trottinée`.
+    static func blockLines(of key: Notebook.PlanKey) -> [String] {
+        (key.blocks ?? []).map { block in
+            let segments = block.segments.map { segment -> String in
+                var line = stretch(segment.seconds, segment.metres) + " " + effort(segment.domain, segment.paceS)
+                if let recovery = segment.recovery {
+                    line += ", récupération \(stretch(recovery.seconds, recovery.metres)) \(recovered(recovery))"
+                }
+                return line
+            }
+            let inner = segments.joined(separator: " puis ")
+            return block.repeat <= 1 ? inner : "\(block.repeat)\u{00a0}×\u{00a0}\(segments.count > 1 ? "(\(inner))" : inner)"
+        }
+    }
+
+    /// A stretch's length, in time or distance: `10′`, `400 m`, `3 km`.
+    static func stretch(_ seconds: Int?, _ metres: Int?) -> String {
+        if let seconds { return length(seconds) }
+        guard let metres else { return "" }
+        return metres >= 1000 && metres % 1000 == 0 ? "\(metres / 1000)\u{00a0}km" : "\(metres)\u{00a0}m"
+    }
+
+    /// How fast a segment goes: its pace band once calibrated, else its effort in words.
+    static func effort(_ domain: Notebook.PlanSegment.Domain, _ pace: [Double]?) -> String {
+        if let pace, pace.count == 2 {
+            return "de \(Numbers.pace(pace[1])) à \(Numbers.pace(pace[0]))\u{00a0}/km"
+        }
+        switch domain {
+        case .steady: return "en allure soutenue"
+        case .firstThreshold: return "au premier seuil"
+        case .effortMarathon: return "à l’allure marathon"
+        case .effortHalf: return "à l’allure semi"
+        case .effort10k: return "à l’allure 10 km"
+        case .effort5k: return "à l’allure 5 km"
+        case .effort3k: return "à l’allure 3 km"
+        case .goalPace: return "à l’allure objectif"
+        case .byDuration: return "à l’effort de sa durée"
+        case .sprint: return "en sprint relâché"
+        case .unknown(let value): return value
+        }
+    }
+
+    /// How a recovery is run: jogged, walked, or floated at its pace.
+    static func recovered(_ recovery: Notebook.PlanRecovery) -> String {
+        switch recovery.kind {
+        case .jog: return "trottinée"
+        case .walk: return "en marchant"
+        case .float:
+            if let pace = recovery.paceS, pace.count == 2 {
+                return "sans arrêt, de \(Numbers.pace(pace[1])) à \(Numbers.pace(pace[0]))\u{00a0}/km"
+            }
+            return "sans arrêt"
+        case .unknown(let value): return value
+        }
     }
 
     /// How hard a key session goes and, unless left out, how it recovers:
@@ -102,6 +171,11 @@ enum PlanWords {
     static func detail(of key: Notebook.PlanKey, recovery shown: Bool = true) -> String? {
         if key.role == .test { return nil }
         if key.role == .first { return "Sur la sortie longue" }
+        if key.blocks != nil {
+            // Each block carries its own paces: the session says only the effort it aims at.
+            guard let rpe = key.rpe, rpe.count == 2 else { return nil }
+            return "Effort \(Numbers.text(rpe[0])) à \(Numbers.text(rpe[1])) sur 10"
+        }
         var parts: [String] = []
         if let pace = key.paceS, pace.count == 2 {
             parts.append("De \(Numbers.pace(pace[1])) à \(Numbers.pace(pace[0]))\u{00a0}/km")

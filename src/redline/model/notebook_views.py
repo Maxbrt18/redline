@@ -66,12 +66,44 @@ class UnplannedFact(Fact):
 SessionFact = Fact | StrengthFact
 
 
+class PlanRecovery(TypedDict):
+    """How a segment is recovered from: jogged, walked, or floated at a pace band in s/km
+    (slowest first), for seconds or metres."""
+
+    kind: Literal["jog", "walk", "float"]
+    seconds: int | None
+    metres: int | None
+    pace_s: list[float] | None
+
+
+class PlanSegment(TypedDict):
+    """A segment of a session served in blocks: its effort domain, its seconds or metres,
+    its pace band in s/km (slowest first) rendered from today's calibration, none before
+    one or for a sprint, and its recovery, none after the last."""
+
+    domain: Literal["steady", "first_threshold", "effort_marathon", "effort_half",
+                    "effort_10k", "effort_5k", "effort_3k", "goal_pace", "by_duration",
+                    "sprint"]
+    seconds: int | None
+    metres: int | None
+    pace_s: list[float] | None
+    recovery: PlanRecovery | None
+
+
+class PlanBlock(TypedDict):
+    """A block of a session served in blocks: its segments, run `repeat` times."""
+
+    repeat: int
+    segments: list[PlanSegment]
+
+
 class PlanKey(TypedDict):
-    """A key session of a trame's week: its number (what a session links to), its dose, and
-    its intensity rendered from today's calibration at the length of its repetitions and
-    its week's distance to the race: a pace band in s/km (slowest first) with the RPE its
-    session type aims at, or an RPE band alone; neither when the reference is not known
-    yet. A first time the race requires carries its transition's label instead."""
+    """A key session of a trame's week: its number (what a session links to), its dose or
+    its blocks, and its intensity rendered from today's calibration at the length of its
+    repetitions and its week's distance to the race: a pace band in s/km (slowest first)
+    with the RPE its session type aims at, or an RPE band alone; neither when the reference
+    is not known yet. A first time the race requires carries its transition's label
+    instead."""
 
     position: int
     workout: str
@@ -82,6 +114,8 @@ class PlanKey(TypedDict):
     pace_s: list[float] | None
     rpe: list[float] | None
     transition: str | None
+    #: A session type no dose carries: its blocks at its size, each segment at its pace.
+    blocks: list[PlanBlock] | None
 
 
 class SessionKey(TypedDict):
