@@ -1,9 +1,10 @@
-"""Cycle templates: the method each kind of training cycle follows, version 4.
+"""Cycle templates: the method each kind of training cycle follows, version 5.
 
 One template sort per `CycleKind`, each a top-level table list of `cycle_templates.toml`:
 - `[[preparation]]`, by race distance and terrain: the window before the goal, its
   phases, what climbs in each, their quality slots by role and the intents each serves
-  (`SessionIntent`), the taper, the deloads;
+  (`SessionIntent`), the share of the goal pace run as the race comes, the taper, the
+  deloads;
 - `[[general]]`, by level: the general preparation between goals, in blocks, its volume
   band, its key session, its deloads triggered by signals;
 - `[[recovery]]`, by race distance: the weeks after a race;
@@ -11,7 +12,9 @@ One template sort per `CycleKind`, each a top-level table list of `cycle_templat
 
 A template is a method: it holds no athlete value. Volumes are shares of the highest
 weekly volume the athlete held; intensities are bands around a reference (`IntensityRef`),
-a speed reference in % of its speed, never of its pace. What a key session is and how much
+a speed reference in % of its speed, never of its pace. The `[pace]` tables move a band
+with a repetition's length (`PaceTables`), and give the band of a segment run by its
+duration; `redline.model.pacing` renders them. What a key session is and how much
 of it, the catalogue of session types decides at its intent's level
 (`redline.model.session_types`). An instance declares its own
 `cycle_templates.toml`, which replaces the engine's as a whole; `version` says which
@@ -20,6 +23,7 @@ format it follows.
 
 from __future__ import annotations
 
+import itertools
 import tomllib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -44,7 +48,7 @@ from .vocabulary import (
 
 DEFAULT = Path(__file__).with_name("cycle_templates.default.toml")
 INSTANCE_NAME = "cycle_templates.toml"
-VERSION = 4
+VERSION = 5
 #: The phases of a preparation's window, in the order they run; the taper ends it.
 PREPARATION_PHASES = (PlanPhase.DEVELOPMENT, PlanPhase.SPECIFIC, PlanPhase.TAPER)
 #: The bounds a band may take, by reference: % of a speed, the 1-10 effort scale, zones.
@@ -156,6 +160,42 @@ def _caps_check(data: dict) -> list[str]:
     return []
 
 
+def _number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _curve_problems(name: str, points: list, width: int, low: float, high: float) -> list[str]:
+    """A curve's problems: [x, value...] points, x rising, every value from `low` to
+    `high` and never rising with x, a [minimum, maximum] pair in order."""
+    shape = "[x, %]" if width == 2 else "[x, minimum %, maximum %]"
+    if not all(isinstance(point, list) and len(point) == width and all(map(_number, point))
+               for point in points):
+        return [f"{name} {points}: {shape} number points"]
+    xs = [point[0] for point in points]
+    problems = []
+    if xs != sorted(set(xs)) or xs[0] <= 0:
+        problems.append(f"{name} {points}: x positive and rising")
+    if any(not low <= value <= high for point in points for value in point[1:]):
+        problems.append(f"{name} {points}: every % from {low:g} to {high:g}")
+    columns = [[point[index] for point in points] for index in range(1, width)]
+    if any(column != sorted(column, reverse=True) for column in columns):
+        problems.append(f"{name} {points}: the % never rises with x")
+    if width == 3 and any(point[1] > point[2] for point in points):
+        problems.append(f"{name} {points}: each [minimum, maximum] in order")
+    return problems
+
+
+def _curve(name: str, width: int, note: str, required: bool = True) -> Field:
+    return field(name, list, required=required, minimum=1, maximum=12,
+                 item=field("point", list, minimum=width, maximum=width), note=note)
+
+
+def _goal_pace_check(data: dict) -> list[str]:
+    points = data.get("goal_pace_pct_by_weeks")
+    return [] if points is None else _curve_problems("goal_pace_pct_by_weeks", points, 2,
+                                                     *BAND_BOUNDS[IntensityRef.GOAL_PACE])
+
+
 LONG_RUN_CAPS = field("long_run_minutes_by_runs", list, required=False, minimum=1,
                       maximum=7, item=field("cap", list, minimum=2, maximum=2),
                       note="[runs a week, minutes] pairs: the longest long run from each "
@@ -238,10 +278,13 @@ PREPARATION = Schema("[[preparation]]", [
     field("long_run_km_max", float, minimum=5, maximum=80,
           note="the longest long run of the preparation"),
     LONG_RUN_CAPS,
+    _curve("goal_pace_pct_by_weeks", 2, required=False,
+           note="[weeks before the race, % of the goal speed] points, a straight line between "
+                "two, held beyond: what a goal-pace band runs at; absent, the band itself"),
     *(field(str(phase), dict, required=False, schema=_phase_schema(phase))
       for phase in PREPARATION_PHASES),
 ], check=_all(_ordered("taper_cut_pct", "window_weeks", "deload_every_weeks", "deload_days"),
-              _deload_check, _preparation_check, _caps_check))
+              _deload_check, _preparation_check, _caps_check, _goal_pace_check))
 
 
 def _general_check(data: dict) -> list[str]:
@@ -314,11 +357,31 @@ WEEK = Schema("[week]", [
                "run as the days allow; under it, the long run is short enough to sit near"),
 ], check=_week_check)
 
+def _pace_check(data: dict) -> list[str]:
+    bounds = BAND_BOUNDS[IntensityRef.CRITICAL_SPEED]
+    return (_curve_problems("threshold_pct_by_seconds", data["threshold_pct_by_seconds"], 2,
+                            *bounds)
+            + _curve_problems("by_duration_pct_by_seconds",
+                              data["by_duration_pct_by_seconds"], 3, *bounds))
+
+
+PACE = Schema("[pace]", [
+    _curve("threshold_pct_by_seconds", 2,
+           note="[repetition seconds, % of the band's speed] points, a straight line between "
+                "two, held beyond: what a critical-speed band runs at by the repetition's "
+                "length"),
+    _curve("by_duration_pct_by_seconds", 3,
+           note="[segment seconds, minimum %, maximum % of the critical speed] points, a "
+                "straight line between two, held beyond: the band of a by_duration segment"),
+], check=_pace_check)
+
 DECLARATION = Schema(INSTANCE_NAME, [
     field("version", int),
     field("default_level", str, choices=tuple(GeneralLevel)),
     field("week", dict, schema=WEEK,
           note="what the number of runs a week the athlete holds makes of the week"),
+    field("pace", dict, schema=PACE,
+          note="how a band moves with the length of what is run at it"),
     *(field(str(kind), list, minimum=1, maximum=1 if kind == CycleKind.REBUILD else 20,
             item=field(str(kind), dict, schema=schema)) for kind, schema in SORTS.items()),
 ])
@@ -342,6 +405,41 @@ class Intensity:
     ref: IntensityRef
     #: % of the reference's speed, the 1-10 scale for rpe, zones for hr_zone.
     band: Range
+
+
+Points = tuple[tuple[float, float], ...]
+
+
+def along(points: Points, x: float) -> float:
+    """The value of a curve at `x`: a straight line between two points, held beyond the
+    first and the last."""
+    if x <= points[0][0]:
+        return points[0][1]
+    for (x0, y0), (x1, y1) in itertools.pairwise(points):
+        if x <= x1:
+            return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+    return points[-1][1]
+
+
+@dataclass(frozen=True)
+class PaceTables:
+    """How a band moves with the length of what is run at it: the longer, the slower."""
+
+    #: (repetition seconds, % of the band's speed): a critical-speed band holds for the
+    #: repetition at 100 %.
+    threshold_pct_by_seconds: Points
+    #: (segment seconds, minimum % of the critical speed), and the maximum.
+    by_duration_low: Points
+    by_duration_high: Points
+
+    def threshold_pct(self, seconds: float) -> float:
+        """The % of a critical-speed band's speed a repetition of `seconds` runs at."""
+        return along(self.threshold_pct_by_seconds, seconds)
+
+    def by_duration(self, seconds: float) -> Range:
+        """The band, in % of the critical speed, of a segment run by its duration."""
+        return Range(along(self.by_duration_low, seconds),
+                     along(self.by_duration_high, seconds))
 
 
 #: The days of a week, the most runs it may hold.
@@ -442,6 +540,14 @@ class Preparation:
     #: (runs a week, minutes): the longest long run from each number of runs on.
     long_run_minutes_by_runs: tuple[tuple[int, int], ...] = ()
     week: WeekRule = WeekRule()
+    #: (weeks before the race, % of the goal speed) a goal-pace band runs at; empty: 100.
+    goal_pace_pct_by_weeks: Points = ()
+
+    def goal_pace_pct(self, days_to_race: int) -> float:
+        """The % of the goal speed a goal-pace band runs at, `days_to_race` before it."""
+        if not self.goal_pace_pct_by_weeks:
+            return 100.0
+        return along(self.goal_pace_pct_by_weeks, days_to_race / WEEK_DAYS)
 
     def phase(self, name: PlanPhase) -> Phase | None:
         return next((phase for phase in self.phases if phase.name == name), None)
@@ -488,6 +594,7 @@ class CycleTemplates:
     recovery: tuple[Recovery, ...]
     rebuild: Rebuild
     default_level: GeneralLevel
+    pace: PaceTables
     week: WeekRule = WeekRule()
 
     def preparation_for(self, distance_km: float, terrain: RaceTerrain) -> Preparation | None:
@@ -531,6 +638,16 @@ def _deload(data: dict) -> Deload:
                   Range.of(days) if days else None, data.get("deload_cut_pct"))
 
 
+def _points(data: Sequence[Sequence[float]], column: int = 1) -> Points:
+    return tuple((float(point[0]), float(point[column])) for point in data)
+
+
+def _pace(data: dict) -> PaceTables:
+    by_duration = data["by_duration_pct_by_seconds"]
+    return PaceTables(_points(data["threshold_pct_by_seconds"]), _points(by_duration),
+                      _points(by_duration, 2))
+
+
 def _week(data: dict) -> WeekRule:
     return WeekRule(tuple((runs, count) for runs, count in data["qualities_by_runs"]),
                     data["domain_runs_min"], data["short_jog_from_runs"],
@@ -555,7 +672,7 @@ def _preparation(data: dict, week: WeekRule) -> Preparation:
                        Range.of(data["taper_cut_pct"]), _deload(data), tuple(phases),
                        Range.of(data["window_weeks"]), float(data["min_held_km"]),
                        float(data["peak_pct_of_held"]), float(data["long_run_km_max"]),
-                       _caps(data), week)
+                       _caps(data), week, _points(data.get("goal_pace_pct_by_weeks") or ()))
 
 
 def _general(data: dict, week: WeekRule) -> General:
@@ -594,7 +711,7 @@ def parse(text: str, source: Path) -> CycleTemplates:
               for item in payload[CycleKind.RECOVERY]),
         Rebuild(*(float(payload[CycleKind.REBUILD][0][name])
                   for name in ("floor_pct", "ramp_max_pct", "long_run_share_max"))),
-        GeneralLevel(payload["default_level"]), week)
+        GeneralLevel(payload["default_level"]), _pace(payload["pace"]), week)
     problems = []
     if doubled := _doubled([template.slug for template in found.preparation]):
         problems.append(f"duplicate preparation template: {', '.join(doubled)}")

@@ -7,7 +7,8 @@ The version that holds a week bounds it (`Frame`):
   a session type of the key session's intent the phase allows, its own or another, freely
   (`session_type`), at most at the key session's level, its dose's work at most that
   type's at the level; its `rep_pace_s` stays within the pace band rendered from the
-  calibration in force. A key session of a version generated from doses bounds the work
+  calibration in force at the length of the repetitions it runs (`redline.model.pacing`).
+  A key session of a version generated from doses bounds the work
   by its dose alone.
 
 A taper week is bounded by the last week before the taper, never by its own figures: its
@@ -27,8 +28,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from . import intensity, session_kinds, session_types
+from . import session_kinds, session_types
 from .cycles import CycleVersion
+from .pacing import Pacing
 from .plan_generator import Key, Week, work
 from .progression import Dose
 from .session_types import SessionTypes
@@ -44,16 +46,19 @@ DOSE_VARIABLES = ("reps", "rep_seconds", "recovery_seconds")
 
 @dataclass(frozen=True)
 class Frame:
-    """What a week is held to: its version and week, the catalogue of session types,
-    today's references, the open predictions and what the week before overrode, by target
-    and workout."""
+    """What a week is held to: its version and week, what its intensities are rendered
+    through today (the catalogue of session types among them), the open predictions and
+    what the week before overrode, by target and workout."""
 
     version: CycleVersion
     week: Week
-    catalogue: SessionTypes
-    refs: intensity.References
+    pacing: Pacing
     open_predictions: frozenset[str] = frozenset()
     overridden_before: frozenset[tuple[OverrideTarget, str]] = frozenset()
+
+    @property
+    def catalogue(self) -> SessionTypes:
+        return self.pacing.catalogue
 
     @property
     def keys(self) -> list[Key]:
@@ -188,8 +193,8 @@ def _key_errors(frame: Frame, session: dict, before: dict | None, overrides: _Ov
                      if key.session_type is None else
                      _level_errors(frame, key, session, overrides, at, tail))
     pace = session.get("rep_pace_s")
-    band = (intensity.render(key.intensity.ref, key.intensity.band, frame.refs).pace_s
-            if key.intensity is not None else None)
+    rendered = frame.pacing.key(key, frame.version.trame, session.get("rep_seconds"))
+    band = rendered.pace_s if rendered is not None else None
     if (pace is not None and band is not None
             and _changed(session, before, ("key_position", "rep_pace_s"))
             and not min(band.low, band.high) - EPSILON_S <= pace

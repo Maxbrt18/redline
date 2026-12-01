@@ -116,6 +116,9 @@ ignore_names = [
     # fuelling. Only strength is wired, read-only; its tests reach the rest.
     "allows", "tally", "suggestion", "gate_exposure", "interval_exposure",
     "fuelling_exposure",
+    # The pace of a segment run by its duration: no key session holds one until the mixed
+    # sessions are prescribed; its tests reach it.
+    "segment",
 ]
 
 [tool.mypy]

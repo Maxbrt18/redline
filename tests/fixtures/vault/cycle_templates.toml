@@ -1,6 +1,6 @@
-# The test vault's cycle templates, version 4: every sort and field of the format, with
+# The test vault's cycle templates, version 5: every sort and field of the format, with
 # fictional values. They test the format; the engine's own values are sourced apart.
-version = 4
+version = 5
 default_level = "maintain"
 
 [week]
@@ -9,6 +9,10 @@ domain_runs_min = 3
 short_jog_from_runs = 7
 short_jog_minutes = 25
 hard_apart_from_runs = 4
+
+[pace]
+threshold_pct_by_seconds = [[60, 104], [300, 100], [900, 95]]
+by_duration_pct_by_seconds = [[30, 104, 108], [600, 85, 90]]
 
 [[preparation]]
 slug = "half-road"
@@ -25,6 +29,7 @@ min_held_km = 40
 peak_pct_of_held = 120
 long_run_km_max = 22
 long_run_minutes_by_runs = [[3, 60], [5, 80]]
+goal_pace_pct_by_weeks = [[3, 100], [7, 95]]
 
 [preparation.development]
 weeks = [4, 6]

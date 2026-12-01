@@ -138,7 +138,7 @@ def cycle_errors(store, week: str, revision: dict, previous: dict | None,
     """The week against the cycle version that holds it. A week before the first version
     has none and is free; a later week no version holds is refused."""
     from redline.analysis import cycle_report
-    from redline.model import cycle_gate, iso_week, paths, session_types
+    from redline.model import cycle_gate, iso_week
     from redline.model import race as race_model
     where = _where(week, revision)
 
@@ -155,8 +155,7 @@ def cycle_errors(store, week: str, revision: dict, previous: dict | None,
         goal = race_model.active_goal(store)
         before = store.load_plan(iso_week.shift(week, -1))
         frame = cycle_gate.Frame(
-            version, bound, session_types.load(paths.vault_root()),
-            cycle_report.references(store, goal.goal if goal is not None else None),
+            version, bound, cycle_report.pacing(store, goal.goal if goal is not None else None),
             frozenset(row["prediction_key"] for row in store.prediction_rows()
                       if row.get("status") == "open"),
             _overridden(before["revisions"][-1] if before else None))

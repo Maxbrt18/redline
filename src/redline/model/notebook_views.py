@@ -68,9 +68,10 @@ SessionFact = Fact | StrengthFact
 
 class PlanKey(TypedDict):
     """A key session of a trame's week: its number (what a session links to), its dose, and
-    its intensity rendered from today's calibration: a pace band in s/km (slowest first)
-    or an RPE band; neither when the reference is not known yet. A first time the race
-    requires carries its transition's label instead."""
+    its intensity rendered from today's calibration at the length of its repetitions and
+    its week's distance to the race: a pace band in s/km (slowest first) with the RPE its
+    session type aims at, or an RPE band alone; neither when the reference is not known
+    yet. A first time the race requires carries its transition's label instead."""
 
     position: int
     workout: str

@@ -51,6 +51,8 @@ FIRST = "[{position}] 1re fois : {label}, sur la SL"
 DOSE = "{reps} × {duration}, récup {recovery}"
 PACE = "à {fast}–{slow}/km"
 RPE = "RPE {low}–{high}"
+#: A pace with the effort the session type aims at next to it.
+PACE_AND_RPE = "{pace}, {rpe}"
 HEART_RATE = "FC {low}–{high}"
 UNCALIBRATED = "(allure à calibrer)"
 NO_DURATION = "?"
