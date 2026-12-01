@@ -33,7 +33,7 @@ INPUTS = generator.Inputs("2030-W50", start_km=40, start_long_km=15, held_km=50,
                           types_run=("threshold-3min",), transitions_max=1)
 RUNS = (None, 3, 5)
 #: The generation the fingerprint was taken at, and the fingerprint.
-FINGERPRINT = (2, "ce97ca2f4931abeb")
+FINGERPRINT = (3, "7403fb9e89d7fa7c")
 
 
 def _trames() -> list[generator.Trame]:

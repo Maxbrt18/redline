@@ -1,6 +1,6 @@
-# The test vault's cycle templates, version 6: every sort and field of the format, with
+# The test vault's cycle templates, version 7: every sort and field of the format, with
 # fictional values. They test the format; the engine's own values are sourced apart.
-version = 6
+version = 7
 default_level = "maintain"
 
 [week]
@@ -23,6 +23,18 @@ effort_10k = { ref = "critical_speed", band = [96, 99] }
 effort_5k = { ref = "critical_speed", band = [101, 104] }
 effort_3k = { ref = "critical_speed", band = [105, 108] }
 goal_pace = { ref = "goal_pace", band = [99, 101] }
+
+
+[[long_run_format]]
+slug = "easy"
+
+[[long_run_format]]
+slug = "progressive"
+portion = { domain = "first_threshold", band = [90, 100], share = [0.25, 0.35], rising = true }
+
+[[long_run_format]]
+slug = "goal-pace"
+portion = { domain = "goal_pace", band = [98, 102], share = [0.2, 0.5] }
 
 [[preparation]]
 slug = "half-road"
@@ -64,7 +76,7 @@ climbs = "volume"
 weeks = [4, 6]
 long_run_share_max = 0.35
 climbs = "quality"
-long_run_segments = { ref = "goal_pace", band = [98, 102], share = [0.2, 0.5] }
+long_run_turns = ["goal-pace", "progressive"]
 
   [[preparation.specific.slot]]
   role = "hard"
@@ -97,6 +109,8 @@ volume_pct = [70, 80]
 band_from_km = 40
 long_run_share_max = 0.30
 min_held_km = 40
+long_run_turns = ["progressive", "easy"]
+long_run_from_cap = true
 
   [[general.slot]]
   role = "hard"

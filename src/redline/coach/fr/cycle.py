@@ -120,6 +120,11 @@ GENERATIONS = {
        "les mixtes en préparation générale, en rotation mixte, mixte, mono à partir de cinq "
        "sorties ; les fartleks, alternances et blocs à l'allure course en spécifique ; chaque "
        "segment a son allure, rendue de son domaine",
+    3: "la sortie longue prend des formats : à son plafond de durée, elle gagne en intensité "
+       "(fin progressive jusqu'au premier seuil, facile, fin à l'effort marathon, en "
+       "rotation) ; en spécifique semi, une fin à l'allure objectif ; en spécifique "
+       "marathon, longue facile, longue avec allure objectif, longue facile ; les côtes "
+       "courtes à partir de cinq sorties par semaine",
 }
 #: A key session whose dose can no longer progress towards its last planned dose.
 NOTE_HEADER = ("# Plan en cours\n\n"

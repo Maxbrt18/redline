@@ -287,6 +287,8 @@ TYPE = Schema("[[type]]", [
     _range("window_days", int, 0, 180, note="the days before the race it may fall on"),
     _range("race_km", float, 1, 400, note="the goal race distances it serves"),
     field("min_weekly_km", float, required=False, minimum=0),
+    field("min_runs", int, required=False, minimum=1, maximum=7,
+          note="the fewest runs a week the type is served from"),
     _range("rpe", float, 1, 10, note="the effort aimed at, on the 1-10 scale"),
     field("reserve_pct", int, required=False, minimum=0, maximum=50,
           note="the share of the session left in reserve"),
@@ -364,6 +366,8 @@ class SessionType:
     flagship: bool = False
     #: The level a fixed form is served from; None for a sized one, served from 0.
     entry_level: int | None = None
+    #: The fewest runs a week the type is served from; None: any number.
+    min_runs: int | None = None
 
 
 @dataclass(frozen=True)
@@ -471,16 +475,19 @@ class Serving:
     #: The days from the week's Monday to the race; None outside a preparation.
     days_to_race: int | None = None
     race_km: float | None = None
+    #: The runs a week the trame is shaped on; None: not declared.
+    runs: int | None = None
 
 
 def eligible(catalogue: SessionTypes, slot: Serving) -> tuple[SessionType, ...]:
     """The types that may serve the slot, in declaration order: its intent, its phase, a
-    window that one day of the week falls in, the race it serves, the weekly volume it
-    needs, and the level it is served from."""
+    window that one day of the week falls in, the race it serves, the weekly volume and
+    the runs a week it needs, and the level it is served from."""
     return tuple(kind for kind in catalogue.serving(slot.intent)
                  if slot.phase in kind.phases
                  and _in_window(kind, slot) and _serves_race(kind, slot)
                  and slot.weekly_km >= (kind.min_weekly_km or 0)
+                 and (kind.min_runs is None or slot.runs is None or slot.runs >= kind.min_runs)
                  and slot.level >= (kind.entry_level or 0))
 
 
@@ -571,7 +578,7 @@ def _type(data: dict) -> SessionType:
         _optional_range(data.get("race_km")), None if weekly is None else float(weekly),
         _optional_range(data.get("rpe")), data.get("reserve_pct"),
         None if stop is None else float(stop), bool(data.get("flagship")),
-        data.get("entry_level"))
+        data.get("entry_level"), data.get("min_runs"))
 
 
 def parse(text: str, source: Path) -> SessionTypes:

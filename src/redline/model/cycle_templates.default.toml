@@ -1,4 +1,4 @@
-# The engine's cycle templates, version 6: the method each kind of training cycle
+# The engine's cycle templates, version 7: the method each kind of training cycle
 # follows (`redline.model.cycle_templates`). An instance's `cycle_templates.toml` at its
 # vault root replaces this file as a whole.
 #
@@ -26,7 +26,7 @@
 #   (Seiler and Sjursen 2004: 93, 88, 86 and 84 % of the speed at VO2max over repetitions
 #   of 1, 2, 4 and 6 minutes); recreational marathon runners race near 85 % of their
 #   critical speed, the faster ones closer to it (Smyth and Muniz-Pumares 2020).
-version = 6
+version = 7
 default_level = "maintain"
 
 # The week, from the runs the athlete holds: one quality up to four runs, two from five,
@@ -72,6 +72,30 @@ effort_5k = { ref = "critical_speed", band = [101, 104] }
 effort_3k = { ref = "critical_speed", band = [105, 108] }
 goal_pace = { ref = "goal_pace", band = [99, 101] }
 
+# ------------------------------------------------------------------ long run formats
+#
+# A long run is easy, or ends on a portion run at an effort, its share of the long run
+# growing from the phase's first week to its last. Below the cap its runs a week give it,
+# a long run grows in duration; at its cap, outside a marathon's specific block, it grows
+# in intensity instead, never above the marathon effort (conventions of the method): a
+# finish rising to the first threshold, an easy one, a finish at the marathon effort, in
+# turn. The goal pace keeps the share of the specific block's long run it had.
+
+[[long_run_format]]
+slug = "easy"
+
+[[long_run_format]]
+slug = "progressive"
+portion = { domain = "first_threshold", band = [90, 100], share = [0.25, 0.35], rising = true }
+
+[[long_run_format]]
+slug = "marathon-finish"
+portion = { domain = "effort_marathon", share = [0.15, 0.40] }
+
+[[long_run_format]]
+slug = "goal-pace"
+portion = { domain = "goal_pace", band = [98, 102], share = [0.20, 0.50] }
+
 # ------------------------------------------------------------------ preparations
 #
 # The window before the race: development, specific block, taper. The weeks before it are
@@ -105,6 +129,8 @@ goal_pace_pct_by_weeks = [[3, 100], [6, 96]]
 weeks = [4, 6]
 long_run_share_max = 0.30
 climbs = "volume"
+long_run_turns = ["progressive", "easy", "marathon-finish"]
+long_run_from_cap = true
 
   [[preparation.development.slot]]
   role = "hard"
@@ -175,6 +201,8 @@ goal_pace_pct_by_weeks = [[3, 100], [7, 95]]
 weeks = [4, 6]
 long_run_share_max = 0.30
 climbs = "volume"
+long_run_turns = ["progressive", "easy", "marathon-finish"]
+long_run_from_cap = true
 
   [[preparation.development.slot]]
   role = "hard"
@@ -194,7 +222,7 @@ climbs = "volume"
 weeks = [4, 6]
 long_run_share_max = 0.35
 climbs = "quality"
-long_run_segments = { ref = "goal_pace", band = [98, 102], share = [0.2, 0.5] }
+long_run_turns = ["goal-pace"]
 
   [[preparation.specific.slot]]
   role = "hard"
@@ -245,6 +273,8 @@ goal_pace_pct_by_weeks = [[6, 100], [10, 95]]
 weeks = [4, 6]
 long_run_share_max = 0.30
 climbs = "volume"
+long_run_turns = ["progressive", "easy", "marathon-finish"]
+long_run_from_cap = true
 
   [[preparation.development.slot]]
   role = "hard"
@@ -264,7 +294,7 @@ climbs = "volume"
 weeks = [5, 8]
 long_run_share_max = 0.35
 climbs = "quality"
-long_run_segments = { ref = "goal_pace", band = [98, 102], share = [0.2, 0.5] }
+long_run_turns = ["easy", "goal-pace", "easy"]
 
   [[preparation.specific.slot]]
   role = "hard"
@@ -417,6 +447,8 @@ band_from_km = 40
 long_run_share_max = 0.25
 long_run_minutes_by_runs = [[3, 60], [4, 75], [5, 80], [6, 85]]
 min_held_km = 40
+long_run_turns = ["progressive", "easy", "marathon-finish"]
+long_run_from_cap = true
 
   [[general.slot]]
   role = "hard"
@@ -449,6 +481,8 @@ long_run_share_max = 0.25
 long_run_minutes_by_runs = [[3, 60], [4, 75], [5, 80], [6, 85]]
 min_held_km = 40
 ramp_max_pct = 8
+long_run_turns = ["progressive", "easy", "marathon-finish"]
+long_run_from_cap = true
 
   [[general.slot]]
   role = "hard"

@@ -17,6 +17,7 @@ from redline.model.vocabulary import (
     FatigueClass,
     GeneralLevel,
     KeyRole,
+    PaceDomain,
     PlanPhase,
     RaceTerrain,
     SessionIntent,
@@ -327,7 +328,48 @@ def test_a_general_block_s_level_climbs_each_week_its_volume_holds():
                                                                     start_km=40))
     assert [week.volume_km for week in progress.weeks] == [43.2, 46.7, 50.0, 50.0]
     assert [key.level for key in progress.keys if key.slot_role == SlotRole.HARD] == \
-        [0, 0, 0, 1], "it climbs once its volume holds at the band's top"
+        [0, 0, 0, 0], ("it climbs once its volume holds at the band's top, and that week's "
+                       "active long run takes the step back: half a quality")
+
+
+def test_a_long_run_at_its_cap_grows_in_intensity_in_turn_and_lightens_one_quality():
+    four = dataclasses.replace(INPUTS, start_km=40, runs_per_week=4)
+    block = _general(GeneralLevel.PROGRESS, four)
+    capped = [week for week in block.weeks if week.long_run_km >= 12.5 - ROUNDING_KM]
+    assert [week.segment for week in block.weeks if week not in capped] == [None, None], \
+        "below its cap a long run grows in duration, easy"
+    assert [(week.segment.domain, week.segment.rising) for week in capped] == [
+        (PaceDomain.EFFORT_MARATHON, False), (PaceDomain.FIRST_THRESHOLD, True)], \
+        "the formats follow the calendar: progressive, easy, marathon finish"
+    assert all(week.segment.km <= week.long_run_km * 0.4 + ROUNDING_KM for week in capped)
+    later = _general(GeneralLevel.PROGRESS, dataclasses.replace(four, origin="2030-W31"))
+    assert later.week("2030-W33").segment.domain == block.week("2030-W33").segment.domain, \
+        "the turn of a week is the calendar's, whatever version holds it"
+
+
+def test_the_reminder_is_flat_strides_under_five_runs_and_alternates_from_five():
+    reminders = {runs: [key.session_type for key in _general(
+        GeneralLevel.MAINTAIN, dataclasses.replace(INPUTS, runs_per_week=runs)).keys
+        if key.slot_role == SlotRole.REMINDER] for runs in (4, 6)}
+    assert reminders[4] == ["strides"] * 4
+    assert reminders[6] == ["strides", "short-hills"] * 2
+
+
+def test_a_specific_block_ends_its_long_runs_at_the_goal_pace_a_marathon_s_in_turn():
+    half = _balanced(_runs(5))
+    specific = [week for week in half.weeks if week.phase == PlanPhase.SPECIFIC]
+    assert all((week.segment is None) == week.deload for week in specific), \
+        "every week of the half's block but its deloads"
+    assert {week.segment.domain for week in specific if week.segment} == {PaceDomain.GOAL_PACE}
+    shares = [week.segment.km / week.long_run_km for week in specific if week.segment]
+    assert shares == sorted(shares) and shares[0] >= 0.19 and shares[-1] <= 0.51
+    marathon = TEMPLATES.preparation_for(42.2, RaceTerrain.ROAD)
+    goal = generator.Goal(RACE, 42.2, RaceTerrain.ROAD)
+    trame = generator.candidates(marathon, goal, _runs(5), CATALOGUE)[1]
+    worked = [week.segment is not None for week in trame.weeks
+              if week.phase == PlanPhase.SPECIFIC and not week.deload]
+    assert True in worked and False in worked, "a long one easy, one with the goal pace"
+    assert all(week.segment is None for week in trame.weeks if week.phase == PlanPhase.TAPER)
 
 
 def test_from_five_runs_the_general_hard_slot_serves_two_mixed_for_one_first_threshold():

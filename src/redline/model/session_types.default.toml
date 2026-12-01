@@ -389,13 +389,14 @@ blocks = [{ repeat = "size", segments = [
   { seconds = 15, domain = "sprint", recovery = { seconds = 60, kind = "walk" } } ] }]
 size = { unit = "reps", range = [3, 6] }
 
-# 20 to 25 s at about 90 % on a gentle 3 to 4 % grade, 4 to 5 to start; recovery by
-# convention: the strides' one.
+# 20 to 25 s at about 90 % on a gentle 3 to 4 % grade, 4 to 5 to start, from five runs a
+# week (under it, the flat 15 s only); recovery by convention: the strides' one.
 [[type]]
 slug = "short-hills"
 intent = "speed"
 fatigue = "light"
 phases = ["general", "development", "specific"]
+min_runs = 5
 blocks = [{ repeat = "size", segments = [
   { seconds = 20, domain = "sprint", grade_pct = [3, 4], recovery = { seconds = 60, kind = "walk" } } ] }]
 size = { unit = "reps", range = [4, 5] }
