@@ -10,6 +10,7 @@ from conftest import CATALOGUE
 from redline.model import cycle_gate, cycle_templates, intensity, session_types
 from redline.model import plan_generator as generator
 from redline.model.cycles import CycleVersion
+from redline.model.pacing import Pacing
 from redline.model.vocabulary import (
     CycleCause,
     CycleVersionState,
@@ -25,6 +26,7 @@ WEEK = "2030-W49"
 INPUTS = generator.Inputs(WEEK, 40, 14, 50, 10, 10, runs_per_week=4)
 #: The first threshold at 3.5 m/s: the general key session's band, 95 to 100 % of it.
 REFS = intensity.References(first_threshold_mps=3.5)
+PACING = Pacing(REFS, TEMPLATES, CATALOGUE)
 FAST, SLOW = 1000 / 3.5, 1000 / (3.5 * 0.95)
 
 
@@ -37,7 +39,7 @@ def _general_frame(**kwargs) -> cycle_gate.Frame:
     trame = generator.general(TEMPLATES.general_at(GeneralLevel.MAINTAIN), INPUTS, CATALOGUE)
     version = _version(trame)
     week = version.week(WEEK)
-    return cycle_gate.Frame(version, week, CATALOGUE, REFS, frozenset({"p-step"}), **kwargs)
+    return cycle_gate.Frame(version, week, PACING, frozenset({"p-step"}), **kwargs)
 
 
 def _session(id_, workout="easy", **fields):
@@ -103,7 +105,7 @@ def test_a_preparation_s_bounds_take_no_override():
                                  INPUTS, CATALOGUE)[1]
     version = _version(trame)
     week = trame.weeks[0]
-    frame = cycle_gate.Frame(version, week, CATALOGUE, REFS, frozenset({"p-step"}))
+    frame = cycle_gate.Frame(version, week, PACING, frozenset({"p-step"}))
     revision = _revision(round(week.volume_km * 1.05, 1), overrides=[("volume", "")])
     [refused] = cycle_gate.errors(frame, revision, None)
     assert "for the general preparation only" in refused
@@ -116,7 +118,7 @@ def test_a_taper_week_is_bounded_by_the_week_before_the_taper():
     version = _version(trame)
     taper = next(week for week in trame.weeks if week.phase == PlanPhase.TAPER)
     before = trame.weeks[trame.weeks.index(taper) - 1]
-    frame = cycle_gate.Frame(version, taper, CATALOGUE, REFS)
+    frame = cycle_gate.Frame(version, taper, PACING)
     assert taper.volume_km < before.volume_km
     assert cycle_gate.errors(frame, _revision(before.volume_km), None) == [], \
         "its cut is the taper band's"
@@ -160,7 +162,7 @@ def _threshold_week():
                                  INPUTS, CATALOGUE)[1]
     key = next(key for key in trame.keys if key.intent == "threshold" and key.level)
     version = _version(trame)
-    return cycle_gate.Frame(version, version.week(key.week), CATALOGUE, REFS), key
+    return cycle_gate.Frame(version, version.week(key.week), PACING), key
 
 
 def test_the_coach_swaps_the_type_for_another_of_its_intent_at_the_same_level():
@@ -185,10 +187,30 @@ def test_a_key_session_s_pace_stays_in_its_band_or_takes_an_override():
     assert "outside the key session's band (286-301 s/km)" in refused
     assert cycle_gate.errors(frame, _revision(20, fast, overrides=[("rep_pace", "q-1")]),
                              None) == []
-    uncalibrated = cycle_gate.Frame(frame.version, frame.week, frame.catalogue,
-                                    intensity.References())
+    uncalibrated = cycle_gate.Frame(frame.version, frame.week,
+                                    Pacing(intensity.References(), TEMPLATES, CATALOGUE))
     assert cycle_gate.errors(uncalibrated, _revision(20, fast), None) == [], \
         "no band without the reference"
+
+
+def test_a_threshold_pace_is_held_to_the_band_of_the_repetitions_the_session_runs():
+    threshold, key = _threshold_week()
+    frame = cycle_gate.Frame(threshold.version, threshold.week,
+                             Pacing(intensity.References(critical_speed_mps=4.0), TEMPLATES,
+                                    CATALOGUE))
+    kind = CATALOGUE.named("threshold-10min")
+    size = session_types.size_at(kind, key.level, CATALOGUE.levels, frame.week.volume_km)
+    # 262 s/km: within the band of a 3-minute repetition, faster than a 10-minute one's.
+    long = _session("q-1", "threshold", key_position=key.position, reps=size,
+                    rep_seconds=600, recovery_seconds=90, session_type="threshold-10min",
+                    level=key.level, rep_pace_s=262)
+    [refused] = cycle_gate.errors(frame, _revision(20, long), None)
+    assert "outside the key session's band (271-286 s/km)" in refused
+    kind = CATALOGUE.named("threshold-3min")
+    short = {**long, "reps": session_types.size_at(kind, key.level, CATALOGUE.levels,
+                                                   frame.week.volume_km),
+             "rep_seconds": 180, "recovery_seconds": 60, "session_type": "threshold-3min"}
+    assert cycle_gate.errors(frame, _revision(20, short), None) == []
 
 
 def test_the_week_s_reminder_rides_on_an_easy_run_at_its_level_never_as_a_quality():

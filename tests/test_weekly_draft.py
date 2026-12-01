@@ -82,6 +82,27 @@ def test_a_key_session_is_linked_at_the_trame_s_level_or_its_lineage_s_when_lowe
         "never above the trame"
 
 
+def test_a_key_session_s_work_is_estimated_at_its_rendered_pace_its_recoveries_easy():
+    store, _ = _frame()
+    paced_key = next(key for key in store.cycle.trame.keys
+                     if key.role == "key" and key.intensity is not None and key.dose)
+    _, found = _frame(paced_key.week)
+    key = next(key for key in found.keys if key.position == paced_key.position)
+
+    def km(frame):
+        return next(session for session in weekly_draft.draft(frame, STAMP)["sessions"]
+                    if session.get("key_position") == key.position)["distance_target_km"]
+
+    reps, seconds = key.dose.get("reps"), key.dose.get("rep_seconds")
+    recovery = (reps - 1) * key.dose.get("recovery_seconds")
+    assert found.work_paces == {}, "uncalibrated: no pace rendered"
+    assert km(found) == round(weekly_draft.AROUND_KEY_KM
+                              + (reps * seconds + recovery) / found.easy_pace_s, 1)
+    paced = dataclasses.replace(found, work_paces={key.position: 240.0})
+    assert km(paced) == round(weekly_draft.AROUND_KEY_KM + reps * seconds / 240
+                              + recovery / found.easy_pace_s, 1)
+
+
 def test_the_long_run_the_easy_runs_and_the_volume_come_from_the_week():
     _, found = _frame()
     for runs in (1, 3):

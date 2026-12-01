@@ -19,8 +19,9 @@ The draft is a whole revision (`weekly_plan.REVISION_SCHEMA`), from arguments on
   week read from each key session's role. A session the days cannot hold is left out, an
   easy run first.
 
-A key session's distance is estimated: its work and recoveries at the easy pace, plus a
-warm-up and a cool-down. The draft carries no decision: the coach's revision says what
+A key session's distance is estimated: its work at the middle of its rendered pace band
+(`redline.model.pacing`), at the easy pace without one, its recoveries at the easy pace,
+plus a warm-up and a cool-down. The draft carries no decision: the coach's revision says what
 settled it. With one, the draft always passes the gate: that is a tested invariant.
 """
 
@@ -28,7 +29,7 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from redline.coach.fr import plan as text
@@ -47,7 +48,8 @@ from redline.model import cycles as cycle_model
 from redline.model import program as strength_program
 from redline.model import race as race_model
 from redline.model.notes import NoteError
-from redline.model.plan_generator import Key, Week
+from redline.model.pacing import Pacing
+from redline.model.plan_generator import Key, Trame, Week
 from redline.model.program import Program
 from redline.model.progression import Dose
 from redline.model.session_types import SessionTypes
@@ -55,7 +57,7 @@ from redline.model.vocabulary import KeyRole, SessionPriority, SessionStatus, Sl
 from redline.model.week_days import Request
 from redline.model.weekly_plan import active
 
-from . import cycle_inputs, reorganize
+from . import cycle_inputs, cycle_report, reorganize
 
 #: A key session's warm-up and cool-down, in km.
 AROUND_KEY_KM = 4.0
@@ -98,6 +100,9 @@ class Frame:
     runs: int | None = None
     #: The short easy run a week of that many runs adds, in km; None: none.
     short_jog_km: float | None = None
+    #: The pace each key session's work is run at, in s/km, by position: the middle of
+    #: its rendered band; a key session without one is estimated at the easy pace.
+    work_paces: Mapping[int, float] = field(default_factory=dict)
 
 
 def _served(key: Key, frame: Frame) -> tuple[Dose | None, int | None]:
@@ -111,12 +116,14 @@ def _served(key: Key, frame: Frame) -> tuple[Dose | None, int | None]:
     return (key.dose if size is None else session_types.dose(kind, size)), lineage
 
 
-def _key_km(dose: Dose | None, pace_s: float) -> float:
+def _key_km(dose: Dose | None, pace_s: float, work_pace_s: float) -> float:
+    """A key session's distance: its work at `work_pace_s`, its recoveries at `pace_s`."""
     if dose is None:
         return AROUND_KEY_KM
     reps = dose.get("reps") or 1
-    seconds = reps * (dose.get("rep_seconds") or 0) + (reps - 1) * (dose.get("recovery_seconds") or 0)
-    return round(AROUND_KEY_KM + seconds / pace_s, 1)
+    work = reps * (dose.get("rep_seconds") or 0)
+    recovery = (reps - 1) * (dose.get("recovery_seconds") or 0)
+    return round(AROUND_KEY_KM + work / work_pace_s + recovery / pace_s, 1)
 
 
 def _int(value: float | None) -> int | None:
@@ -140,7 +147,8 @@ def _typed(session: dict, key: Key, frame: Frame, pace: float,
     key session's estimated unless the run it rides on has one."""
     dose, level = _served(key, frame)
     typed = {**session, "key_position": key.position,
-             "distance_target_km": km if km is not None else _key_km(dose, pace)}
+             "distance_target_km": km if km is not None else _key_km(
+                 dose, pace, frame.work_paces.get(key.position, pace))}
     if dose is not None:
         for name in ("reps", "rep_seconds", "recovery_seconds"):
             if dose.get(name) is not None:
@@ -275,6 +283,16 @@ def _program() -> Program | None:
         return None
 
 
+def _work_paces(keys: list[Key], trame: Trame, pacing: Pacing) -> dict[int, float]:
+    """The middle of each key session's rendered pace band, by position."""
+    paces = {}
+    for key in keys:
+        rendered = pacing.key(key, trame)
+        if rendered is not None and rendered.pace_s is not None:
+            paces[key.position] = (rendered.pace_s.low + rendered.pace_s.high) / 2
+    return paces
+
+
 def frame(store: Any, week: str, today: dt.date) -> Frame | None:
     """The frame of `week`'s draft, read from the store; None when no cycle version holds
     the week."""
@@ -314,4 +332,6 @@ def frame(store: Any, week: str, today: dt.date) -> Frame | None:
                          hard_before_long=runs is None or runs >= rule.hard_apart_from_runs),
         _program(), race,
         cycle_model.firsts_due(version.trame, week, cycle_inputs.firsts_done(store)), runs,
-        rule.short_jog_km(runs, version.trame.hypotheses.easy_pace_s))
+        rule.short_jog_km(runs, version.trame.hypotheses.easy_pace_s),
+        _work_paces(version.keys_of(week), version.trame,
+                    cycle_report.pacing(store, goal.goal if goal is not None else None)))
