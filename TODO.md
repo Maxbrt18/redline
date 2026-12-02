@@ -34,3 +34,4 @@ item about one instance (a goal time, a race to declare) belongs in that instanc
   session kind held by a CHECK constraint (`mixed` took 0028, `vo2` 0030).
 - Lift the cycle orchestration out of `service/postgres_state.py` (`_materialize_cycle`,
   `_regenerate`, `_ask_replan`, `_materialize_week`) into a module of its own.
+- Use this skill to check the app UI: `https://github.com/dickwu/apple-design-skill`
