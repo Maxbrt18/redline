@@ -503,6 +503,17 @@ def test_rwf022_an_initiative_shows_no_typing_while_it_is_written(make_bot):
     assert all(call.args[1] != "typing_on" for call in bot._client.action.call_args_list)
 
 
+def test_a_correction_starts_from_a_blank_session_and_a_light_initiative_forks(make_bot):
+    agent = FakeAgent(result=RunResult(full_text="", silent=True))
+    bot = make_bot(agent=agent, proactive_active_start=None)
+
+    bot._respond_proactive(ProactiveJob(psid=PSID, kind="correction", prompt="p"))
+    bot._respond_proactive(ProactiveJob(psid=PSID, kind="race_countdown", prompt="p"))
+
+    assert [call["session_mode"] for call in agent.calls] == [
+        SessionMode.ISOLATED, SessionMode.FORK]
+
+
 def test_rwf024_a_turn_reads_the_declarative_ledger_once(make_bot):
     bot = make_bot(agent=FakeAgent(result=RunResult(full_text="ok")))
 

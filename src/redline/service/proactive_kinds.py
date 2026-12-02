@@ -14,6 +14,10 @@ class KindPolicy:
     staleness_hours: float = 4.0
     #: Runs on the heavy route: a long read of the whole period.
     heavy: bool = False
+    #: Starts from a blank session instead of a copy of the conversation: a short message
+    #: that searches the exchange for what it needs, where copying a long exchange would
+    #: cost more than the message itself.
+    isolated: bool = False
     #: Starts from an activity that just arrived, which must end up recorded. A typed
     #: silence on a recorded activity is a debrief handled with nothing worth sending; an
     #: empty output, or a silence on an activity the ledger lacks, is a read failure,
@@ -42,7 +46,7 @@ POLICIES: dict[str, KindPolicy] = {
     Kind.LEDGER_INCOMPLETE: KindPolicy(staleness_hours=2.0),
     Kind.MISSED_SESSION: KindPolicy(staleness_hours=8.0),
     Kind.PREMORTEM: KindPolicy(staleness_hours=24.0, heavy=True),
-    Kind.CORRECTION: KindPolicy(staleness_hours=24.0),
+    Kind.CORRECTION: KindPolicy(staleness_hours=24.0, isolated=True),
     Kind.DECISION_CHALLENGE: KindPolicy(staleness_hours=24.0, heavy=True),
     Kind.GUT_REVIEW: KindPolicy(staleness_hours=12.0),
     Kind.GEAR_ALERT: KindPolicy(staleness_hours=24.0),

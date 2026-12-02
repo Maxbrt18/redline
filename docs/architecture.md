@@ -282,12 +282,13 @@ dose.
 ## Initiatives and delivery
 
 The scheduler turns facts into jobs with a stable key: the Strava debrief, the morning
-message, the weekly and monthly reviews, a check-in after a silence, missing ledger
+message (which carries the day's sentinel signals), the weekly and monthly reviews, a check-in after a silence, missing ledger
 cells, the waking trace, a missed session, a premortem, a decision challenge, a race
 countdown, gear wear, the strength card, a correction. `ProactiveKind` in
 `src/redline/model/vocabulary.py` holds the full list, and `service/proactive_kinds.py`
-declares per kind how long a job stays relevant, whether it takes the heavy route and
-whether it must speak.
+declares per kind how long a job stays relevant, whether it takes the heavy route, whether
+it starts from a blank session rather than a copy of the conversation, and whether it must
+speak.
 
 Each job has a priority flag and an expiry. There is no daily cap, but an initiative goes
 out only from `PROACTIVE_ACTIVE_START` until midnight (one ready later is held until the
