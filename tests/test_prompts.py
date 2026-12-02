@@ -153,7 +153,8 @@ def test_debrief_reads_the_activity_and_varies_its_question():
     debrief = PROACTIVE_TRIGGERS["strava_debrief"]
     assert "TITRE ET SA DESCRIPTION" in debrief
     assert "Batterie" in debrief
-    assert "fact-read proactive" in debrief
+    assert "DERNIÈRES INITIATIVES, en tête" in debrief
+    assert "fact-read proactive" not in debrief
     assert "non servi" in debrief
     # The instruction separates what is READ from what is WRITTEN: paraphrasing a
     # "do not open with" rule meant for the message made the coach announce its method.
@@ -194,10 +195,11 @@ def test_morning_checks_plan_threads_and_upcoming_dates():
     # rereading them would cost a model request each, for what the prompt already holds.
     assert "RÉVISION ACTIVE en tête de ce message" in morning
     assert "ne\n   relance ni" in morning
-    assert "fact-read threads" in morning
+    # Threads, deadlines, capabilities and the last initiatives travel with the prompt.
+    assert "DERNIÈRES INITIATIVES en tête : ne les relis pas" in morning
+    assert "fact-read" not in morning
     assert "échéances" in morning and "PostgreSQL" in morning
     assert "PRÉVENANCE" in morning
-    assert "fact-read proactive" in morning
     assert "coaching/strength.md" in morning
     assert "le service annonce lui-même la séance" in morning
 

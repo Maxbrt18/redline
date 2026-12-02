@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+import textwrap
 from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any
 
 from redline.coach.fr import context_packet as text
 from redline.model import ledger as ledger_model
-from redline.model import rulebook, session_kinds
+from redline.model import rulebook, session_kinds, voice
 from redline.model.errors import StorageError
 from redline.model.vocabulary import DeadlineStatus, MeasurementState, ThreadStatus
 
@@ -23,6 +24,13 @@ METRICS = (
     ("rpe", "RPE"), ("enjoyment", text.ENJOYMENT),
     ("wbgt_c", "WBGT"),
 )
+
+#: The initiatives a proactive message reads so as not to repeat itself, each cut to its
+#: opening, which carries its subject: the whole list cost one more model request and
+#: five thousand characters at every morning and debrief.
+INITIATIVES = 8
+INITIATIVE_WIDTH = 200
+
 
 def _day(value: Any) -> str:
     return value.isoformat() if hasattr(value, "isoformat") else str(value)
@@ -148,8 +156,30 @@ def render_context_packet(store: OperationalStore, depth: str, today: dt.date) -
             lines.extend(
                 f"- {row['capability_number']} {row['slug']} | "
                 f"{row['score']}/{row['scale']} {row['status']}"
+                + (text.NEXT_TEST.format(next_test=row["next_test"])
+                   if row.get("next_test") else "")
                 for row in capabilities)
     lines.append(text.READ_COMMANDS)
     # The rulebook in force travels with the facts: it arbitrates an outdated wording
     # reread in a file or in the conversation (`src/redline/model/rulebook.py`).
     return "\n".join(lines) + "]\n" + rulebook.render()
+
+
+def render_initiatives(store: OperationalStore) -> str:
+    """The coach's last proactive messages, each cut to its opening."""
+    try:
+        rows = store.proactive_message_rows(limit=INITIATIVES)
+    except StorageError:
+        log.warning("Context packet: initiatives read unavailable")
+        return text.INITIATIVES_FAILED
+    if not rows:
+        return text.NO_INITIATIVE
+    lines = [text.INITIATIVES]
+    for row in rows:
+        angle = text.INITIATIVE_ANGLE.format(angle=row["angle"]) if row.get("angle") else ""
+        opening = textwrap.shorten(voice.muted(row["summary"]), INITIATIVE_WIDTH,
+                                   placeholder=" …")
+        lines.append(text.INITIATIVE_LINE.format(sent_at=_day(row["sent_at"])[:16],
+                                                 kind=row["kind"], angle=angle,
+                                                 opening=opening))
+    return "\n".join(lines) + "]"

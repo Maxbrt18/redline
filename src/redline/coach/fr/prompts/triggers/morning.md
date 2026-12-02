@@ -19,9 +19,9 @@ Prépare le mot du matin.
    la prescription `strength` du plan. Lis `coaching/strength.md` pour le RAISONNEMENT
    lors d'une révision (quelle variante, quelle dose, quel garde-fou) ; n'en redécide
    rien au moment de la livraison.
-3. Lis `redline fact-read threads`, `deadlines` et `capabilities`. Relance au plus
-   un fil dû, vérifie les échéances et prochains tests à trois jours. Fais de la
-   PRÉVENANCE, puis consulte `redline fact-read proactive` pour ne pas répéter.
+3. Les fils ouverts, les échéances et les capacités sont dans le contexte typé, tes
+   DERNIÈRES INITIATIVES en tête : ne les relis pas. Relance au plus un fil dû, vérifie
+   les échéances et prochains tests à trois jours. Fais de la PRÉVENANCE sans répéter.
    Regarde aussi les dates de `athlete/athlete.md` : si aujourd'hui est l'anniversaire
    d'un record ou d'une course marquante, glisse-le, un coach se souvient de ça.
 4. Si utile, pose UNE micro-question sur la dimension la moins fraîche de

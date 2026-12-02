@@ -21,7 +21,7 @@ from redline.model import ledger as ledger_model
 from redline.model import paths as engine_paths
 from redline.model import weekly_plan as weekly_plan_model
 from redline.model.vocabulary import SessionStatus
-from redline.service.context_packet import render_context_packet
+from redline.service.context_packet import render_context_packet, render_initiatives
 from redline.storage.database import StorageError
 from redline.storage.repository import OperationalStore
 
@@ -570,6 +570,12 @@ class VaultRepo:
         if self._store is None:
             return ""
         return render_context_packet(self._store, depth, clock.today())
+
+    def recent_initiatives(self) -> str:
+        """The coach's last proactive messages, so that a new one does not repeat them."""
+        if self._store is None:
+            return ""
+        return render_initiatives(self._store)
 
     def cycle_candidates(self) -> str:
         """The goal's candidates the plan review chooses among, after the hypotheses of

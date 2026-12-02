@@ -1872,6 +1872,10 @@ class TurnWorker:
         prompt = today_note(moment) + "\n\n" + prompt
         if policy(job.kind).notebook and self._notebook_connected(job.psid):
             prompt = NOTEBOOK_NOTE + "\n\n" + prompt
+        if job.kind == "morning" or policy(job.kind).debrief:
+            initiatives = self._repo.recent_initiatives()
+            if isinstance(initiatives, str) and initiatives:
+                prompt = initiatives + "\n\n" + prompt
         if job.kind == "weekly_repair":
             week = job.detail or current
             return prompt, None, (week,)
@@ -1891,7 +1895,9 @@ class TurnWorker:
         if gates:
             prompt = gates + "\n\n" + prompt
         if job.kind == "morning":
-            packet = self._repo.coaching_context("N1")
+            # N2 carries the open threads, the deadlines and the capabilities the morning
+            # checks, so it reads none of them again.
+            packet = self._repo.coaching_context("N2")
             if isinstance(packet, str) and packet:
                 prompt = packet + "\n\n" + prompt
             strength_session = strength_due(context, today)
