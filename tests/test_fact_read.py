@@ -118,8 +118,31 @@ def test_exposures_returns_only_confirmed_facts_by_default():
     assert "voluntary" in text and "172 spm" in text
 
 
-def test_calibration_by_domain_shows_what_the_score_misses():
+def test_the_predictions_list_the_open_ones_and_calibrate_on_all():
     lines = fact_read.predictions(Store(), today=dt.date(2026, 8, 25))
+
+    assert lines[0] == "Prédictions ouvertes (2)"
+    assert all("déjà jugée" not in line for line in lines)
+    assert "soldées 1" in lines[-1]
+
+
+def test_a_correction_summary_is_cut_to_its_opening_unless_asked_whole():
+    summary = "Le 29/08, j'ai retiré l'EF sur un pic intermittent. " + "Détail. " * 60
+
+    class CorrectionStore:
+        def correction_rows(self):
+            return [{"correction_key": "ef", "delivered_at": None, "summary": summary}]
+
+    [_, cut] = fact_read.corrections(CorrectionStore(), 20)
+    [_, whole] = fact_read.corrections(CorrectionStore(), 20, full=True)
+
+    assert cut.endswith("…") and "pic intermittent" in cut
+    assert len(cut) < len("ef · à annoncer · ") + fact_read.SUMMARY_WIDTH + 1
+    assert whole.endswith(summary)
+
+
+def test_calibration_by_domain_shows_what_the_score_misses():
+    lines = fact_read.predictions(Store(), every_one=True, today=dt.date(2026, 8, 25))
     assert "se solde au réveil du 2026-07-31 si <=1" in lines[3]
     assert lines[-2:] == [
         "Calibration adherence · soldées 0 (dont 0 par observation) · void 0 · "

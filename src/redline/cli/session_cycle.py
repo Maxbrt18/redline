@@ -23,6 +23,18 @@ from redline.storage import OperationalStore, open_store
 
 ACTOR = "session-cycle"
 
+#: Storage identifiers no command of the coach takes. The pending view leaves them out with
+#: every empty field, on one line: the coach reads it at each debrief and morning, and the
+#: indented whole rows cost thousands of characters a read for the same facts.
+INTERNAL = frozenset({"id", "athlete_id", "plan_id", "source_session_id", "observation_id",
+                      "plan_digest", "updated_at", "fetched_at"})
+
+
+def told(row: dict) -> dict:
+    """What a pending row tells the coach: its non-empty fields, identifiers aside."""
+    return {key: value for key, value in row.items()
+            if key not in INTERNAL and value is not None and value not in ("", [], {})}
+
 
 def _submit(store: OperationalStore, command_key: str, kind: str, payload: dict) -> str:
     submitted = store.submit(kind, payload, command_key=command_key,
@@ -53,10 +65,11 @@ def main() -> int:
     store = open_store(ACTOR)
     if args.command == "pending":
         print(json.dumps({
-            "cycles": store.session_cycle_status(args.week),
-            "unmatched_strava": store.unmatched_session_activities(),
-            "strava_intakes": store.strava_intakes(unresolved_only=True),
-        }, ensure_ascii=False, indent=2))
+            "cycles": [told(row) for row in store.session_cycle_status(args.week)],
+            "unmatched_strava": [told(row) for row in store.unmatched_session_activities()],
+            "strava_intakes": [told(row)
+                               for row in store.strava_intakes(unresolved_only=True)],
+        }, ensure_ascii=False, separators=(",", ":")))
         return 0
     if args.command == "reconcile-strava":
         from redline.integrations import strava
