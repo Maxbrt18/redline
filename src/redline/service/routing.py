@@ -208,7 +208,7 @@ class RoutingConfig:
                 (_spec(fallback, timeouts[route], modes[route], read_only=read_only,
                        budget_usd=budget),),
             )
-        return cls(normalized_provider, plans)
+        return cls(normalized_provider, _isolate_model_switches(plans))
 
     @classmethod
     def from_file(
@@ -254,10 +254,30 @@ class RoutingConfig:
                 _validate_target(base.provider, route, fallback, fallback=True)
                 fallbacks += (fallback,)
             plans[route] = RoutePlan(route, primary, fallbacks)
-        return cls(base.provider, plans)
+        return cls(base.provider, _isolate_model_switches(plans))
 
 
 _TARGET_KEYS = frozenset({"model", "effort"})
+
+#: The routes a reply takes; N1, the default depth, owns the conversation's session.
+_CONVERSATION = (Route.N0, Route.N2, Route.N3)
+
+
+def _isolate_model_switches(plans: dict[Route, RoutePlan]) -> dict[Route, RoutePlan]:
+    """A reply route on another model than N1 starts blank instead of continuing.
+
+    A provider caches per model: continuing the conversation on another model rewrote its
+    whole context into that model's cache, and the next N1 turn rewrote it back (a sixth of
+    what the cache took in a month). Every turn already carries the last messages of the
+    exchange and its packet, so such a route loses no thread by starting blank, and the
+    conversation's session and cache stay as they were.
+    """
+    model = plans[Route.N1].primary.model
+    for route in _CONVERSATION:
+        plans[route] = plans[route].with_session_mode(
+            SessionMode.CONTINUE if plans[route].primary.model == model
+            else SessionMode.ISOLATED)
+    return plans
 
 
 def _read_overrides(path: Path) -> dict[Route, dict]:

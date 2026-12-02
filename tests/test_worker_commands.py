@@ -45,7 +45,11 @@ def test_deep_routes_only_that_turn_to_the_heavy_fork(make_bot, store):
     assert "Analyse faite" in store.handoff("4242")
 
 
-def test_automatic_n3_stays_on_the_ordinary_model(make_bot):
+def test_automatic_n3_stays_on_the_ordinary_model(make_bot, store):
+    """N3 runs on another model than N1: it starts blank and leaves the conversation's
+    session as it was, since continuing it would rewrite its context into another
+    model's cache."""
+    store.set_session("4242", "codex", "ordinary-thread")
     agent = FakeAgent(depth="N3")
     bot = make_bot(agent=agent)
 
@@ -53,8 +57,9 @@ def test_automatic_n3_stays_on_the_ordinary_model(make_bot):
 
     call = agent.calls[0]
     assert call["model"] == "gpt-6-sol"
-    assert call["session_mode"] is SessionMode.CONTINUE
+    assert call["session_mode"] is SessionMode.ISOLATED
     assert call["effort"] == "high"
+    assert store.session_id("4242", "codex") == "ordinary-thread"
 
 
 def test_deep_handoff_is_injected_once_into_the_ordinary_thread(make_bot, store):

@@ -882,10 +882,11 @@ class TurnWorker:
         lines, canonical, plan_meta = self._reactive_additions(
             psid, week, triage, persisted, plan_context, prescription_before, text)
 
-        if deep_request and (persisted.applied_commands
-                             or self._repo.head() != outcome.base_head):
-            # The original thread predates facts just written by its heavy fork. A
-            # fresh ordinary session plus the handoff below preserves both vault
+        apart = used_spec.session_mode is not SessionMode.CONTINUE
+        if apart and (persisted.applied_commands or self._repo.head() != outcome.base_head):
+            # The original thread predates facts just written by a turn run apart from it
+            # (a `/deep` fork, an isolated N3). A fresh ordinary session, the last messages
+            # every turn carries and, for `/deep`, the handoff below preserve both vault
             # freshness and conversational continuity.
             self._state.clear_session(psid)
 

@@ -127,18 +127,20 @@ def _bot(make_bot, depth, emotional=False, holding=None, **config):
     return make_bot(agent=agent, **config), agent
 
 
-@pytest.mark.parametrize("depth,model,effort", [
-    ("N0", "gpt-6-luna", "medium"),
-    ("N1", "gpt-6-luna", "high"),
-    ("N2", "gpt-6-sol", "medium"),
-    ("N3", "gpt-6-sol", "high"),
+@pytest.mark.parametrize("depth,model,effort,mode", [
+    ("N0", "gpt-6-luna", "medium", SessionMode.CONTINUE),
+    ("N1", "gpt-6-luna", "high", SessionMode.CONTINUE),
+    # Off N1's model a reply starts blank: continuing would rewrite the conversation
+    # into another model's cache.
+    ("N2", "gpt-6-sol", "medium", SessionMode.ISOLATED),
+    ("N3", "gpt-6-sol", "high", SessionMode.ISOLATED),
 ])
-def test_depth_selects_the_declared_profile(make_bot, depth, model, effort):
+def test_depth_selects_the_declared_profile(make_bot, depth, model, effort, mode):
     bot, agent = _bot(make_bot, depth)
     bot._respond("4242", "un message")
     assert agent.calls[0]["model"] == model
     assert agent.calls[0]["effort"] == effort
-    assert agent.calls[0]["session_mode"] is SessionMode.CONTINUE
+    assert agent.calls[0]["session_mode"] is mode
 
 
 def test_the_reactive_path_passes_a_route_plan_instead_of_raw_settings():
