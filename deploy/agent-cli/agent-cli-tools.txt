@@ -1,8 +1,6 @@
 # Domain CLIs exposed to the 24/7 coach. One line per command, backed by a module of
 # src/redline/cli/. Deny by default: a new script is listed here only if a Messenger
 # turn really needs it. CI checks existence, ordering and prompt references.
-chart-month
-chart-week
 cycle
 decisions-index
 descent

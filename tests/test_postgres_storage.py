@@ -2440,16 +2440,15 @@ def test_a_staged_revision_with_a_transition_is_applied(store):
 
 # ---- Notebook: real SQL rights, real revocation, real HTTP boundaries.
 
-def test_notebook_archives_survive_outbox_and_are_isolated_by_owner(store):
+def test_notebook_archives_are_idempotent_and_isolated_by_owner(store):
     from redline.storage.notebook import NotebookStore
     archive = NotebookStore(store.database)
-    record = {'slot': 'week.png', 'kind': 'weekly', 'title': 'W39', 'period': '2026-W39',
+    record = {'slot': 'review', 'kind': 'weekly', 'title': 'W39', 'period': '2026-W39',
               'occurred_on': dt.date(2026, 9, 27), 'body': 'Texte exact',
-              'image': b'original', 'image_hash': 'original', 'origin': 'recovered'}
+              'origin': 'recovered'}
     identity = archive.save_many('owner', 'source', [record])[0]
     assert archive.save_many('owner', 'source', [record]) == [identity]
     assert archive.get('owner', identity)['body'] == 'Texte exact'
-    assert archive.get('owner', identity, image=True)['image'] == b'original'
     assert archive.get('other', identity) is None
     assert archive.list_entries('other') == []
     hidden = archive.save_many('owner', 'not-sent', [{**record, 'origin':'delivery'}])[0]
@@ -2478,7 +2477,7 @@ def test_notebook_service_role_can_archive_but_cannot_rewrite(service_role_store
     from redline.storage.notebook import NotebookStore
     from redline.storage.schema import notebook_entries
     archive = NotebookStore(service_role_store.database)
-    identity = archive.save_many('owner', 'acl', [{'slot':'one', 'kind':'other',
+    identity = archive.save_many('owner', 'acl', [{'slot':'one', 'kind':'weekly',
         'title':'Archive', 'occurred_on':dt.date(2026,10,2), 'origin':'recovered'}])[0]
     assert archive.get('owner', identity)
     link = archive.issue('owner')
@@ -2489,7 +2488,7 @@ def test_notebook_service_role_can_archive_but_cannot_rewrite(service_role_store
         connection.execute(notebook_entries.update().values(title='Réécrit'))
 
 
-def test_notebook_routes_protect_both_metadata_and_images(make_config, store):
+def test_notebook_routes_protect_the_archives(make_config, store):
     from unittest.mock import MagicMock
 
     from conftest import RecordingBot
@@ -2498,20 +2497,20 @@ def test_notebook_routes_protect_both_metadata_and_images(make_config, store):
     from redline.service.web import create_app
     from redline.storage.notebook import NotebookStore
     archive = NotebookStore(store.database)
-    identity = archive.save_many('4242', 'http', [{'slot':'one', 'kind':'other',
-        'title':'Privé', 'body':'Jamais public', 'image': b'PNG', 'image_hash':'png',
+    identity = archive.save_many('4242', 'http', [{'slot':'one', 'kind':'weekly',
+        'title':'Privé', 'body':'Jamais public',
         'occurred_on':dt.date(2026,10,2), 'origin':'recovered'}])[0]
     service = NotebookService(archive, MagicMock(), MagicMock(), VAULT_ROOT, 'https://coach.test')
     app = create_app(make_config(), RecordingBot(), MagicMock(), notebook=service)
     client = app.test_client()
-    for path in ('entries', f'entries/{identity}', f'entries/{identity}/image', 'current'):
+    for path in ('entries', f'entries/{identity}', 'current'):
         assert client.get('/notebook-api/' + path).status_code == 401
     link = archive.issue('4242')
     assert client.post('/notebook-api/devices', json={'token':link}, headers={'Origin':'https://evil.test'}).status_code == 403
     bearer = {'Authorization': 'Bearer ' + client.post('/notebook-api/devices', json={'token':link}).json['device']}
-    assert client.get(f'/notebook-api/entries/{identity}', headers=bearer).json['body'] == 'Jamais public'
-    image = client.get(f'/notebook-api/entries/{identity}/image', headers=bearer)
-    assert image.data == b'PNG' and image.headers['Cache-Control'] == 'no-store'
+    entry = client.get(f'/notebook-api/entries/{identity}', headers=bearer)
+    assert entry.json['body'] == 'Jamais public'
+    assert entry.headers['Cache-Control'] == 'no-store'
 
 
 
@@ -2524,7 +2523,7 @@ def test_the_ios_app_holds_its_device_token_in_a_header(make_config, store):
     from redline.service.web import create_app
     from redline.storage.notebook import NotebookStore
     archive = NotebookStore(store.database)
-    identity = archive.save_many('4242', 'http', [{'slot':'one', 'kind':'other',
+    identity = archive.save_many('4242', 'http', [{'slot':'one', 'kind':'weekly',
         'title':'Privé', 'body':'Jamais public', 'occurred_on':dt.date(2026,10,2),
         'origin':'recovered'}])[0]
     service = NotebookService(archive, MagicMock(), MagicMock(), VAULT_ROOT, 'https://coach.test')
@@ -2544,36 +2543,27 @@ def test_the_ios_app_holds_its_device_token_in_a_header(make_config, store):
     assert client.post('/notebook-api/logout', json={}, headers=bearer).status_code == 200
     assert client.get('/notebook-api/entries', headers=bearer).status_code == 401
 
-def test_notebook_replay_preserves_the_card_after_a_text_failure(store, tmp_path):
+def test_notebook_replay_files_the_review_after_a_text_failure(store):
     from unittest.mock import MagicMock
 
-    from redline.cards import archive as descriptor
     from redline.service.delivery import DeliveryService, EnvelopeBuilder
     from redline.service.messenger import DeliveryResult
     from redline.service.notebook import NotebookService
-    from redline.service.outbox import Outbox
     from redline.storage.notebook import NotebookStore
     archive = NotebookStore(store.database)
     state = PostgresStateStore(store.database)
     notebook = NotebookService(archive, MagicMock(), state, VAULT_ROOT, 'https://coach.test')
-    outbox = Outbox(tmp_path)
-    image = outbox.target('weekly.png')
-    image.write_bytes(b'original-png')
-    descriptor.write(image, kind='weekly', title='W39', period='2026-W39')
     client = MagicMock()
     client.send_burst.return_value = DeliveryResult.failure('transport indisponible')
-    service = DeliveryService(client, outbox, state, 'https://coach.test', notebook)
-    envelope = EnvelopeBuilder('4242', 'proactive:weekly:2026-W39').text('Texte exact').image(outbox, image).build()
+    service = DeliveryService(client, state, 'https://coach.test', notebook)
+    envelope = EnvelopeBuilder('4242', 'proactive:weekly:2026-W39').text('Texte exact').build()
     assert not service.deliver(envelope).text_ok
     assert archive.list_entries('4242') == []
-    assert not image.exists()
     client.send_burst.return_value = DeliveryResult.success()
     assert service.redeliver(service.stored(envelope.source_key)).text_ok
     entries = archive.list_entries('4242')
     assert len(entries) == 1
-    assert archive.get('4242', entries[0]['id'], image=True)['image'] == b'original-png'
     assert archive.get('4242', entries[0]['id'])['body'] == 'Texte exact'
-    client.send_button.assert_not_called()
 
 
 def test_notebook_current_resolves_the_same_typed_workout_and_rechecks_claims(store, monkeypatch):

@@ -6,4 +6,4 @@ Redline en ligne. Écris-moi comme à ton coach.
 /cancel : arrêter explicitement le travail en cours
 /carnet : ma séance du jour, ma semaine, ma course
 /carnet-revoquer : déconnecter tous mes appareils
-/renfo : renvoyer la carte de renforcement prévue aujourd'hui
+/renfo : renvoyer le renforcement prévu aujourd'hui

@@ -27,7 +27,7 @@ ou sortie longue), chacun avec sa valeur, sa fourchette (`low`-`high`), le nombr
 séances qui le calibrent et l'écart-type. Aucune séance n'a de cible RPE fixe. Sans
 `expected_rpe`, il n'y a pas de référence : n'en invente aucune.
 `quality_card`, sur une séance de qualité, porte chaque répétition (durée, distance, FC)
-et sa récup, lues sur les tours ; le service en joint la carte.
+et sa récup, lues sur les tours.
 La polyline est volontairement retirée du paquet.
 {payload}
 [/INSTANTANÉ STRAVA]

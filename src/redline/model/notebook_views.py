@@ -476,7 +476,7 @@ class BoardToday(TypedDict):
 
 
 class Entry(TypedDict):
-    """An archived card, as listed."""
+    """An archived review or strength session, as listed."""
 
     id: str
     kind: str
@@ -485,11 +485,10 @@ class Entry(TypedDict):
     occurred_on: str
     created_at: str
     origin: str
-    has_image: bool
 
 
 class EntriesView(TypedDict):
-    """A page of the archived cards, latest first."""
+    """A page of the archives, latest first."""
 
     entries: list[Entry]
     #: The offset of the next page; None on the last one.
@@ -525,7 +524,7 @@ class StrengthReport(TypedDict):
 
 
 class EntryView(TypedDict):
-    """An archived card opened: its image is served apart, by `image_hash`."""
+    """An archived review or strength session, opened."""
 
     id: str
     kind: str
@@ -535,9 +534,7 @@ class EntryView(TypedDict):
     created_at: str
     origin: str
     body: str
-    #: Empty without an image.
-    image_hash: str
-    #: A strength card's prescription, as sent.
+    #: A strength session's prescription, as announced.
     snapshot: dict[str, Any] | None
     #: What the athlete reported of that strength session.
     report: StrengthReport | None
@@ -567,7 +564,6 @@ class WeekView(TypedDict):
     totals: Totals
     strip: list[StripDay]
     review: Entry | None
-    cards: list[Entry]
     next: NextWeek | None
 
 
@@ -776,7 +772,6 @@ class RaceView(TypedDict):
     plan: RacePlan | None
     milestones: list[Milestone]
     capabilities: list[Capability]
-    archives: list[Entry]
 
 
 class RpeRange(TypedDict):

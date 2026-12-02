@@ -7,8 +7,7 @@
       "period": "2026-09",
       "occurred_on": "2026-09-01",
       "created_at": "2026-09-01 08:00:00+00:00",
-      "origin": "delivery",
-      "has_image": true
+      "origin": "delivery"
     },
     {
       "id": "two",
@@ -17,8 +16,7 @@
       "period": "2026-W39",
       "occurred_on": "2026-09-27",
       "created_at": "2026-09-27 19:00:00+00:00",
-      "origin": "delivery",
-      "has_image": true
+      "origin": "delivery"
     },
     {
       "id": "three",
@@ -27,8 +25,7 @@
       "period": "2026-09-22",
       "occurred_on": "2026-09-22",
       "created_at": "2026-09-22 18:00:00+00:00",
-      "origin": "delivery",
-      "has_image": false
+      "origin": "delivery"
     }
   ],
   "next_offset": 40,
@@ -40,8 +37,7 @@
       "period": "2026-09",
       "occurred_on": "2026-09-01",
       "created_at": "2026-09-01 08:00:00+00:00",
-      "origin": "delivery",
-      "has_image": true
+      "origin": "delivery"
     }
   ]
 }

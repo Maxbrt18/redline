@@ -2,13 +2,12 @@ from unittest.mock import MagicMock, call
 
 from redline.service.delivery import DeliveryService, EnvelopeBuilder
 from redline.service.messenger import DeliveryResult
-from redline.service.outbox import Outbox
 
 
 def service(tmp_path, store):
     client = MagicMock()
     client.send_burst.return_value = DeliveryResult.success()
-    return DeliveryService(client, Outbox(tmp_path / "outbox"), store, "https://coach.test")
+    return DeliveryService(client, store, "https://coach.test")
 
 
 def test_a_delivered_envelope_is_never_replayed(tmp_path, store):
@@ -18,8 +17,8 @@ def test_a_delivered_envelope_is_never_replayed(tmp_path, store):
     first = delivery.deliver(envelope)
     second = delivery.deliver(envelope)
 
-    assert first.text_ok and first.attachments_ok
-    assert second.text_ok and second.attachments_ok
+    assert first.text_ok
+    assert second.text_ok
     assert second.replayed and not second.uncertain
     delivery.client.send_burst.assert_called_once()
 

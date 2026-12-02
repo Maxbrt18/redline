@@ -73,7 +73,6 @@ ENTRY = {
     "occurred_on": "2026-09-01",
     "created_at": "2026-09-01 08:00:00+00:00",
     "origin": "delivery",
-    "has_image": True,
 }
 
 #: The review of the week before the fixture's.
@@ -85,7 +84,6 @@ REVIEW = {
     "period": PREVIOUS_WEEK,
     "occurred_on": "2026-10-04",
     "created_at": "2026-10-04 19:00:00+00:00",
-    "has_image": False,
 }
 
 STRENGTH = {
@@ -276,7 +274,6 @@ WEEK = {
     "totals": TOTALS,
     "strip": STRIP,
     "review": None,
-    "cards": [ENTRY],
     "next": None,
 }
 
@@ -351,7 +348,6 @@ RACE = {
         "number": 5,
         "evaluated_on": "2026-10-04",
     }],
-    "archives": [ENTRY],
 }
 
 
@@ -447,12 +443,12 @@ ENTRIES = {
                         "created_at": "2026-09-27 19:00:00+00:00"},
                 {**ENTRY, "id": "three", "kind": "strength", "title": "Renfo du 22 septembre",
                  "period": "2026-09-22", "occurred_on": "2026-09-22",
-                 "created_at": "2026-09-22 18:00:00+00:00", "has_image": False}],
+                 "created_at": "2026-09-22 18:00:00+00:00"}],
     "next_offset": 40,
     "latest": [ENTRY],
 }
 
-#: A strength card opened: its prescription and what was done of it.
+#: A strength session opened: its prescription and what was done of it.
 ENTRY_VIEW = {
     "id": "three",
     "kind": "strength",
@@ -462,7 +458,6 @@ ENTRY_VIEW = {
     "created_at": "2026-09-22 18:00:00+00:00",
     "origin": "delivery",
     "body": "Bien tenu. On garde la charge la semaine prochaine.",
-    "image_hash": "5f0c1a9e",
     "snapshot": {"sid": "w39-renfo", "exercises": [
         {"slug": "squat", "name": "Squat", "dose": {"text": "3 × 10"}},
         {"slug": "pont", "name": "Pont fessier", "dose": {"text": "3 × 12, 2 s en haut"}}]},

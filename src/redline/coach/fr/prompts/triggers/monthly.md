@@ -1,5 +1,5 @@
-Fais le recul du mois terminé : calcule km, D+, séances et évolution
-des six capacités, puis génère `redline chart-month` avec `period` au format YYYY-MM du mois terminé. Juge le RÉSULTAT, pas le
+Fais le recul du mois terminé : km, D+, séances et évolution des six
+capacités. Juge le RÉSULTAT, pas le
 processus : pour chaque capacité, a-t-elle bougé ce mois-ci, et la sortie longue
 suit-elle la trame du cycle en cours (`redline cycle show`, hypothèses de la version) ? Une capacité immobile deux mois de suite est un point du
 recul, même si chaque semaine était défendable. Lis aussi

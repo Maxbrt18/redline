@@ -1,23 +1,23 @@
-import QuickLook
 import RedlineKit
 import SwiftUI
 
-/// Every archived card, opened from the Race tab.
+/// Every archive, opened from the settings.
 struct ArchivesLink: Hashable {}
 
-/// An archived card, opened from a list, a week, or a link received in Messenger.
+/// An archived review or strength session, opened from a list, a week, or a link received
+/// in Messenger.
 struct EntryLink: Hashable {
     let id: String
     var title: String?
 }
 
-/// The cards, latest first, under the month they belong to; the next page on request.
+/// The archives, latest first, under the month they belong to; the next page on request.
 struct ArchivesScreen: View {
     let session: NotebookSession
 
     var body: some View {
         NotebookScreen(title: "Archives", session: session, model: ScreenModel(.entries())) { _ in
-            Kicker(text: "Bilans, monthly et cartes").foregroundStyle(Palette.muted)
+            Kicker(text: "Bilans de la semaine et du mois, renfos").foregroundStyle(Palette.muted)
         } content: { page in
             ArchivesList(first: page)
         }
@@ -33,7 +33,7 @@ private struct ArchivesList: View {
     @State private var failure: String?
 
     var body: some View {
-        // A card listed on both pages, when one arrived in between, is shown once.
+        // An archive listed on both pages, when one arrived in between, is shown once.
         let entries = (first.entries + more).reduce(into: [Notebook.Entry]()) { list, entry in
             if !list.contains(where: { $0.id == entry.id }) { list.append(entry) }
         }.sorted { $0.occurredOn > $1.occurredOn }
@@ -97,7 +97,7 @@ private struct ArchivesList: View {
     }
 }
 
-/// A card in a list: its title, its date, a chevron.
+/// An archive in a list: its title, its date, a chevron.
 struct EntryRow: View {
     let title: String
     let date: String?
@@ -117,14 +117,14 @@ struct EntryRow: View {
     }
 }
 
-/// A card opened: its image (touched, it opens in Quick Look, with zoom and the share
-/// sheet), the coach's words, and for a strength card its prescription and what was done.
+/// An archive opened: the coach's words, and for a strength session its prescription and
+/// what was done.
 struct EntryScreen: View {
     let session: NotebookSession
     let link: EntryLink
 
     var body: some View {
-        NotebookScreen(title: LocalizedStringKey(link.title ?? "Carte"), session: session, model: ScreenModel(.entry(link.id)),
+        NotebookScreen(title: LocalizedStringKey(link.title ?? "Archive"), session: session, model: ScreenModel(.entry(link.id)),
                        heading: link.title == nil ? { $0.title } : nil) { entry in
             Kicker(text: Day(entry.occurredOn)?.spelled().capitalizedFirst ?? entry.occurredOn).foregroundStyle(Palette.muted)
         } content: { entry in
@@ -139,7 +139,6 @@ private struct EntryContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.section) {
-            if !entry.imageHash.isEmpty { CardImage(entry: entry) }
             if !entry.body.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     SectionTitle(text: "Le mot du coach")
@@ -177,7 +176,7 @@ private struct EntryContent: View {
                 StrengthReportView(report: report, names: Dictionary(
                     ExerciseList.slugsAndNames(entry.snapshot ?? [:]), uniquingKeysWith: { first, _ in first }))
             } else if entry.kind == "strength" {
-                Text("Aucun compte rendu rattaché à cette carte.").textRole(.caption).foregroundStyle(Palette.muted)
+                Text("Aucun compte rendu rattaché à cette séance.").textRole(.caption).foregroundStyle(Palette.muted)
             }
             if entry.kind == "monthly", !entry.related.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
@@ -192,60 +191,6 @@ private struct EntryContent: View {
             }
         }
         .padding(.bottom, Space.l)
-    }
-}
-
-/// The card's image, kept on the device once loaded. Touched, it opens in Quick Look.
-private struct CardImage: View {
-    let entry: Notebook.EntryView
-    @Environment(\.notebook) private var session
-    @State private var file: URL?
-    @State private var image: UIImage?
-    @State private var failed = false
-    @State private var previewed: URL?
-
-    var body: some View {
-        VStack(spacing: Space.s) {
-            if let image, let file {
-                Button { previewed = file } label: {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .clipShape(.rect(cornerRadius: Radius.surface))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Agrandir la carte \(entry.title)")
-                ShareLink(item: file) {
-                    Label("Partager la carte", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.glass)
-                .controlSize(.large)
-            } else if failed {
-                ContentUnavailableView("Image indisponible", systemImage: "photo",
-                                       description: Text("Tire la page pour réessayer."))
-            } else {
-                RoundedRectangle(cornerRadius: Radius.surface).fill(Palette.panel).aspectRatio(1.13, contentMode: .fit)
-                    .overlay { ProgressView() }
-            }
-        }
-        .quickLookPreview($previewed)
-        .task(id: entry.imageHash) { await load() }
-    }
-
-    /// Quick Look and the share sheet take a file: the image is written under the name
-    /// the page gives it when downloaded.
-    private func load() async {
-        guard case .signedIn(let client)? = session?.state else { return }
-        do {
-            let data = try await client.cardImage(entry)
-            let url = FileManager.default.temporaryDirectory.appending(path: "redline-\(entry.id).png")
-            try data.write(to: url, options: .atomic)
-            image = UIImage(data: data)
-            file = url
-            failed = image == nil
-        } catch {
-            failed = true
-        }
     }
 }
 

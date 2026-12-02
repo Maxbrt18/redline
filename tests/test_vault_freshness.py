@@ -32,7 +32,7 @@ class TestWithFreshness:
         # Only _state and _config are exercised by _with_freshness.
         config = make_config()
         return TurnWorker(client=None, repo=None, agent=type("Agent", (), {"provider": "claude"})(), state=store,
-                        config=config, outbox=None)
+                        config=config)
 
     def test_note_prepended_for_live_session_when_vault_moved(self, store, make_config):
         bot = self._bot(store, make_config)

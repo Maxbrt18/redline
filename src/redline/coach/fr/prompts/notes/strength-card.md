@@ -1,2 +1,2 @@
-La carte de renfo est générée et jointe déterministement depuis `strength` ; n'écris ni
-exercices, doses, ni URL.
+Le service annonce lui-même le renfo depuis `strength` ; n'écris ni exercices, doses,
+ni URL.

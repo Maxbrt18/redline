@@ -165,7 +165,7 @@ def register(app: Flask, notebook: NotebookService, psid: str, *,
 
     @app.get("/notebook-api/race")
     def notebook_race():
-        return jsonify(notebook.race(psid))
+        return jsonify(notebook.race())
 
     @app.get("/notebook-api/race-plan")
     def notebook_race_plan():
@@ -377,7 +377,7 @@ def register(app: Flask, notebook: NotebookService, psid: str, *,
             "id": entry["id"], "kind": entry["kind"], "title": entry["title"],
             "period": entry["period"], "occurred_on": entry["occurred_on"],
             "created_at": entry["created_at"], "origin": entry["origin"], "body": entry["body"],
-            "image_hash": entry["image_hash"], "snapshot": snapshot,
+            "snapshot": snapshot,
             "report": (notebook.store.strength_report(snapshot["sid"])
                        if snapshot and snapshot.get("sid") else None),
             "related": (notebook.store.list_entries(psid, kind="weekly", month=entry["period"],
@@ -385,12 +385,3 @@ def register(app: Flask, notebook: NotebookService, psid: str, *,
                         if entry["kind"] == "monthly" and entry["period"] else []),
         }
         return jsonify(view)
-
-    @app.get("/notebook-api/entries/<entry_id>/image")
-    def notebook_image(entry_id):
-        entry = notebook.store.get(psid, entry_id, image=True)
-        if entry is None or entry["image"] is None:
-            return "not found", 404
-        response = app.response_class(bytes(entry["image"]), mimetype=entry["image_type"])
-        response.headers["Content-Disposition"] = f'inline; filename="redline-{entry_id}.png"'
-        return response

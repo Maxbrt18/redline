@@ -2,8 +2,6 @@
 
 import datetime
 
-from conftest import AGENT_CLI_DIR
-
 from redline.service import prompts
 from redline.service.prompts import (
     DEPTH_NOTES,
@@ -197,9 +195,8 @@ def test_morning_checks_plan_threads_and_upcoming_dates():
     assert "échéances" in morning and "PostgreSQL" in morning
     assert "PRÉVENANCE" in morning
     assert "fact-read proactive" in morning
-    assert "chart-strength" not in morning
     assert "coaching/strength.md" in morning
-    assert "le service génère et joint la carte" in morning
+    assert "le service annonce lui-même la séance" in morning
 
 
 def test_weekly_closes_the_loop_and_prepares_next_week():
@@ -436,10 +433,9 @@ def test_style_names_relational_memory_and_its_closed_vocabularies():
     assert "réservé à TES erreurs" in STYLE_PROMPT
 
 
-def test_conversation_knows_the_strength_card_exists():
+def test_conversation_knows_the_service_announces_strength():
     for depth in ("N1", "N2"):
-        assert "chart-strength" not in DEPTH_NOTES[depth]
-        assert "générée et jointe déterministement" in DEPTH_NOTES[depth]
+        assert "Le service annonce lui-même le renfo" in DEPTH_NOTES[depth]
     assert "Vérifie avant de dire" in STYLE_PROMPT
 
 
@@ -841,12 +837,6 @@ def test_a_quality_session_is_judged_on_its_written_criteria_only():
     assert "SEULS critères écrits dans sa séance" in debrief
     assert "la FC n'est ni doute ni reproche" in debrief
     assert "Calibrations de sa fiche dans `coaching/workouts/`" in debrief
-
-
-def test_the_workout_card_is_no_longer_the_models_choice():
-    assert "chart-workout" not in " ".join(PROACTIVE_TRIGGERS.values())
-    assert "chart-workout" not in STYLE_PROMPT
-    assert "chart-workout" not in (AGENT_CLI_DIR / "agent-cli-tools.txt").read_text()
 
 
 def test_every_turn_that_may_revise_learns_the_typed_prescription():

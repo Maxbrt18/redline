@@ -113,19 +113,18 @@ def test_ensure_clean_recovers_instead_of_blocking_forever(git_clone):
     assert repo.ensure_clean() == []
 
 
-def test_the_outbox_survives_a_cleanup(git_clone):
-    """`clean -fd` without `-x`: an already rendered card still awaits its archiving."""
+def test_an_ignored_turn_file_survives_a_cleanup(git_clone):
+    """`clean -fd` without `-x`: a file Git ignores is not the residue of a dead turn."""
     _, clone = git_clone
-    (clone / "server").mkdir()
-    (clone / "server" / ".gitignore").write_text("outbox/\n")
+    (clone / ".gitignore").write_text(".agent-tmp/\n")
     git(clone, "add", "-A")
-    git(clone, "commit", "-m", "outbox ignoré")
-    outbox = clone / "server" / "outbox"
-    outbox.mkdir()
-    (outbox / "plan.png").write_bytes(b"png")
+    git(clone, "commit", "-m", "agent-tmp ignoré")
+    turn_files = clone / ".agent-tmp"
+    turn_files.mkdir()
+    (turn_files / "turn.json").write_text("{}")
     repo = vault_at(clone)
     repo.ensure_clean()
-    assert (outbox / "plan.png").exists()
+    assert (turn_files / "turn.json").exists()
 
 
 # -------------------------------------------------------------------- 3. the bot
@@ -308,11 +307,11 @@ def test_the_two_kinds_reach_the_prompt_as_two_separate_instructions():
     interdiction, permission = note.split("\n\n")
     assert "la blessure au réveil ?" in interdiction
     assert "NE PRESCRIS PAS les séances retenues (s1)" in interdiction
-    # The observation carries the OPPOSITE instruction, and names the card explicitly.
+    # The observation carries the OPPOSITE instruction, and names strength explicitly.
     assert "la cheville a parlé" in permission
     assert "NE PRESCRIS PAS" not in permission
     assert "ELLE NE RETIENT RIEN" in permission
-    assert "carte de renfo" in permission
+    assert "annonce le renfo" in permission
 
 
 def test_a_lone_observation_produces_no_prohibition_at_all():

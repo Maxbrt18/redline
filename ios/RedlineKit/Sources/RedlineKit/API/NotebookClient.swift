@@ -160,19 +160,6 @@ public struct NotebookClient: Sendable {
         return (value, kept.savedAt)
     }
 
-    /// A card's image. An image never changes under its hash, so a kept one is shown
-    /// without a request, offline included.
-    public func cardImage(_ entry: Notebook.EntryView) async throws(NotebookError) -> Data {
-        let key = "entries/\(entry.id)/image@\(entry.imageHash)"
-        if let kept = cache?.read(key) { return kept.data }
-        var request = URLRequest(url: Self.url(["entries", entry.id, "image"], server: server))
-        request.setValue("image/*", forHTTPHeaderField: "Accept")
-        request.setValue("Bearer \(device)", forHTTPHeaderField: "Authorization")
-        let data = try await Self.exchange(request, transport: transport)
-        cache?.write(data, for: key)
-        return data
-    }
-
     /// Forgets every cached answer.
     public func clearCache() {
         cache?.clear()

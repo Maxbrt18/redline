@@ -2660,9 +2660,8 @@ public extension Notebook {
         public let occurredOn: String
         public let createdAt: String
         public let origin: String
-        public let hasImage: Bool
 
-        public init(id: String, kind: String, title: String, period: String, occurredOn: String, createdAt: String, origin: String, hasImage: Bool) {
+        public init(id: String, kind: String, title: String, period: String, occurredOn: String, createdAt: String, origin: String) {
             self.id = id
             self.kind = kind
             self.title = title
@@ -2670,7 +2669,6 @@ public extension Notebook {
             self.occurredOn = occurredOn
             self.createdAt = createdAt
             self.origin = origin
-            self.hasImage = hasImage
         }
 
         enum CodingKeys: String, CodingKey {
@@ -2681,7 +2679,6 @@ public extension Notebook {
             case occurredOn = "occurred_on"
             case createdAt = "created_at"
             case origin = "origin"
-            case hasImage = "has_image"
         }
 
         public init(from decoder: any Decoder) throws {
@@ -2693,7 +2690,6 @@ public extension Notebook {
             occurredOn = try container.decode(String.self, forKey: .occurredOn)
             createdAt = try container.decode(String.self, forKey: .createdAt)
             origin = try container.decode(String.self, forKey: .origin)
-            hasImage = try container.decode(Bool.self, forKey: .hasImage)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -2705,7 +2701,6 @@ public extension Notebook {
             try container.encode(occurredOn, forKey: .occurredOn)
             try container.encode(createdAt, forKey: .createdAt)
             try container.encode(origin, forKey: .origin)
-            try container.encode(hasImage, forKey: .hasImage)
         }
     }
 
@@ -2906,12 +2901,11 @@ public extension Notebook {
         public let createdAt: String
         public let origin: String
         public let body: String
-        public let imageHash: String
         public let snapshot: [String: JSONValue]?
         public let report: StrengthReport?
         public let related: [Entry]
 
-        public init(id: String, kind: String, title: String, period: String, occurredOn: String, createdAt: String, origin: String, body: String, imageHash: String, snapshot: [String: JSONValue]? = nil, report: StrengthReport? = nil, related: [Entry]) {
+        public init(id: String, kind: String, title: String, period: String, occurredOn: String, createdAt: String, origin: String, body: String, snapshot: [String: JSONValue]? = nil, report: StrengthReport? = nil, related: [Entry]) {
             self.id = id
             self.kind = kind
             self.title = title
@@ -2920,7 +2914,6 @@ public extension Notebook {
             self.createdAt = createdAt
             self.origin = origin
             self.body = body
-            self.imageHash = imageHash
             self.snapshot = snapshot
             self.report = report
             self.related = related
@@ -2935,7 +2928,6 @@ public extension Notebook {
             case createdAt = "created_at"
             case origin = "origin"
             case body = "body"
-            case imageHash = "image_hash"
             case snapshot = "snapshot"
             case report = "report"
             case related = "related"
@@ -2951,7 +2943,6 @@ public extension Notebook {
             createdAt = try container.decode(String.self, forKey: .createdAt)
             origin = try container.decode(String.self, forKey: .origin)
             body = try container.decode(String.self, forKey: .body)
-            imageHash = try container.decode(String.self, forKey: .imageHash)
             snapshot = try container.decode([String: JSONValue]?.self, forKey: .snapshot)
             report = try container.decode(StrengthReport?.self, forKey: .report)
             related = try container.decode([Entry].self, forKey: .related)
@@ -2967,7 +2958,6 @@ public extension Notebook {
             try container.encode(createdAt, forKey: .createdAt)
             try container.encode(origin, forKey: .origin)
             try container.encode(body, forKey: .body)
-            try container.encode(imageHash, forKey: .imageHash)
             try container.encode(snapshot, forKey: .snapshot)
             try container.encode(report, forKey: .report)
             try container.encode(related, forKey: .related)
@@ -3054,10 +3044,9 @@ public extension Notebook {
         public let totals: Totals
         public let strip: [StripDay]
         public let review: Entry?
-        public let cards: [Entry]
         public let next: NextWeek?
 
-        public init(week: String, monday: String, current: String, plan: WeekPlan, sessions: [SessionItem], extra: [UnplannedFact], pending: [PendingActivity], totals: Totals, strip: [StripDay], review: Entry? = nil, cards: [Entry], next: NextWeek? = nil) {
+        public init(week: String, monday: String, current: String, plan: WeekPlan, sessions: [SessionItem], extra: [UnplannedFact], pending: [PendingActivity], totals: Totals, strip: [StripDay], review: Entry? = nil, next: NextWeek? = nil) {
             self.week = week
             self.monday = monday
             self.current = current
@@ -3068,7 +3057,6 @@ public extension Notebook {
             self.totals = totals
             self.strip = strip
             self.review = review
-            self.cards = cards
             self.next = next
         }
 
@@ -3083,7 +3071,6 @@ public extension Notebook {
             case totals = "totals"
             case strip = "strip"
             case review = "review"
-            case cards = "cards"
             case next = "next"
         }
 
@@ -3099,7 +3086,6 @@ public extension Notebook {
             totals = try container.decode(Totals.self, forKey: .totals)
             strip = try container.decode([StripDay].self, forKey: .strip)
             review = try container.decode(Entry?.self, forKey: .review)
-            cards = try container.decode([Entry].self, forKey: .cards)
             next = try container.decode(NextWeek?.self, forKey: .next)
         }
 
@@ -3115,7 +3101,6 @@ public extension Notebook {
             try container.encode(totals, forKey: .totals)
             try container.encode(strip, forKey: .strip)
             try container.encode(review, forKey: .review)
-            try container.encode(cards, forKey: .cards)
             try container.encode(next, forKey: .next)
         }
     }
@@ -4121,14 +4106,12 @@ public extension Notebook {
         public let plan: RacePlan?
         public let milestones: [Milestone]
         public let capabilities: [Capability]
-        public let archives: [Entry]
 
-        public init(race: Race? = nil, plan: RacePlan? = nil, milestones: [Milestone], capabilities: [Capability], archives: [Entry]) {
+        public init(race: Race? = nil, plan: RacePlan? = nil, milestones: [Milestone], capabilities: [Capability]) {
             self.race = race
             self.plan = plan
             self.milestones = milestones
             self.capabilities = capabilities
-            self.archives = archives
         }
 
         enum CodingKeys: String, CodingKey {
@@ -4136,7 +4119,6 @@ public extension Notebook {
             case plan = "plan"
             case milestones = "milestones"
             case capabilities = "capabilities"
-            case archives = "archives"
         }
 
         public init(from decoder: any Decoder) throws {
@@ -4145,7 +4127,6 @@ public extension Notebook {
             plan = try container.decode(RacePlan?.self, forKey: .plan)
             milestones = try container.decode([Milestone].self, forKey: .milestones)
             capabilities = try container.decode([Capability].self, forKey: .capabilities)
-            archives = try container.decode([Entry].self, forKey: .archives)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -4154,7 +4135,6 @@ public extension Notebook {
             try container.encode(plan, forKey: .plan)
             try container.encode(milestones, forKey: .milestones)
             try container.encode(capabilities, forKey: .capabilities)
-            try container.encode(archives, forKey: .archives)
         }
     }
 

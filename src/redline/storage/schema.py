@@ -1711,16 +1711,12 @@ notebook_entries = sa.Table(
     sa.Column("period", sa.Text, nullable=False, server_default=""),
     sa.Column("occurred_on", sa.Date, nullable=False),
     sa.Column("body", sa.Text, nullable=False, server_default=""),
-    sa.Column("image", sa.LargeBinary),
-    sa.Column("image_type", sa.Text, nullable=False, server_default="image/png"),
-    sa.Column("image_hash", sa.Text, nullable=False, server_default=""),
     sa.Column("snapshot", JSONB(none_as_null=True)),
     sa.Column("origin", sa.Text, nullable=False, server_default="delivery"),
     sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=UTC_NOW),
     sa.CheckConstraint("psid <> '' AND source_key <> '' AND slot <> ''", name="ck_notebook_entries_identity"),
-    sa.CheckConstraint("kind IN ('weekly','monthly','strength','other')", name="ck_notebook_entries_kind"),
+    sa.CheckConstraint("kind IN ('weekly','monthly','strength')", name="ck_notebook_entries_kind"),
     sa.CheckConstraint("origin IN ('delivery','recovered')", name="ck_notebook_entries_origin"),
-    sa.CheckConstraint("image IS NULL OR octet_length(image) <= 12582912", name="ck_notebook_entries_image"),
     sa.UniqueConstraint("psid", "source_key", "slot", name="uq_notebook_entries_source"),
 )
 sa.Index("ix_notebook_entries_calendar", notebook_entries.c.psid, notebook_entries.c.occurred_on)

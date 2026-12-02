@@ -1,4 +1,4 @@
-"""Notebook: document archives and access to the canonical strength session of the day."""
+"""Notebook: the review and strength archives, and the canonical strength session of the day."""
 
 from __future__ import annotations
 
@@ -10,20 +10,17 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from redline.cards import archive, strength_card
 from redline.coach.fr import notebook as notebook_text
 from redline.model import iso_week
 from redline.model import notebook_views as views
 from redline.model import race as race_model
 from redline.model.instance import Instance
-from redline.model.program import load
 from redline.storage.database import StorageError
 from redline.storage.notebook import NotebookStore
 
 from . import clock, plan_view, race_plan, reorganize, session_detail, strength
 from .notebook_board import Board
 from .plans import PlanStatus, blocked_session_ids, strength_due
-from .strength_artifact import selection_for
 
 if TYPE_CHECKING:
     from redline.storage.repository import OperationalStore
@@ -151,10 +148,8 @@ class NotebookService:
     def dismiss_proposals(self, week: str) -> None:
         self.board().ops.dismiss_proposals(week)
 
-    def race(self, psid: str) -> views.RaceView:
-        archives = [*self.store.list_entries(psid, kind="monthly", limit=12),
-                    *self.store.list_entries(psid, kind="weekly", limit=8)]
-        return self.board().race_view(archives)
+    def race(self) -> views.RaceView:
+        return self.board().race_view()
 
     def race_plan(self) -> views.RacePlanView | None:
         """The plan screen of the typed race; None when it declares no readable route."""
@@ -195,45 +190,28 @@ class NotebookService:
         return f"{self.base_url}/carnet#t={token}" + (f"&entry={entry}" if entry else "")
 
     def capture(self, envelope: OutboundEnvelope) -> list[str]:
-        from .delivery import ImagePart, TextPart
-
+        """File what an output leaves in the notebook: a review's text, the strength
+        session it announces."""
         existing = self.store.source_entries(envelope.psid, envelope.source_key)
         if existing:
             return existing
         kind, period = review_period(envelope.source_key)
-        body = "\n\n".join(part.text for part in envelope.parts
-                           if isinstance(part, TextPart))
-        records = []
-        has_review = False
-        for part in envelope.parts:
-            if not isinstance(part, ImagePart):
-                continue
-            metadata = archive.read(part.path)
-            snapshot = part.link[1] if part.link else None
-            image_kind = "strength" if snapshot else metadata.get("kind", "other")
-            image_period = str(snapshot.get("date") or "") if snapshot else metadata.get("period", "")
-            # The job is the authority on the period even if the agent gave a wrong title.
-            if image_kind == kind and kind in {"weekly", "monthly"}:
-                image_period = period
-            title = (snapshot.get("title") if snapshot else metadata.get("title")) or notebook_text.CARD_TITLE
-            if image_kind == "weekly" and image_period:
-                title = f"Weekly · {image_period}"
-            if image_kind == "monthly" and image_period:
-                title = f"Monthly · {image_period}"
-            has_review |= image_kind == kind
-            data = part.path.read_bytes()
-            if len(data) > 12 * 1024 * 1024:
-                raise ValueError("card too large for the notebook")
-            records.append({"slot": part.path.name,
-                "kind": image_kind, "title": title, "period": image_period,
-                "occurred_on": period_day(image_kind, image_period, clock.today()),
-                "body": body, "image": data, "image_hash": hashlib.sha256(data).hexdigest(),
-                "image_type": "image/jpeg" if part.path.suffix.lower() in {".jpg", ".jpeg"} else "image/png",
-                "snapshot": snapshot})
-        if kind in {"weekly", "monthly"} and not has_review:
-            records.insert(0, {"slot": "review", "kind": kind,
+        body = "\n\n".join(part.text for part in envelope.parts)
+        records: list[dict] = []
+        if kind in {"weekly", "monthly"}:
+            records.append({"slot": "review", "kind": kind,
                 "title": f"{'Weekly' if kind == 'weekly' else 'Monthly'} · {period}",
-                "period": period, "occurred_on": period_day(kind, period, clock.today()), "body": body})
+                "period": period, "occurred_on": period_day(kind, period, clock.today()),
+                "body": body})
+        if envelope.strength:
+            snapshot = dict(envelope.strength)
+            day = str(snapshot.get("date") or "")
+            records.append({"slot": "strength", "kind": "strength",
+                "title": str(snapshot.get("title") or notebook_text.STRENGTH_TITLE),
+                "period": day, "occurred_on": period_day("strength", day, clock.today()),
+                "body": body, "snapshot": snapshot})
+        if not records:
+            return []
         return self.store.save_many(envelope.psid, envelope.source_key, records)
 
     def current(self) -> views.StrengthOffer:
@@ -254,8 +232,7 @@ class NotebookService:
         if session["id"] in blocked_session_ids(active, today.isoformat()):
             return {"status": "blocked", "date": today.isoformat(),
                     "message": notebook_text.STRENGTH_BLOCKED}
-        built = load(self.root).build(selection_for(session, today.isoformat()))
-        snapshot = strength_card.snapshot(built, root=self.root)
+        snapshot = strength.session_snapshot(session, today.isoformat(), self.root)
         # The notebook does not offer to redo an already recorded session, even if the
         # program matching has not yet finished its coaching turn.
         import sqlalchemy as sa

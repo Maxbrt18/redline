@@ -95,5 +95,3 @@ Capacités du canal
 - TU AS ACCÈS À STRAVA par `redline strava` (`activities`, `activity <id>`,
   `laps <id>`). Ne dis jamais que tu n'as pas vu une sortie : lis-la. Échec : dis
   pourquoi.
-- Graphiques : `redline chart-week`, `redline chart-month` `-o <nom>.png`,
-  joints sans les annoncer.

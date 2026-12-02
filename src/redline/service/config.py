@@ -37,9 +37,7 @@ EXTRA_SECRETS = frozenset({"HEALTHCHECK_PING_URL"})
 #   STRAVA_CLIENT_*      → redline strava
 #   STRAVA_TOKEN_CACHE   → a PATH, not a secret, but its name contains "TOKEN"
 #   REDLINE_TURN_ID      → the turn's transactional boundary
-#   CHROMIUM_PATH        → card rendering
-# COACH_BASE_URL is not secret. The service mints the opaque token itself; no session
-# secret may cross the sandbox.
+# The service mints opaque tokens itself; no session secret may cross the sandbox.
 # Known residual: PostgreSQL and Strava remain direct capabilities of the coach until
 # a semantic broker exists. They never justify `full_access` or bypassing the
 # engine's permissions.
@@ -49,7 +47,6 @@ SANDBOX_NEEDS = frozenset({
     "STRAVA_CLIENT_SECRET",
     "STRAVA_TOKEN_CACHE",
     "REDLINE_TURN_ID",
-    "CHROMIUM_PATH",
 })
 
 

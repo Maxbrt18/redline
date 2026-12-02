@@ -27,7 +27,7 @@ def test_the_whole_program_loads_and_validates(program):
 
 
 def test_page_setup_is_frozen_and_load_override_is_local_to_selection(program):
-    from redline.cards.strength_card import page_session
+    from redline.service.strength import page_session
     original = program.build({"session": "a"})
     changed = program.build({"session": "a", "loads": [{"exercise": "rdl-single-leg", "kg": 6, "count": 2}]})
     def rdl(built):
@@ -105,9 +105,8 @@ def test_a_session_may_override_a_dose_and_only_that_session_sees_it(program):
 
 
 def test_the_card_titles_and_rules_come_from_the_notes(program):
-    """They used to live in a TYPES dict in chart-strength -- where a converted
-    session kept a stale title, and where session A's footer contradicted the dose
-    printed above it."""
+    """A title or rule written elsewhere goes stale: a converted session kept an old
+    title, and a footer contradicted the dose printed above it."""
     assert program.session("a")["title"] == "Renfo, séance unique"
     assert "descente & excentrique" in program.session("b")["title"]
     assert "avant l'échec" in program.session("a")["rule"]

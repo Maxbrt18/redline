@@ -57,27 +57,27 @@ def unrecorded(labels: list[str]) -> str:
 ATTACHMENT_NOTHING_RELIABLE = (
     "Je n'arrive pas à extraire quelque chose de fiable de cette pièce jointe.")
 
-#: What `/renfo` answers when the card cannot go out, by state.
+#: What `/renfo` answers when the session cannot be announced, by state.
 STRENGTH_CARD_LIMITS = {
     "unavailable": (
         "Je n'ai pas de programme fiable pour aujourd'hui en ce moment, donc je ne "
         "peux pas te confirmer s'il y a du renfo. Je m'en occupe."),
     "stale": (
         "Ta semaine a bougé depuis le dernier programme : je le remets à jour avant "
-        "de t'envoyer la carte de renfo."),
+        "de t'envoyer le renfo."),
     "blocked": (
         "Le renfo du jour est prévu, mais j'attends d'abord ta réponse à ma question "
-        "du jour avant de t'envoyer sa carte."),
+        "du jour avant de te l'envoyer."),
     "none": "Aucune séance de renforcement n'est prescrite aujourd'hui.",
 }
 
-STRENGTH_CARD_FAILED = (
-    "La séance de renfo est bien prévue, mais je n'arrive pas à générer sa carte pour "
+STRENGTH_FAILED = (
+    "La séance de renfo est bien prévue, mais je n'arrive pas à la préparer pour "
     "l'instant.")
 
 STRENGTH_TITLE = "renforcement"
 
-STRENGTH_CARD = "Ta carte de renfo du jour — {title}."
+STRENGTH_TODAY = "Ton renfo du jour — {title} : la séance t'attend dans l'app."
 
 NOTEBOOK_UNAVAILABLE = "Le carnet est momentanément indisponible."
 

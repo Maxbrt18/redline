@@ -982,8 +982,6 @@ class Board:
             "totals": self.totals(week, sessions),
             "strip": self.strip(week, sessions),
             "review": review,
-            "cards": [entry for entry in entries
-                      if entry["kind"] not in {"weekly", "strength"}],
             "next": self.next_week() if label == iso_week.of(self.today) else None,
         }
 
@@ -1012,7 +1010,7 @@ class Board:
                         "review": reviews.get(trace.label)})
         return out
 
-    def race_view(self, archives: list[views.Entry]) -> views.RaceView:
+    def race_view(self) -> views.RaceView:
         week = self.week(iso_week.of(self.today))
         planned = [s for s in self.sessions(week) if s["kind"] == "run"
                    and s["status"] not in {SessionStatus.DONE, SessionStatus.CANCELLED}
@@ -1038,22 +1036,9 @@ class Board:
               "evaluated_on": row["evaluated_on"].isoformat()}
              for row in self.ops.latest_capabilities()),
             key=lambda item: (-item["score"], item["number"]))
-        # One period, one archive: the delivered image takes precedence over its recovered copy.
-        seen: set[tuple[str, str]] = set()
-        kept: list[views.Entry] = []
-        for entry in sorted(archives, key=lambda item: item.get("origin") != "delivery"):
-            identity = (entry["kind"], entry.get("period") or entry["id"])
-            if identity not in seen:
-                seen.add(identity)
-                kept.append(entry)
-        monthly = sorted((e for e in kept if e["kind"] == "monthly"),
-                         key=lambda e: e.get("period") or "", reverse=True)
-        weekly = sorted((e for e in kept if e["kind"] == "weekly"),
-                        key=lambda e: e.get("period") or "", reverse=True)[:3]
         return {
             "race": race,
             "plan": race_plan.plan(race_model.next_race(self.ops, self.today), self.root,
                                    self.instance) if race else None,
             "milestones": milestones, "capabilities": capabilities,
-            "archives": [*monthly, *weekly],
         }
