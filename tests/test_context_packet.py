@@ -106,16 +106,59 @@ def test_a_strength_report_is_forced_to_n2_and_named_as_already_persisted(make_b
     agent.classify.assert_not_called()
 
 
-def test_the_morning_prompt_receives_the_same_context_packet(make_bot):
+def test_the_morning_prompt_carries_the_threads_deadlines_and_its_last_initiatives(make_bot):
+    """The morning checks the open threads, the deadlines and the capabilities, and must
+    not repeat itself: the N2 packet and the initiatives travel with its prompt, so it
+    reads none of them again."""
     bot = make_bot()
     bot._repo.coaching_context.return_value = "[CONTEXTE TYPÉ INJECTÉ]"
+    bot._repo.recent_initiatives.return_value = "[TES DERNIÈRES INITIATIVES]"
     job = ProactiveJob(psid="4242", kind="morning", prompt="Prépare le mot du matin")
 
     prompt, _, _ = bot._proactive_prompt(
         job, job.prompt, dt.datetime(2026, 8, 25, 7, 45))
 
-    bot._repo.coaching_context.assert_called_once_with("N1")
+    bot._repo.coaching_context.assert_called_once_with("N2")
     assert "CONTEXTE TYPÉ INJECTÉ" in prompt
+    assert "TES DERNIÈRES INITIATIVES" in prompt
+
+
+def test_a_debrief_prompt_carries_the_last_initiatives_but_a_review_does_not(make_bot):
+    bot = make_bot()
+    bot._repo.recent_initiatives.return_value = "[TES DERNIÈRES INITIATIVES]"
+    moment = dt.datetime(2026, 8, 25, 18, 0)
+    debrief = ProactiveJob(psid="4242", kind="strava_debrief", prompt="Débrief", detail="1")
+    review = ProactiveJob(psid="4242", kind="plan_review", prompt="Revue")
+
+    assert "TES DERNIÈRES INITIATIVES" in bot._proactive_prompt(debrief, "Débrief", moment)[0]
+    assert "TES DERNIÈRES INITIATIVES" not in bot._proactive_prompt(review, "Revue", moment)[0]
+
+
+def test_the_initiatives_are_cut_to_their_opening_and_say_when_unread():
+    from redline.model.errors import StorageError
+    from redline.service.context_packet import INITIATIVE_WIDTH, render_initiatives
+
+    class Initiatives:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def proactive_message_rows(self, *, limit):
+            if isinstance(self.rows, Exception):
+                raise self.rows
+            return self.rows[:limit]
+
+    sent = dt.datetime(2026, 8, 25, 6, 45, tzinfo=dt.UTC)
+    long = "Bilan du mois. " + "Une phrase qui continue encore. " * 20
+    packet = render_initiatives(Initiatives([
+        {"sent_at": sent, "kind": "monthly", "angle": "cadence", "summary": long},
+        {"sent_at": sent, "kind": "morning", "angle": None, "summary": "Rien de\nprévu."}]))
+
+    monthly, morning = packet.splitlines()[1:]
+    assert monthly.startswith("- 2026-08-25T06:45 | monthly | angle cadence | Bilan du mois.")
+    assert monthly.endswith("…") and len(monthly) < INITIATIVE_WIDTH + 60
+    assert morning == "- 2026-08-25T06:45 | morning | Rien de prévu.]"
+    assert "aucune" in render_initiatives(Initiatives([]))
+    assert "fact-read proactive" in render_initiatives(Initiatives(StorageError("down")))
 
 
 def test_failed_section_is_unknown_without_losing_other_known_sections():

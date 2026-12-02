@@ -28,6 +28,7 @@ import json
 import uuid
 
 from redline.analysis import cycle_choice, cycle_report
+from redline.cli import _args
 from redline.coach.fr import cycle as text
 from redline.model import agent_input, commands, entrypoint, rulebook
 from redline.model import cycles as cycle_model
@@ -39,7 +40,7 @@ ACTOR = "cycle"
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__,
+    parser = _args.Parser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     show = commands.add_parser("show", help="the version in force, or the one named")

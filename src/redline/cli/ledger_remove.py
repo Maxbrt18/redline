@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 
+from redline.cli import _args
 from redline.coach.fr import ledger as wording
 from redline.model import agent_input, commands, entrypoint
 from redline.model.errors import InputError
@@ -23,7 +24,7 @@ ACTOR = "ledger-remove"
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
+    parser = _args.Parser(
         description=__doc__.splitlines()[0],
         epilog=__doc__.split("\n\n", 1)[1],
         formatter_class=argparse.RawDescriptionHelpFormatter)

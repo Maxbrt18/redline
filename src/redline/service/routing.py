@@ -11,7 +11,11 @@ file whose `[routing.<ROUTE>]` tables override the defaults, checked at startup:
     [routing.N2]
     model = "sonnet"
     effort = "high"
+    budget_usd = 4.0
     fallback = { model = "opus", effort = "high" }
+
+`budget_usd` is the route's ceiling at API rates, shared by its fallback: the provider
+stops a turn that passes it.
 """
 
 from __future__ import annotations
@@ -195,13 +199,16 @@ class RoutingConfig:
         for route in _ROUTE_ORDER:
             primary, fallback = defaults[route]
             read_only = route == Route.TRIAGE
+            budget = _BUDGETS_USD.get(route)
             plans[route] = RoutePlan(
                 route,
-                _spec(primary, timeouts[route], modes[route], read_only=read_only),
+                _spec(primary, timeouts[route], modes[route], read_only=read_only,
+                      budget_usd=budget),
                 () if fallback is None else
-                (_spec(fallback, timeouts[route], modes[route], read_only=read_only),),
+                (_spec(fallback, timeouts[route], modes[route], read_only=read_only,
+                       budget_usd=budget),),
             )
-        return cls(normalized_provider, plans)
+        return cls(normalized_provider, _isolate_model_switches(plans))
 
     @classmethod
     def from_file(
@@ -227,8 +234,10 @@ class RoutingConfig:
         for route in _ROUTE_ORDER:
             current = base.plan(route)
             table = overrides.get(route, {})
+            budget = table.get("budget_usd", current.primary.budget_usd)
             primary = replace(current.primary, model=table.get("model", current.primary.model),
-                              effort=table.get("effort", current.primary.effort))
+                              effort=table.get("effort", current.primary.effort),
+                              budget_usd=budget)
             _validate_target(base.provider, route, primary)
             fallbacks: tuple[RunSpec, ...] = ()
             # Triage has no fallback: waiting for a second classifier after a timeout
@@ -240,14 +249,35 @@ class RoutingConfig:
                 given = table.get("fallback", {})
                 fallback = replace(fallback_default,
                                    model=given.get("model", fallback_default.model),
-                                   effort=given.get("effort", fallback_default.effort))
+                                   effort=given.get("effort", fallback_default.effort),
+                                   budget_usd=budget)
                 _validate_target(base.provider, route, fallback, fallback=True)
                 fallbacks += (fallback,)
             plans[route] = RoutePlan(route, primary, fallbacks)
-        return cls(base.provider, plans)
+        return cls(base.provider, _isolate_model_switches(plans))
 
 
 _TARGET_KEYS = frozenset({"model", "effort"})
+
+#: The routes a reply takes; N1, the default depth, owns the conversation's session.
+_CONVERSATION = (Route.N0, Route.N2, Route.N3)
+
+
+def _isolate_model_switches(plans: dict[Route, RoutePlan]) -> dict[Route, RoutePlan]:
+    """A reply route on another model than N1 starts blank instead of continuing.
+
+    A provider caches per model: continuing the conversation on another model rewrote its
+    whole context into that model's cache, and the next N1 turn rewrote it back (a sixth of
+    what the cache took in a month). Every turn already carries the last messages of the
+    exchange and its packet, so such a route loses no thread by starting blank, and the
+    conversation's session and cache stay as they were.
+    """
+    model = plans[Route.N1].primary.model
+    for route in _CONVERSATION:
+        plans[route] = plans[route].with_session_mode(
+            SessionMode.CONTINUE if plans[route].primary.model == model
+            else SessionMode.ISOLATED)
+    return plans
 
 
 def _read_overrides(path: Path) -> dict[Route, dict]:
@@ -262,14 +292,22 @@ def _read_overrides(path: Path) -> dict[Route, dict]:
     for name, table in payload.get("routing", {}).items():
         route = Route.normalize(name)
         where = f"[routing.{route.value}]"
-        if not isinstance(table, dict) or set(table) - _TARGET_KEYS - {"fallback"}:
-            raise RoutingError(f"{where}: allowed keys are model, effort and fallback")
+        if not isinstance(table, dict) or set(table) - _TARGET_KEYS - {"fallback", BUDGET_KEY}:
+            raise RoutingError(f"{where}: allowed keys are model, effort, {BUDGET_KEY} and "
+                               "fallback")
         fallback = table.get("fallback", {})
         if not isinstance(fallback, dict) or set(fallback) - _TARGET_KEYS:
             raise RoutingError(f"{where} fallback: allowed keys are model and effort")
         for key, value in [*table.items(), *fallback.items()]:
-            if key != "fallback" and not (isinstance(value, str) and value.strip()):
+            if key in {"fallback", BUDGET_KEY}:
+                continue
+            if not (isinstance(value, str) and value.strip()):
                 raise RoutingError(f"{where} {key}: a non-empty string is expected")
+        budget = table.get(BUDGET_KEY)
+        if BUDGET_KEY in table and (isinstance(budget, bool)
+                                    or not isinstance(budget, int | float) or budget <= 0):
+            raise RoutingError(f"{where} {BUDGET_KEY}: a positive number of US dollars is "
+                               "expected")
         overrides[route] = table
     return overrides
 
@@ -285,14 +323,32 @@ class _TargetDefault:
     effort: str
 
 
-def _spec(target: _TargetDefault, timeout: int, mode: SessionMode, *, read_only: bool) -> RunSpec:
+def _spec(target: _TargetDefault, timeout: int, mode: SessionMode, *, read_only: bool,
+          budget_usd: float | None = None) -> RunSpec:
     return RunSpec(
         model=target.model,
         effort=target.effort,
         timeout=timeout,
         session_mode=mode,
         read_only=read_only,
+        budget_usd=budget_usd,
     )
+
+
+#: The routing file key that sets a route's ceiling, in US dollars at API rates.
+BUDGET_KEY = "budget_usd"
+
+#: Each route's ceiling at API rates, well above the costliest turn the register holds for
+#: it (a heavy review near 3 USD, a reply that switched models near 2.6): it only stops a
+#: runaway tool loop. Triage sets none, its one-shot call has no loop to stop.
+_BUDGETS_USD: dict[Route, float] = {
+    Route.N0: 1.0,
+    Route.N1: 4.0,
+    Route.N2: 4.0,
+    Route.N3: 6.0,
+    Route.DEEP: 8.0,
+    Route.HEAVY: 9.0,
+}
 
 
 # Triage is a fast classifier: low effort and no fallback. A missing verdict falls

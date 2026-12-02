@@ -175,6 +175,21 @@ def test_agent_cli_policy_is_sorted_unique_and_points_to_tracked_scripts():
         assert tracked.returncode == 0, f"{tool} is not tracked by Git"
 
 
+def test_every_agent_cli_answers_a_usage_error_with_its_whole_help():
+    """A bare usage line made the coach spend a request on `--help`, then another on the
+    retry: every command it may run refuses with what the retry needs."""
+    for tool in _agent_tool_policy():
+        source = (ROOT / f"src/redline/cli/{tool.replace('-', '_')}.py").read_text(
+            encoding="utf-8")
+        assert "_args.Parser(" in source, tool
+        assert "argparse.ArgumentParser(" not in source, tool
+    refused = subprocess.run(
+        [sys.executable, "-m", "redline.cli.fact_write", "prediction", "--key", "k",
+         "--outcome", "maybe"], cwd=ROOT, capture_output=True, text=True, check=False)
+    assert refused.returncode == 2
+    assert "--success-if" in refused.stderr and "invalid choice" in refused.stderr
+
+
 def test_every_cli_named_to_the_live_agent_is_in_the_root_owned_policy():
     references = set()
     texts = sorted(path for path in (PACKAGE / "coach").rglob("*")

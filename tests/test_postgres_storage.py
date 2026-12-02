@@ -2254,6 +2254,42 @@ def test_a_revision_that_cancels_a_session_without_a_typed_premise_is_refused(ou
     assert stored["restriction"] == {"rule": "n3", "fact": "observation:2026-08-04-reveil"}
 
 
+def test_a_patched_revision_is_written_whole_and_says_its_status(outside_the_cycle, store,
+                                                                 monkeypatch, capsys):
+    """The coach names what changes; the stored revision is complete, checked like a full
+    one, and the same call says what `check` would."""
+    import io
+    import json
+
+    from conftest import load_script
+    from test_weekly_plan import frozen_clock, session, written_today
+
+    cli = load_script("week-plan")
+    frozen_clock(monkeypatch, cli)
+    monkeypatch.delenv("REDLINE_TURN_ID", raising=False)
+    monday, thursday = session(), session("w32-jeu-ef", date="2026-08-06")
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(
+        written_today(number=1, sessions=[monday, thursday]))))
+    assert cli._database_command(store, "revise", "2026-W32", False) == 0
+    capsys.readouterr()
+
+    patch = {"reason": "réveil à 3/10", "evidence": ["observation:2026-08-04-reveil"],
+             "decision": {"by": "request", "alternatives": []},
+             "changes": [{"session_id": "w32-jeu-ef", "fields": ["status"],
+                          "trigger": "observation:2026-08-04-reveil",
+                          "context": "réveil à 3/10", "rule": "douleur persistante",
+                          "restriction": {"rule": "n3",
+                                          "fact": "observation:2026-08-04-reveil"}}],
+             "sessions": [{"id": "w32-jeu-ef", "status": "cancelled"}]}
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(patch)))
+    assert cli._database_command(store, "revise", "2026-W32", False, patch=True) == 0
+
+    stored = store.load_plan("2026-W32")["revisions"][1]
+    assert stored["revision"] == 2 and stored["volume_target_km"] == 30.0
+    assert [item["status"] for item in stored["sessions"]] == ["planned", "cancelled"]
+    assert "2026-W32" in capsys.readouterr().out.splitlines()[-1]
+
+
 def test_a_plan_readback_shows_each_run_gap_to_the_month_without_blocking(outside_the_cycle,
         store, monkeypatch, capsys):
     """No fixed percentage: the readback shows each run's gap to the longest run of the
@@ -3093,13 +3129,14 @@ def test_every_call_is_recorded_and_summed_by_the_route_of_its_turn(store):
         turn_id=turn_id, psid="4242", provider="claude", route="n1", model="sonnet",
         model_reported=True, effort="low", instruction_digest="i", rulebook_digest="r",
         engine_tree=None))
-    for purpose, turn, cost in ((CallPurpose.TURN, turn_id, 0.05),
-                                (CallPurpose.TURN, turn_id, 0.02),
-                                (CallPurpose.TRIAGE, None, None)):
+    for purpose, turn, cost, requests in ((CallPurpose.TURN, turn_id, 0.05, 6),
+                                          (CallPurpose.TURN, turn_id, 0.02, None),
+                                          (CallPurpose.TRIAGE, None, None, 1)):
         state.record_call(AgentCall(
             provider="claude", purpose=purpose, consumption=Consumption(
                 model="sonnet", cost_usd=cost, input_tokens=10, output_tokens=5,
-                cache_read_tokens=100, cache_write_tokens=1, duration_ms=900),
+                cache_read_tokens=100, cache_write_tokens=1, duration_ms=900,
+                requests=requests),
             psid="4242" if turn else None, turn_id=turn))
 
     window = store.call_window(dt.datetime.now(dt.UTC) - dt.timedelta(days=1))
@@ -3107,6 +3144,7 @@ def test_every_call_is_recorded_and_summed_by_the_route_of_its_turn(store):
     by_route = {tally.route or tally.purpose: tally for tally in window.tallies}
     assert (by_route["n1"].calls, by_route["n1"].turns) == (2, 1)
     assert by_route["n1"].cost_usd == pytest.approx(0.07)
+    assert (by_route["n1"].requests, by_route["n1"].counted_calls) == (6, 1)
     assert (by_route["triage"].calls, by_route["triage"].unpriced_calls) == (1, 1)
     assert window.athletes == 1
 

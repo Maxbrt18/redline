@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import textwrap
 from typing import Any
 
+from redline.cli import _args
 from redline.coach.fr import fact_read as wording
 from redline.coach.fr import plan as plan_wording
 from redline.coach.fr import session_labels
@@ -18,6 +20,11 @@ from redline.model import predictions as prediction_model
 from redline.model.errors import InputError
 from redline.model.vocabulary import DeadlineStatus, MeasurementState, ThreadStatus
 from redline.service.race_countdown import compile_deadline
+
+#: A correction summary is cut to its opening unless `--full` asks for it whole: the
+#: opening names the incident, which is what the coach rereads the list for (same incident,
+#: same key), and twenty whole summaries ran past ten thousand characters a read.
+SUMMARY_WIDTH = 240
 
 
 def _known(row: dict, metric: str, suffix: str = "") -> str | None:
@@ -211,7 +218,8 @@ def proactive(store: Any, limit: int) -> list[str]:
     return lines
 
 
-def corrections(store: Any, limit: int, now: dt.datetime | None = None) -> list[str]:
+def corrections(store: Any, limit: int, now: dt.datetime | None = None, *,
+                full: bool = False) -> list[str]:
     from redline.storage.repository import CORRECTION_ANNOUNCE_WINDOW
 
     now = now or dt.datetime.now(dt.UTC)
@@ -228,9 +236,11 @@ def corrections(store: Any, limit: int, now: dt.datetime | None = None) -> list[
         recurrence = (wording.RECURRENCES.format(revisions=row["revisions"],
                                                  since=str(row["first_registered_at"])[:10])
                       if row.get("revisions") else "")
+        summary = (row["summary"] if full else
+                   textwrap.shorten(row["summary"], SUMMARY_WIDTH, placeholder=" …"))
         lines.append(wording.CORRECTION.format(correction_key=row["correction_key"],
                                                delivery=delivery, recurrence=recurrence,
-                                               summary=row["summary"]))
+                                               summary=summary))
     return lines
 
 
@@ -247,13 +257,17 @@ def gear(store: Any) -> list[str]:
     return lines
 
 
-def predictions(store: Any, *, due: bool = False, today: dt.date | None = None) -> list[str]:
+def predictions(store: Any, *, due: bool = False, every_one: bool = False,
+                today: dt.date | None = None) -> list[str]:
+    """The open predictions, or only the due ones, or `every_one`; the calibration always
+    reads them all, so a resolved prediction is listed only when asked for."""
     every = store.prediction_rows()
     today = today or dt.date.today()
-    rows = every
+    rows = every if every_one else [row for row in every if row["status"] == "open"]
     if due:
-        rows = [row for row in rows if row["status"] == "open" and row["due_on"] <= today]
-    label = wording.PREDICTIONS_DUE if due else wording.PREDICTIONS
+        rows = [row for row in rows if row["due_on"] <= today]
+    label = (wording.PREDICTIONS_DUE if due else wording.PREDICTIONS if every_one
+             else wording.PREDICTIONS_OPEN)
     lines = [f"{label} ({len(rows)})"]
     for row in rows:
         challenge = wording.CONTRADICTED if row["challenge"] else ""
@@ -291,7 +305,7 @@ def roadmap(store: Any) -> list[str]:
 
 
 def parser() -> argparse.ArgumentParser:
-    root = argparse.ArgumentParser(description=__doc__)
+    root = _args.Parser(description=__doc__)
     commands = root.add_subparsers(dest="command", required=True)
     question_parser = commands.add_parser("questions")
     question_parser.add_argument("--limit", type=int, default=20)
@@ -313,14 +327,20 @@ def parser() -> argparse.ArgumentParser:
     commands.add_parser("capabilities")
     commands.add_parser("gear")
     prediction_parser = commands.add_parser("predictions")
-    prediction_parser.add_argument(
+    prediction_scope = prediction_parser.add_mutually_exclusive_group()
+    prediction_scope.add_argument(
         "--due", action="store_true",
         help="only open predictions that reached their due date")
+    prediction_scope.add_argument(
+        "--all", action="store_true",
+        help="resolved and void predictions too; the open ones only otherwise")
     commands.add_parser("roadmap")
     messages = commands.add_parser("proactive")
     messages.add_argument("--limit", type=int, default=10)
     correction_parser = commands.add_parser("corrections")
     correction_parser.add_argument("--limit", type=int, default=20)
+    correction_parser.add_argument(
+        "--full", action="store_true", help="whole summaries, not their opening")
     permit_parser = commands.add_parser(
         "permit", help="easy-run permit: sealed choices against what was run, grant, withdrawal")
     permit_parser.add_argument("--week", help="YYYY-WNN; every week otherwise")
@@ -375,11 +395,11 @@ def main() -> int:
     elif args.command == "gear":
         lines = gear(store)
     elif args.command == "predictions":
-        lines = predictions(store, due=args.due)
+        lines = predictions(store, due=args.due, every_one=args.all)
     elif args.command == "roadmap":
         lines = roadmap(store)
     elif args.command == "corrections":
-        lines = corrections(store, args.limit)
+        lines = corrections(store, args.limit, full=args.full)
     elif args.command == "permit":
         from redline.analysis import permit_report
 

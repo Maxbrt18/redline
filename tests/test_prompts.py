@@ -153,7 +153,8 @@ def test_debrief_reads_the_activity_and_varies_its_question():
     debrief = PROACTIVE_TRIGGERS["strava_debrief"]
     assert "TITRE ET SA DESCRIPTION" in debrief
     assert "Batterie" in debrief
-    assert "fact-read proactive" in debrief
+    assert "DERNIÈRES INITIATIVES, en tête" in " ".join(debrief.split())
+    assert "fact-read proactive" not in debrief
     assert "non servi" in debrief
     # The instruction separates what is READ from what is WRITTEN: paraphrasing a
     # "do not open with" rule meant for the message made the coach announce its method.
@@ -190,11 +191,15 @@ def test_morning_collects_the_previous_day_wake_reference_immediately():
 
 def test_morning_checks_plan_threads_and_upcoming_dates():
     morning = PROACTIVE_TRIGGERS["morning"]
-    assert "week-plan show/check" in morning
-    assert "fact-read threads" in morning
+    # The service puts the active revision and its due checks in front of the morning:
+    # rereading them would cost a model request each, for what the prompt already holds.
+    assert "RÉVISION ACTIVE en tête de ce message" in morning
+    assert "ne\n   relance ni" in morning
+    # Threads, deadlines, capabilities and the last initiatives travel with the prompt.
+    assert "DERNIÈRES INITIATIVES en tête : ne les relis pas" in morning
+    assert "fact-read" not in morning
     assert "échéances" in morning and "PostgreSQL" in morning
     assert "PRÉVENANCE" in morning
-    assert "fact-read proactive" in morning
     assert "coaching/strength.md" in morning
     assert "le service annonce lui-même la séance" in morning
 
@@ -412,6 +417,13 @@ def test_every_turn_names_its_own_input_file():
     assert f"Write dans `{path}`" in note
     assert f"`--input {path}`" in note
     assert " < " not in note
+
+
+def test_every_turn_names_the_file_of_its_fact_batch():
+    """Each fact written alone costs a model request that rereads the whole context."""
+    note = prompts.turn_input_note("11111111-2222-3333-4444-555555555555")
+    facts = ".agent-tmp/11111111-2222-3333-4444-555555555555-facts.json"
+    assert f"`{prompts.AGENT_CLI} fact-write batch --input {facts}`" in note
 
 
 def test_missing_cells_publish_the_real_one_metric_cli_contract():

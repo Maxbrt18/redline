@@ -35,6 +35,13 @@ def test_command_model_override(make_config):
     assert cmd[cmd.index("--model") + 1] == "opus"
 
 
+def test_command_carries_the_route_ceiling_only_when_there_is_one(make_config):
+    runner = ClaudeCodeRunner(make_config(), state=None)
+    cmd = runner._command("bilan", None, "opus", budget_usd=8.0)
+    assert cmd[cmd.index("--max-budget-usd") + 1] == "8"
+    assert "--max-budget-usd" not in runner._command("salut", None)
+
+
 def test_command_resume_carries_session(make_config):
     runner = ClaudeCodeRunner(make_config(), state=None)
     cmd = runner._command("salut", "sess-42")

@@ -15,8 +15,7 @@ A gut above 0/10 opens `gut_symptom_kinds` and `gut_onset_min` (minutes into the
 
 from __future__ import annotations
 
-import argparse
-
+from redline.cli import _args
 from redline.coach.fr import ledger as wording
 from redline.model import (
     agent_input,
@@ -58,7 +57,7 @@ def resolve_key(store, key: str, date: str, kind: str) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = _args.Parser(description=__doc__)
     parser.add_argument("--key", default="",
                         help="the observation key (see `redline fact-read observations`)")
     parser.add_argument("--date", default="",

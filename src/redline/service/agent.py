@@ -181,6 +181,10 @@ class RunSpec:
     # Typed `{send, text}` reply: an initiative says whether it speaks without any
     # code having to look for a sentinel word in its prose.
     structured_reply: bool = False
+    # The price at API rates past which the provider stops the turn, checked between two
+    # requests; None sets no ceiling. A guard against a runaway tool loop, set well above
+    # what the route normally costs. Codex has no such ceiling and ignores it.
+    budget_usd: float | None = None
 
 
 @dataclass(frozen=True)
@@ -206,7 +210,9 @@ class Consumption:
     ``input_tokens`` counts only the prompt tokens read neither from nor into the cache:
     the three prompt counts add up to the whole prompt. ``cost_usd`` is the price of the
     call at API rates, reported even when a subscription pays for it; None when the
-    provider reports no price.
+    provider reports no price. ``requests`` counts the model requests the call made, one
+    per tool round trip: each one rereads the whole context, so it is what a long turn
+    costs. None when the provider does not say.
     """
 
     model: str | None
@@ -216,6 +222,7 @@ class Consumption:
     cache_write_tokens: int
     cost_usd: float | None = None
     duration_ms: int | None = None
+    requests: int | None = None
 
 
 @dataclass(frozen=True)

@@ -8,8 +8,9 @@ Fais le bilan du dimanche et prépare la semaine suivante.
    verdict sur CHAQUE prédiction échue, adossé au registre, avec
    `redline fact-write prediction --key <clé> --outcome true|false|void`
    (`void` si condition non tenue ou observation absente) et son `--reason` quand
-   elle est réfutée ou void. Plus de dix : les plus en retard d'abord, le reste
-   dimanche prochain. Écris la
+   elle est réfutée ou void ; tous les verdicts partent en un seul
+   `redline fact-write batch` (FICHIER DU TOUR). Plus de dix : les plus en retard
+   d'abord, le reste dimanche prochain. Écris la
    lecture dans le journal ; hot-cache seulement si son résumé change ; une décision
    va dans decisions.md et son propriétaire. Les 4 contrôles du § D de
    `coaching/protocols.md` se lisent chez Strava (`redline strava
@@ -25,7 +26,8 @@ Fais le bilan du dimanche et prépare la semaine suivante.
    `redline week-plan draft --week <suivante>`) : la base de la révision. Amende-le ;
    une séance qui en diffère garde son `id` et porte son entrée `changes` ; une coupe
    sous le plancher ou une séance clé retirée porte sa `restriction`. Écris la révision
-   via `redline week-plan revise/check`, sa `decision` (`by`, `rule`, `alternatives`).
+   via `redline week-plan revise --patch` : seulement ce qui diffère du brouillon, avec
+   sa `decision` (`by`, `rule`, `alternatives`) ; sa réponse vaut `check`.
    Si la semaine porte déjà la révision du moteur (`by` engine), amende-la en révision
    suivante.
    Une condition du jour va dans la `note` de sa séance, jamais en `gate`.

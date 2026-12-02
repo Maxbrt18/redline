@@ -1394,6 +1394,8 @@ agent_calls = sa.Table(
     sa.Column("cache_read_tokens", sa.Integer, nullable=False),
     sa.Column("cache_write_tokens", sa.Integer, nullable=False),
     sa.Column("duration_ms", sa.Integer),
+    # The model requests the call made; absent when the provider does not say.
+    sa.Column("requests", sa.Integer),
     sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=UTC_NOW),
     sa.CheckConstraint("provider IN ('codex','claude')", name="ck_agent_calls_provider"),
     sa.CheckConstraint(f"purpose IN ({voc.sql_values(voc.CallPurpose)})",
@@ -1405,6 +1407,7 @@ agent_calls = sa.Table(
                        "AND cache_write_tokens >= 0", name="ck_agent_calls_tokens"),
     sa.CheckConstraint("duration_ms IS NULL OR duration_ms >= 0",
                        name="ck_agent_calls_duration"),
+    sa.CheckConstraint("requests IS NULL OR requests >= 0", name="ck_agent_calls_requests"),
     sa.Index("ix_agent_calls_created_at", "created_at"),
     sa.Index("ix_agent_calls_turn_id", "turn_id"),
 )

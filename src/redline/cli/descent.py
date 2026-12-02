@@ -6,6 +6,7 @@ import argparse
 import json
 
 from redline.analysis import descent as descent_model
+from redline.cli import _args
 from redline.model import agent_input, entrypoint
 from redline.model.errors import InputError
 
@@ -21,7 +22,7 @@ def _altitude(payload: str) -> list:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=descent_model.__doc__,
+    parser = _args.Parser(description=descent_model.__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dplus", type=float, required=True,
                         help="the activity's elevation_gain, in metres (Strava)")

@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 from redline.analysis import expected_rpe, ledger, week_review
+from redline.cli import _args
 from redline.coach.fr import ledger as text
 from redline.model import entrypoint
 from redline.model.errors import InputError
@@ -36,7 +37,7 @@ def _export_csv(rows: list[ledger.Row], zones: list[ledger.PainZone]) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=ledger.__doc__,
+    parser = _args.Parser(description=ledger.__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", type=Path)
     parser.add_argument("--week", dest="week", help="e.g. 2030-W30")

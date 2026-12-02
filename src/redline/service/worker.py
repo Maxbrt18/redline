@@ -882,10 +882,11 @@ class TurnWorker:
         lines, canonical, plan_meta = self._reactive_additions(
             psid, week, triage, persisted, plan_context, prescription_before, text)
 
-        if deep_request and (persisted.applied_commands
-                             or self._repo.head() != outcome.base_head):
-            # The original thread predates facts just written by its heavy fork. A
-            # fresh ordinary session plus the handoff below preserves both vault
+        apart = used_spec.session_mode is not SessionMode.CONTINUE
+        if apart and (persisted.applied_commands or self._repo.head() != outcome.base_head):
+            # The original thread predates facts just written by a turn run apart from it
+            # (a `/deep` fork, an isolated N3). A fresh ordinary session, the last messages
+            # every turn carries and, for `/deep`, the handoff below preserve both vault
             # freshness and conversational continuity.
             self._state.clear_session(psid)
 
@@ -1871,6 +1872,10 @@ class TurnWorker:
         prompt = today_note(moment) + "\n\n" + prompt
         if policy(job.kind).notebook and self._notebook_connected(job.psid):
             prompt = NOTEBOOK_NOTE + "\n\n" + prompt
+        if job.kind == "morning" or policy(job.kind).debrief:
+            initiatives = self._repo.recent_initiatives()
+            if isinstance(initiatives, str) and initiatives:
+                prompt = initiatives + "\n\n" + prompt
         if job.kind == "weekly_repair":
             week = job.detail or current
             return prompt, None, (week,)
@@ -1890,7 +1895,9 @@ class TurnWorker:
         if gates:
             prompt = gates + "\n\n" + prompt
         if job.kind == "morning":
-            packet = self._repo.coaching_context("N1")
+            # N2 carries the open threads, the deadlines and the capabilities the morning
+            # checks, so it reads none of them again.
+            packet = self._repo.coaching_context("N2")
             if isinstance(packet, str) and packet:
                 prompt = packet + "\n\n" + prompt
             strength_session = strength_due(context, today)

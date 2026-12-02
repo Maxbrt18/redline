@@ -17,6 +17,7 @@ import json
 import os
 from pathlib import Path
 
+from redline.cli import _args
 from redline.coach.fr import route as text
 from redline.integrations import weather
 from redline.model import entrypoint, instance, paths, rulebook
@@ -89,7 +90,7 @@ def render(report) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__,
+    parser = _args.Parser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("gpx", type=Path, help="the race route, as a GPX file")
     parser.add_argument("--pace", required=True, help="flat-equivalent pace held, M:SS per km")

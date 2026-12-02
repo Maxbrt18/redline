@@ -79,9 +79,19 @@ def _parse_reset_epoch(detail: str, now: datetime | None = None) -> int | None:
 #: load, nor reach the service's environment file or venv.
 CONFINEMENT = ("--restricted", "--strict-mcp-config")
 
+#: Moves what changes from one call to the next (working directory, environment, git status
+#: of the vault) out of the default system prompt into the first message. The system prompt
+#: and the tools then stay the same for every session, and a new session reads them from
+#: the provider's cache instead of writing them again: session starts wrote 44 % of what
+#: the cache took in a month.
+STABLE_PREFIX = "--exclude-dynamic-system-prompt-sections"
+
 #: What an autonomous turn may do. A runtime preflight imports it, to reject a new Claude
 #: Code version that blocks the exact shape of a coach CLI call (for instance one that
 #: redirects input from a file).
+#: The `subtype` of the result event of a turn stopped by `--max-budget-usd`.
+BUDGET_EXCEEDED = "error_max_budget_usd"
+
 AUTONOMOUS_PERMISSIONS = (
     *CONFINEMENT,
     "--permission-mode", "dontAsk",
@@ -100,8 +110,9 @@ def consumption(payload: dict, model: str | None) -> Consumption | None:
     """What a `claude -p` result says the call consumed; None when it reports nothing.
 
     The result event of `--output-format json` and `stream-json` carries the same fields:
-    the whole invocation's token counts and its price at API rates. Claude already counts
-    cache reads and writes apart from `input_tokens`.
+    the whole invocation's token counts, its price at API rates and its `num_turns`, the
+    model requests it made. Claude already counts cache reads and writes apart from
+    `input_tokens`.
     """
     usage = payload.get("usage")
     cost = payload.get("total_cost_usd")
@@ -109,6 +120,7 @@ def consumption(payload: dict, model: str | None) -> Consumption | None:
         return None
     usage = usage if isinstance(usage, dict) else {}
     duration = payload.get("duration_ms")
+    turns = payload.get("num_turns")
     return Consumption(
         model=model,
         input_tokens=_count(usage, "input_tokens"),
@@ -116,7 +128,8 @@ def consumption(payload: dict, model: str | None) -> Consumption | None:
         cache_read_tokens=_count(usage, "cache_read_input_tokens"),
         cache_write_tokens=_count(usage, "cache_creation_input_tokens"),
         cost_usd=float(cost) if isinstance(cost, int | float) and cost >= 0 else None,
-        duration_ms=duration if isinstance(duration, int) and duration >= 0 else None)
+        duration_ms=duration if isinstance(duration, int) and duration >= 0 else None,
+        requests=turns if isinstance(turns, int) and turns >= 0 else None)
 
 
 @dataclass
@@ -183,7 +196,8 @@ class ClaudeCodeRunner(RunnerBase):
                                   turn_id=turn_id,
                                   fork_session=can_fork, read_only=spec.read_only,
                                   shell_enabled=spec.shell_enabled,
-                                  structured=spec.structured_reply),
+                                  structured=spec.structured_reply,
+                                  budget_usd=spec.budget_usd),
                     cwd=self._config.vault_path,
                     env=self._agent_env(turn_id),
                     stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -238,6 +252,13 @@ class ClaudeCodeRunner(RunnerBase):
                 return RunResult(parsed.session,
                                  error=f"Claude watchdog after {spec.timeout} s",
                                  failure=FailureKind.WATCHDOG, work_started=True)
+            # The ceiling stops the turn as the watchdog does: work has started, no
+            # replay, and the same reply to the athlete.
+            if (parsed.result or {}).get("subtype") == BUDGET_EXCEEDED:
+                log.warning("Claude turn stopped at its %s USD ceiling", spec.budget_usd)
+                return RunResult(parsed.session,
+                                 error=f"Claude budget ceiling of {spec.budget_usd} USD reached",
+                                 failure=FailureKind.WATCHDOG, work_started=True)
 
             if returncode == 0 and not parsed.is_error:
                 if not spec.structured_reply:
@@ -286,7 +307,7 @@ class ClaudeCodeRunner(RunnerBase):
         candidate = spec or self._config.routing.plan(Route.TRIAGE).primary
         command = [self._config.claude_bin, "-p", self._personal(TRIAGE_PROMPT + message),
                    "--output-format", "json", "--json-schema", json.dumps(TRIAGE_SCHEMA),
-                   *CONFINEMENT]
+                   STABLE_PREFIX, *CONFINEMENT]
         if candidate.model:
             command += ["--model", candidate.model]
         if candidate.read_only:
@@ -432,10 +453,10 @@ class ClaudeCodeRunner(RunnerBase):
                  model: str | None = None, effort: str | None = None,
                  *, turn_id: str | None = None, fork_session: bool = False,
                  read_only: bool = False, shell_enabled: bool = True,
-                 structured: bool = False) -> list:
+                 structured: bool = False, budget_usd: float | None = None) -> list:
         command = [self._config.claude_bin, "-p",
                    self._personal(with_turn_input(message, turn_id)),
-                   "--output-format", "stream-json", "--verbose",
+                   "--output-format", "stream-json", "--verbose", STABLE_PREFIX,
                    "--append-system-prompt", self._personal(STYLE_PROMPT)]
         if structured:
             command += ["--json-schema", json.dumps(PROACTIVE_REPLY_SCHEMA)]
@@ -458,6 +479,8 @@ class ClaudeCodeRunner(RunnerBase):
             command += ["--model", model]
         if effort:
             command += ["--effort", effort]
+        if budget_usd:
+            command += ["--max-budget-usd", f"{budget_usd:g}"]
         if session_id:
             command += ["--resume", session_id]
             if fork_session:

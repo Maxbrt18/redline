@@ -23,6 +23,7 @@ class Projection:
     per_month_usd: float
     per_athlete_month_usd: float | None
     cache_read_share: float | None
+    cache_write_share: float | None
 
 
 def covered_days(window: CallWindow, now: dt.datetime) -> float:
@@ -37,25 +38,34 @@ def project(window: CallWindow, now: dt.datetime) -> Projection:
     per_day = cost / days
     per_month = per_day * MONTH_DAYS
     read = sum(tally.cache_read_tokens for tally in window.tallies)
-    prompt = read + sum(tally.input_tokens + tally.cache_write_tokens for tally in window.tallies)
+    write = sum(tally.cache_write_tokens for tally in window.tallies)
+    prompt = read + write + sum(tally.input_tokens for tally in window.tallies)
     return Projection(
         days_covered=days, cost_usd=cost, per_day_usd=per_day, per_month_usd=per_month,
         per_athlete_month_usd=per_month / window.athletes if window.athletes else None,
-        cache_read_share=read / prompt if prompt else None)
+        cache_read_share=read / prompt if prompt else None,
+        cache_write_share=write / prompt if prompt else None)
 
 
 def _label(tally: CallTally) -> str:
     return tally.route or tally.purpose
 
 
+def _requests_per_call(tally: CallTally) -> str:
+    """The mean model requests of the calls that reported them; "-" when none did."""
+    return f"{tally.requests / tally.counted_calls:.1f}" if tally.counted_calls else "-"
+
+
 def render(window: CallWindow, now: dt.datetime) -> str:
     if not window.tallies:
         return f"No model call recorded since {window.since:%Y-%m-%d}."
     projection = project(window, now)
-    header = ("route", "model", "calls", "turns", "cost USD", "input", "output",
+    header = ("route", "model", "calls", "turns", "req/call", "cost USD", "input", "output",
               "cache read", "cache write")
     rows = [(_label(tally), tally.model or "-", str(tally.calls), str(tally.turns),
-             "-" if tally.unpriced_calls == tally.calls else f"{tally.cost_usd:.2f}", f"{tally.input_tokens:,}", f"{tally.output_tokens:,}",
+             _requests_per_call(tally),
+             "-" if tally.unpriced_calls == tally.calls else f"{tally.cost_usd:.2f}",
+             f"{tally.input_tokens:,}", f"{tally.output_tokens:,}",
              f"{tally.cache_read_tokens:,}", f"{tally.cache_write_tokens:,}")
             for tally in sorted(window.tallies, key=lambda tally: -tally.cost_usd)]
     widths = [max(len(row[index]) for row in (header, *rows)) for index in range(len(header))]
@@ -72,8 +82,9 @@ def render(window: CallWindow, now: dt.datetime) -> str:
     if projection.per_athlete_month_usd is not None:
         lines.append(f"{window.athletes} athlete(s): {projection.per_athlete_month_usd:.2f} USD "
                      f"per athlete per {MONTH_DAYS} days")
-    if projection.cache_read_share is not None:
-        lines.append(f"cache reads: {projection.cache_read_share:.0%} of prompt tokens")
+    if projection.cache_read_share is not None and projection.cache_write_share is not None:
+        lines.append(f"cache reads: {projection.cache_read_share:.0%} of prompt tokens, "
+                     f"cache writes: {projection.cache_write_share:.0%}")
     unpriced = sum(tally.unpriced_calls for tally in window.tallies)
     if unpriced:
         lines.append(f"{unpriced} call(s) without a reported price are left out of the cost")

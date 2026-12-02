@@ -4,6 +4,8 @@
 [routing.N2]
 model = "sonnet"
 effort = "high"
+# The ceiling at API rates past which Claude stops a turn, shared by the fallback.
+budget_usd = 4.0
 fallback = { model = "opus", effort = "high" }
 
 [routing.DEEP]

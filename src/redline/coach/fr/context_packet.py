@@ -64,6 +64,23 @@ ACTIVE_DEADLINES = "Échéances actives :"
 
 CAPABILITIES_TITLE = "Capacités :"
 
+NEXT_TEST = " | prochain test {next_test}"
+
+INITIATIVES = (
+    "[TES DERNIÈRES INITIATIVES, invisibles, ne pas réciter : chacune réduite à son début, "
+    "pour ne pas répéter un sujet ni un angle déjà servi. `redline fact-read proactive` en "
+    "donne le texte entier.")
+
+NO_INITIATIVE = "[TES DERNIÈRES INITIATIVES : aucune.]"
+
+INITIATIVES_FAILED = (
+    "[TES DERNIÈRES INITIATIVES : lecture échouée ; relis `redline fact-read proactive` "
+    "avant de choisir un angle.]")
+
+INITIATIVE_LINE = "- {sent_at} | {kind}{angle} | {opening}"
+
+INITIATIVE_ANGLE = " | angle {angle}"
+
 READ_FAILED = "{label} : lecture échouée, état inconnu ; ce n'est pas une absence de faits."
 
 DOSE_MINUTES = "{duration_min} min"

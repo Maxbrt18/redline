@@ -68,7 +68,7 @@ A test checks that every variable the service reads is in this table.
 | `AGENT_TIMEOUT_HEAVY` | `5400` | the watchdog of a heavy review |
 | `TRIAGE_ENABLED` | `true` | without triage, every message is N1 |
 | `TRIAGE_TIMEOUT` | `10` | beyond it, the message is N1 |
-| `SESSION_TTL_HOURS` | `6` | the life of an agent session |
+| `SESSION_TTL_HOURS` | `1` | the life of an agent session, the provider's cache life |
 | `DEBOUNCE_SECONDS` | `5` | the wait after the last message of a burst |
 | `DEBOUNCE_MAX_SECONDS` | `20` | the longest a burst is held, from its first message |
 
@@ -129,9 +129,16 @@ Every key is optional; a route or a field left out keeps the engine's default.
 [routing.N2]
 model = "sonnet"
 effort = "high"
+budget_usd = 4.0
 fallback = { model = "opus", effort = "high" }
 ```
 
 The routes are `TRIAGE`, `N0`, `N1`, `N2`, `N3`, `DEEP` and `HEAVY`. A fallback on
 `TRIAGE` is refused, and an effort unknown to the provider stops the service at
 startup. The engine forbids no model: what a route may cost is your choice.
+
+`budget_usd` is the route's ceiling at API rates, shared by its fallback: Claude stops a
+turn that passes it, between two requests, and the athlete gets the reply of a turn that
+timed out. Every route but `TRIAGE` has one by default, well above what it normally
+costs, so it only stops a runaway tool loop; `redline agent-costs` shows what each route
+really costs. Codex has no such ceiling.

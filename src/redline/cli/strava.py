@@ -8,6 +8,7 @@ import time
 import urllib.parse
 from typing import Any
 
+from redline.cli import _args
 from redline.integrations import strava
 from redline.model import entrypoint
 from redline.model.activity import lap_summaries, summary
@@ -147,7 +148,7 @@ COMMANDS = {
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _args.Parser(
         description=strava.__doc__.splitlines()[0],
         epilog="RAW values: redline ledger-add does the rounding, and only it.",
         formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -158,7 +159,7 @@ def build_parser() -> argparse.ArgumentParser:
     # without this parent, and its error does not say where the flag belongs.
     # SUPPRESS makes both orders compatible: without it, the subcommand's default
     # would overwrite a `--json` already set up front.
-    common = argparse.ArgumentParser(add_help=False)
+    common = _args.Parser(add_help=False)
     common.add_argument("--json", action="store_true", default=argparse.SUPPRESS,
                         help="machine output")
 

@@ -132,6 +132,8 @@ PREDICTIONS_DUE = "Prédictions échues"
 
 PREDICTIONS = "Prédictions"
 
+PREDICTIONS_OPEN = "Prédictions ouvertes"
+
 CONTRADICTED = " · contredite"
 
 CONSUMED = " · consommée"

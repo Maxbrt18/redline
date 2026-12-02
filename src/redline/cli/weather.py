@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import argparse
 import json
 
+from redline.cli import _args
 from redline.coach.fr import weather as wording
 from redline.coach.fr.weather import FLAGS, sky
 from redline.integrations import weather
@@ -41,7 +41,7 @@ def format_summary(w, when, midpoint=None):
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="The weather of a run, from Open-Meteo.")
+    ap = _args.Parser(description="The weather of a run, from Open-Meteo.")
     ap.add_argument("--polyline", help="Strava encoded polyline (summary_polyline).")
     ap.add_argument("--lat", type=float, help="Start latitude.")
     ap.add_argument("--lon", type=float, help="Start longitude.")

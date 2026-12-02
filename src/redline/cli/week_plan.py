@@ -30,7 +30,6 @@ prompt.
 
 from __future__ import annotations
 
-import argparse
 import datetime as dt
 import json
 import sys
@@ -52,6 +51,7 @@ from redline.model.weekly_plan import (
     as_json,
     gate_reasons,
     now_stamp,
+    patched,
     revision_readback,
     validate,
 )
@@ -164,13 +164,41 @@ EXIT_STALE = 3
 ACTOR = "week-plan-cli"
 
 
+def _patch_base(store, week: str, existing: dict | None) -> dict:
+    """What a patch amends: the active revision, or the engine's draft of a week without
+    one."""
+    if existing is not None:
+        return active(existing)
+    from redline.analysis import weekly_draft
+    found = weekly_draft.frame(store, week, dt.date.today())
+    if found is None:
+        raise InputError(f"{week}: no revision and no cycle version holds the week, nothing "
+                         "to patch (`redline cycle show`)")
+    return weekly_draft.draft(found, now_stamp())
+
+
+def _status(week: str, existing: dict | None, current: dict) -> None:
+    """What `check` would say of the plan once `current` is written, so the coach reads it
+    in the same call: a due gate waits for the athlete."""
+    plan = {"week": week, "revisions": [*(existing or {}).get("revisions", []), current]}
+    gates = gate_reasons(plan)
+    if gates:
+        print("\n  - ".join([wording.AWAITING_ATHLETE.format(week=week), *gates]))
+    else:
+        print(wording.PLAN_VALID.format(week=week, revision=current["revision"],
+                                        sessions=len(current["sessions"])))
+
+
 def _database_command(store, command: str, week: str, optional: bool,
-                      input_path: str | None = None) -> int:
+                      input_path: str | None = None, patch: bool = False) -> int:
     if command in {"revise", "preview"}:
         # A coach turn hands its JSON over via `--input`, never `<`: see
         # `src/redline/model/agent_input.py`. stdin remains the operator-launch path.
         revision = agent_input.read_json(input_path)
         existing = store.load_plan(week)
+        if patch:
+            revision = patched(_patch_base(store, week, existing), revision,
+                               1 if existing is None else len(existing["revisions"]) + 1)
         previous, current = plan_revision.checked(
             store, week, revision, existing, stamp=now_stamp(),
             warn=lambda line: print(line, file=sys.stderr))
@@ -187,6 +215,7 @@ def _database_command(store, command: str, week: str, optional: bool,
             notes = _distance_notes(store, current)
             if notes:
                 print(notes)
+            _status(week, existing, current)
             return EXIT_OK
         submitted = store.submit(
             commands.PLAN_REVISE, {"week": week, "revision": current}, turn_id=turn_id,
@@ -198,6 +227,7 @@ def _database_command(store, command: str, week: str, optional: bool,
         notes = _distance_notes(store, current)
         if notes:
             print(notes)
+        _status(week, existing, current)
         return EXIT_OK
     plan = store.load_plan(week)
     if plan is None:
@@ -240,7 +270,7 @@ def _draft(store, week: str) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = _args.Parser(description=__doc__)
     parser.add_argument("command",
                         choices=("check", "show", "revise", "preview", "variants", "days",
                                  "propose", "draft"))
@@ -249,7 +279,14 @@ def main() -> int:
     parser.add_argument("--input", help="revise/preview JSON, or the days of variants "
                                          "(default: stdin outside a turn)")
     parser.add_argument("--json", action="store_true", help="variants: print JSON")
+    parser.add_argument(
+        "--patch", action="store_true",
+        help="revise/preview: --input holds only what changes (reason, evidence, decision, "
+             "changes, and the sessions that differ, by id; \"remove\": true drops one); the "
+             "rest comes from the active revision, or from the engine's draft")
     args = parser.parse_args()
+    if args.patch and args.command not in {"revise", "preview"}:
+        parser.error("--patch goes with revise or preview")
     from redline.storage import open_store
     store = open_store("week-plan")
     if args.command == "propose":
@@ -262,7 +299,8 @@ def main() -> int:
         return _variants(store, args.week, args.input, args.json)
     if args.command == "draft":
         return _draft(store, args.week)
-    return _database_command(store, args.command, args.week, args.optional, args.input)
+    return _database_command(store, args.command, args.week, args.optional, args.input,
+                             args.patch)
 
 if __name__ == "__main__":
     entrypoint.run(main)
