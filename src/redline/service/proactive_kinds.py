@@ -41,7 +41,6 @@ POLICIES: dict[str, KindPolicy] = {
     # for a memory but for a reconstruction. It dies with the night.
     Kind.LEDGER_INCOMPLETE: KindPolicy(staleness_hours=2.0),
     Kind.MISSED_SESSION: KindPolicy(staleness_hours=8.0),
-    Kind.DAILY_SIGNAL: KindPolicy(staleness_hours=12.0),
     Kind.PREMORTEM: KindPolicy(staleness_hours=24.0, heavy=True),
     Kind.CORRECTION: KindPolicy(staleness_hours=24.0),
     Kind.DECISION_CHALLENGE: KindPolicy(staleness_hours=24.0, heavy=True),

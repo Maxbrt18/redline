@@ -179,6 +179,12 @@ class FakeStateStore:
     def materialize_intelligence(self, now: datetime) -> int:
         return 0
 
+    #: What the sentinel reads this morning.
+    signals: tuple[str, ...] = ()
+
+    def daily_signals(self, now: datetime) -> list[str]:
+        return list(self.signals)
+
     def take_cycle(self, version_id):
         """What `cycles_open` holds for the version: its first Monday and the weeks
         written; None when it is not open."""

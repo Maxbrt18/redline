@@ -516,7 +516,7 @@ def test_ambiguous_historical_misses_do_not_create_an_adherence_signal(store):
     state.materialize_intelligence(now)
     for cycle in store.session_cycle_status():
         assert not state.missed_session_is_current(f"missed-session:{cycle['id']}")
-    assert not any(job["kind"] == "daily_signal" for job in state.proactive.jobs())
+    assert not any("manquée" in signal for signal in state.daily_signals(now))
 
 
 def test_plan_revisions_are_contiguous_and_immutable(store):
@@ -588,10 +588,10 @@ def test_intelligence_ignores_a_confirmed_intentional_cadence_jump(store):
     })
 
     state = PostgresStateStore(store.database)
-    state.materialize_intelligence(dt.datetime(2026, 9, 4, 8, tzinfo=dt.UTC))
+    now = dt.datetime(2026, 9, 4, 8, tzinfo=dt.UTC)
+    state.materialize_intelligence(now)
 
-    assert not any(row["id"].startswith("daily-signal:")
-                   for row in state.proactive.jobs())
+    assert state.daily_signals(now) == []
 
 
 def test_a_removed_gate_requires_an_existing_canonical_observation(store):

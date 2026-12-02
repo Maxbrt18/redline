@@ -498,7 +498,7 @@ def test_rwf022_an_initiative_shows_no_typing_while_it_is_written(make_bot):
     bot = make_bot(agent=FakeAgent(result=RunResult(full_text="", silent=True)),
                    proactive_active_start=None)
 
-    bot._respond_proactive(ProactiveJob(psid=PSID, kind="daily_signal", prompt="p"))
+    bot._respond_proactive(ProactiveJob(psid=PSID, kind="race_countdown", prompt="p"))
 
     assert all(call.args[1] != "typing_on" for call in bot._client.action.call_args_list)
 

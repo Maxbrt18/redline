@@ -103,6 +103,25 @@ def test_morning_in_the_grace_window(store, make_config):
     assert due_trigger(sched, TUESDAY_MORNING) is None  # once a day
 
 
+def test_the_morning_carries_the_sentinels_signals_instead_of_a_turn_of_their_own(
+        store, make_config):
+    store.signals = ("2 séances manquées sur 21 jours",)
+    sched = scheduler(store, make_config())
+    suppress_silence(store)
+    job = due_trigger(sched, TUESDAY_MORNING)
+    assert job.kind == "morning"
+    assert json.loads(job.detail) == ["2 séances manquées sur 21 jours"]
+    assert "SENTINELLE" in job.prompt and "2 séances manquées sur 21 jours" in job.prompt
+    assert not any(job["kind"] == "daily_signal" for job in store.proactive.jobs())
+
+
+def test_a_quiet_morning_has_no_sentinel_note(store, make_config):
+    sched = scheduler(store, make_config())
+    suppress_silence(store)
+    job = due_trigger(sched, TUESDAY_MORNING)
+    assert job.detail == "" and "SENTINELLE" not in job.prompt
+
+
 def test_morning_too_late_does_not_fire(store, make_config):
     sched = scheduler(store, make_config())
     suppress_silence(store)
