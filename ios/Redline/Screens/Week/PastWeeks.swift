@@ -2,39 +2,8 @@ import Charts
 import RedlineKit
 import SwiftUI
 
-/// Every closed week, from the Week tab.
+/// Every closed week, from Progress.
 struct AllWeeks: Hashable {}
-
-/// The last closed weeks: a chart of the kilometres done in front of the target, then one
-/// line per week.
-struct PastWeeks: View {
-    let session: NotebookSession
-    @State private var model = ScreenModel(.weeks)
-
-    var body: some View {
-        let weeks = model.value?.weeks ?? []
-        // A stack that always exists: a `.task` on an empty group would never start.
-        VStack(alignment: .leading, spacing: 0) {
-            if !weeks.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    SectionTitle(text: "Semaines passées")
-                    PastWeeksChart(weeks: Array(weeks.prefix(5).reversed())).padding(.vertical, Space.s)
-                    ForEach(weeks.prefix(4), id: \.week) { week in
-                        NavigationLink(value: WeekLink(label: week.week)) { PastWeekLine(week: week) }
-                            .buttonStyle(.plain)
-                    }
-                    if weeks.count > 4 {
-                        NavigationLink(value: AllWeeks()) {
-                            WeekLine(title: "Toutes les semaines", detail: "\(weeks.count) semaines au registre", figure: "")
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-        }
-        .task { await model.load(with: session) }
-    }
-}
 
 struct PastWeekLine: View {
     let week: Notebook.PastWeek
@@ -48,7 +17,7 @@ struct PastWeekLine: View {
 
 /// Kilometres done, solid, in front of the target, wide and pale: one pair per week,
 /// overlaid rather than stacked.
-private struct PastWeeksChart: View {
+struct PastWeeksChart: View {
     let weeks: [Notebook.PastWeek]
 
     var body: some View {
@@ -92,7 +61,7 @@ struct AllWeeksScreen: View {
     let session: NotebookSession
 
     var body: some View {
-        NotebookScreen(title: "Semaines passées", session: session, model: ScreenModel(.weeks), onTrack: false) { _ in
+        NotebookScreen(title: "Semaines passées", session: session, model: ScreenModel(.weeks)) { _ in
             EmptyView()
         } content: { weeks in
             if weeks.weeks.isEmpty {

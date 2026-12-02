@@ -132,7 +132,7 @@ def register(app: Flask, notebook: NotebookService, psid: str, *,
 
     @app.get("/notebook-api/today")
     def notebook_today():
-        return jsonify(notebook.today())
+        return jsonify(notebook.today(psid))
 
     @app.get("/notebook-api/week/<label>")
     def notebook_week(label):

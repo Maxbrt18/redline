@@ -76,6 +76,18 @@ ENTRY = {
     "has_image": True,
 }
 
+#: The review of the week before the fixture's.
+REVIEW = {
+    **ENTRY,
+    "id": "review-w40",
+    "kind": "weekly",
+    "title": "Weekly · 2026-W40",
+    "period": PREVIOUS_WEEK,
+    "occurred_on": "2026-10-04",
+    "created_at": "2026-10-04 19:00:00+00:00",
+    "has_image": False,
+}
+
 STRENGTH = {
     "id": "w41-ven-renfo",
     "date": "2026-10-09",
@@ -250,6 +262,7 @@ TODAY = {
         "date": "2026-10-09",
         "session": STRENGTH_SESSION_OF_DAY,
     },
+    "todo": {"next_week": "2026-W42", "review": REVIEW, "proposal": None},
 }
 
 WEEK = {

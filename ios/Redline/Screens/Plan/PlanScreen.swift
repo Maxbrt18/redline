@@ -1,22 +1,24 @@
 import RedlineKit
 import SwiftUI
 
-/// Plan: the cycle in force, on paper. The head says what the cycle is for and whether it
-/// holds: the share of the planned volume run so far. Then the proposal waiting to be taken,
-/// the trame (planned in bars, run in dots), the week in progress, the weeks run folded into
-/// one line, the weeks to come phase by phase, and what follows the cycle.
+/// The cycle, Programme's second scale, on paper. The head says what the cycle is for (its
+/// race opens the race screen) and whether it holds: the share of the planned volume run so
+/// far. Then the proposal waiting to be taken, the trame (planned in bars, run in dots), the
+/// weeks to come phase by phase, and what follows the cycle.
 struct PlanScreen: View {
     let session: NotebookSession
+    /// The view Programme keeps loaded.
+    let model: ScreenModel<Notebook.PlanView>
+    @Binding var scale: ProgrammeScale
 
     var body: some View {
-        NotebookScreen(title: NotebookTab.plan.title, session: session,
-                       model: ScreenModel(.plan), onTrack: false, settings: true) { plan in
-            PlanHero(plan: plan)
+        NotebookScreen(title: NotebookTab.programme.title, session: session, model: model) { plan in
+            VStack(alignment: .leading, spacing: Space.s) {
+                ScalePicker(scale: $scale)
+                PlanHero(plan: plan)
+            }
         } content: { plan in
             PlanContent(plan: plan, session: session)
-        }
-        .navigationDestination(for: WeekLink.self) { link in
-            WeekScreen(session: session, label: link.label, root: false)
         }
     }
 }
@@ -27,10 +29,15 @@ private struct PlanHero: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             if let cycle = plan.cycle {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(headline(of: cycle)).textRole(.body).fontWeight(.semibold)
-                    if let when = when(of: cycle) {
-                        Text(when).textRole(.body).foregroundStyle(Palette.muted)
+                if let race = cycle.race {
+                    NavigationLink(value: RaceLink()) { Objective(race: race, when: when(of: cycle)) }
+                        .buttonStyle(.plain)
+                } else {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(headline(of: cycle)).textRole(.body).fontWeight(.semibold)
+                        if let when = when(of: cycle) {
+                            Text(when).textRole(.body).foregroundStyle(Palette.muted)
+                        }
                     }
                 }
                 HeldFigure(weeks: cycle.weeks)
@@ -111,13 +118,6 @@ private struct PlanContent: View {
             }
             if let cycle = plan.cycle {
                 trame(cycle)
-                if let current = cycle.weeks.first(where: { $0.state == .current }) {
-                    ThisWeek(week: current)
-                }
-                let run = cycle.weeks.filter { $0.state == .done }
-                if !run.isEmpty {
-                    RunWeeks(weeks: run)
-                }
                 ComingWeeks(weeks: cycle.weeks.filter { $0.state == .upcoming })
                 Text(PlanWords.next(of: cycle)).textRole(.secondary).foregroundStyle(Palette.muted)
             }
@@ -155,6 +155,40 @@ private struct PlanContent: View {
     }
 }
 
+/// The race the cycle aims at, on its own surface: its name, its day, the days left in the
+/// red line. It opens the race screen.
+private struct Objective: View {
+    let race: Notebook.PlanRace
+    let when: String?
+
+    var body: some View {
+        HStack(spacing: Space.s) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Objectif").font(.footnote.weight(.semibold)).foregroundStyle(Palette.accent)
+                Text(race.name).textRole(.heading)
+                if let when { Text(when).textRole(.secondary).foregroundStyle(Palette.muted) }
+            }
+            Spacer(minLength: Space.xs)
+            if let days {
+                Text("J-\(days)").figure(.large).foregroundStyle(Palette.accent)
+            }
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.faint)
+        }
+        .padding(Space.m)
+        .surface()
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The days from today to the race.
+    private var days: Int? {
+        guard let day = Day(race.date) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        return calendar.dateComponents([.day], from: Day(.now).date, to: day.date).day.flatMap { $0 >= 0 ? $0 : nil }
+    }
+}
+
 /// The proposal waiting for the athlete, in ink: one tap opens it whole.
 private struct ProposalBanner: View {
     let proposal: Notebook.PlanProposalSummary
@@ -173,8 +207,8 @@ private struct ProposalBanner: View {
                     .textRole(.secondary).opacity(0.86)
                 Text("Voir la proposition").textRole(.body).bold()
                     .padding(.horizontal, Space.m).padding(.vertical, Space.s)
-                    .background(Palette.track, in: .capsule)
-                    .foregroundStyle(Palette.onTrack)
+                    .background(Palette.accent, in: .capsule)
+                    .foregroundStyle(Palette.bg)
                     .padding(.top, Space.xxs)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

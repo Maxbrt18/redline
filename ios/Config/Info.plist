@@ -4,6 +4,8 @@
 <dict>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>RedlineCommit</key>
+	<string>$(REDLINE_COMMIT)</string>
 	<key>RedlineServerHost</key>
 	<string>$(REDLINE_SERVER_HOST)</string>
 </dict>

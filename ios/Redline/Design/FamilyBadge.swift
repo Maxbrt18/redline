@@ -25,7 +25,6 @@ struct FamilyBadge: View {
     var small = false
     /// A finer glyph than the family's.
     var symbol: String?
-    @Environment(\.onTrack) private var onTrack
     @ScaledMetric(relativeTo: .body) private var regularSide: CGFloat = 30
     @ScaledMetric(relativeTo: .footnote) private var smallSide: CGFloat = 24
 
@@ -33,7 +32,7 @@ struct FamilyBadge: View {
         let side = small ? smallSide : regularSide
         Image(systemName: symbol ?? family.symbol)
             .font((small ? Font.footnote : Font.body).weight(.medium))
-            .foregroundStyle(onTrack ? Palette.onTrack : Palette.muted)
+            .foregroundStyle(Palette.muted)
             .frame(width: side, height: side)
             .accessibilityHidden(true)
     }

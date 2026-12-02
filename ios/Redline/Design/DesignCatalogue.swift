@@ -95,7 +95,6 @@ struct DesignCatalogue: View {
                         .buttonStyle(.glassProminent)
                         .controlSize(.large)
                         .frame(maxWidth: .infinity)
-                    NavigationLink("L’en-tête sur la piste") { TrackPreview() }
                     NavigationLink("Réorganiser (démo)", value: ReorganizeLink(week: DemoNotebook.reorganizedWeek))
                     DisclosureGroup("Préparer la séance") {
                         Text("Échauffement, 10 min").foregroundStyle(Palette.muted)
@@ -190,37 +189,6 @@ struct DesignCatalogue: View {
         ("muted", Palette.muted), ("faint", Palette.faint), ("data", Palette.data), ("ghost", Palette.ghost),
         ("accent", Palette.accent), ("track", Palette.track), ("on-track", Palette.onTrack),
     ] + (1...5).map { ("Z\($0)", ZoneShade.color($0)) }
-}
-
-/// The track under a large title, as the three tabs will show it.
-struct TrackPreview: View {
-    var body: some View {
-        TrackScreen(title: "Aujourd’hui") {
-            VStack(alignment: .leading, spacing: Space.xs) {
-                Kicker(text: "Mardi 11 novembre")
-                HStack(spacing: Space.xs) {
-                    FamilyBadge(family: .run)
-                    Text("Endurance fondamentale").textRole(.heading)
-                }
-                HStack(alignment: .lastTextBaseline, spacing: Space.s) {
-                    Text("10").figure(.hero, .planned).opacity(0.72)
-                    Text("km prévus, à 5:40").textRole(.secondary).opacity(0.82)
-                }
-            }
-        } content: {
-            VStack(alignment: .leading, spacing: Space.l) {
-                RedLineCursor(label: "Volume de la semaine", value: 38, unit: "km", scale: 0...60,
-                              band: 35...45, target: 42, targetLabel: "cible 42")
-                Button {} label: { Text("Commencer la séance").foregroundStyle(Palette.bg) }
-                    .buttonStyle(.glassProminent)
-                    .controlSize(.large)
-                    .frame(maxWidth: .infinity)
-                ForEach(0..<12) { index in
-                    Text("Ligne \(index + 1)").frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-        }
-    }
 }
 
 #Preview {

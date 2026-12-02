@@ -22,7 +22,7 @@ from test_session_detail import observation_of, seed_threshold, stream
 from test_weekly_plan import revision
 from writes import write
 
-from redline.model import commands, instance, ledger
+from redline.model import commands, instance, iso_week, ledger
 from redline.model import notebook_views as views
 from redline.model.activity import Activity
 from redline.service import clock, notebook_web, race_plan, session_detail
@@ -397,3 +397,16 @@ def test_the_plan_shows_the_cycle_in_force_and_the_athlete_takes_the_proposal(st
     assert again.status_code == 409
     assert served(client, "plan")["cycle"]["kind"] == "preparation"
     assert client.post("/notebook-api/plan/proposal/take", json={"id": "x"}).status_code == 400
+
+
+@needs_database
+def test_today_names_the_week_to_prepare_until_it_is_written_and_the_latest_review(store, connect):
+    seed_week(store)
+    client, archive, psid = connect(dt.datetime(2026, 10, 7, 8, 0, tzinfo=PARIS))
+    seed_archives(archive, psid)
+    todo = served(client, "today")["todo"]
+    assert todo["next_week"] == iso_week.shift(SEEDED_WEEK, 1)
+    assert todo["review"]["period"] == SEEDED_WEEK
+    assert todo["proposal"] is None
+    seed_neighbour_weeks(store)
+    assert served(client, "today")["todo"]["next_week"] is None

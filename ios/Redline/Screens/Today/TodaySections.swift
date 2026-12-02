@@ -1,9 +1,9 @@
 import RedlineKit
 import SwiftUI
 
-/// Today under its card: the coach's note when a question holds the card, the questions
-/// left, the rest of the day, the week as a strip, and the landmarks as tiles. Each section
-/// is a white surface under a quiet title.
+/// Today under its head: the question of the moment, those left, what waits for the athlete,
+/// the coach's note, the rest of the day, the week as a strip, and the landmarks as tiles.
+/// Each section is a white surface under a quiet title.
 struct TodayContent: View {
     let today: Notebook.TodayView
     let layout: TodayLayout
@@ -17,12 +17,9 @@ struct TodayContent: View {
                     .textRole(.secondary)
                     .foregroundStyle(Palette.muted)
             }
-            if !layout.noteInCard, let note = layout.note {
-                CardSection(title: "Le mot du coach") {
-                    CoachNotePreview(note: note) { readingNote = true }
-                        .padding(Space.m)
-                        .surface()
-                }
+            if let ask = layout.asks.first {
+                AskSection(ask: ask, kicker: layout.kicker(ask), aside: layout.aside(ask, today: today.date),
+                           targets: layout.item?.targets)
             }
             if layout.asks.count > 1 {
                 CardSection(title: "À remplir aussi") {
@@ -33,17 +30,105 @@ struct TodayContent: View {
                     }
                 }
             }
+            TodoSection(todo: today.todo, date: today.date)
+            if let note = layout.note {
+                CardSection(title: "Le mot du coach") {
+                    CoachNotePreview(note: note) { readingNote = true }
+                        .padding(Space.m)
+                        .surface()
+                }
+            }
             AlsoToday(today: today, layout: layout)
             CardSection(title: "Cette semaine") {
-                Button { openTab(.week) } label: { WeekStrip(days: today.strip, totals: today.totals) }
+                Button { openTab(.programme) } label: { WeekStrip(days: today.strip, totals: today.totals) }
                     .buttonStyle(.plain)
             }
-            LandmarkTiles(today: today, openTab: openTab)
+            LandmarkTiles(today: today)
         }
         .padding(.bottom, Space.l)
         .sheet(isPresented: $readingNote) {
             if let note = layout.note, let item = layout.item { CoachNoteSheet(title: item.title, note: note) }
         }
+    }
+}
+
+/// What waits for the athlete besides the day, each item at its moment: a cycle proposal
+/// while it is open, the following week to prepare from Friday until it is written, the
+/// week's review until it has been opened.
+private struct TodoSection: View {
+    let todo: Notebook.TodayTodo
+    let date: String
+    @AppStorage("todo.readReview") private var readReview = ""
+    @State private var showingProposal = false
+    @Environment(\.notebook) private var session
+    @Environment(\.reloadScreen) private var reload
+
+    var body: some View {
+        let prepare = todo.nextWeek.flatMap { week in Self.weekEnd(date) ? week : nil }
+        let review = todo.review.flatMap { $0.id == readReview ? nil : $0 }
+        if prepare != nil || review != nil || todo.proposal != nil {
+            CardSection(title: "À faire") {
+                VStack(spacing: Space.s) {
+                    if let proposal = todo.proposal {
+                        Button { showingProposal = true } label: {
+                            TodoRow(symbol: "map", title: "Proposition du coach",
+                                    detail: (proposal.race.map { "Préparation, \($0.name)" } ?? "Préparation")
+                                        + ", \(proposal.weeks) semaines à partir du \(PlanWords.day(proposal.startsOn))")
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if let prepare {
+                        NavigationLink(value: ReorganizeLink(week: prepare)) {
+                            TodoRow(symbol: "calendar.badge.plus", title: "Préparer la semaine \(Int(prepare.suffix(2)) ?? 0)",
+                                    detail: "Dis au coach comment se présentent tes jours")
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if let review {
+                        let title = "Bilan de la semaine \(Int(review.period.suffix(2)) ?? 0)"
+                        NavigationLink(value: EntryLink(id: review.id, title: title)) {
+                            TodoRow(symbol: "doc.text", title: title, detail: "Ton coach a écrit le bilan")
+                        }
+                        .buttonStyle(.plain)
+                        .simultaneousGesture(TapGesture().onEnded { readReview = review.id })
+                    }
+                }
+            }
+            .sheet(isPresented: $showingProposal) {
+                if let session { ProposalSheet(session: session) { await reload() } }
+            }
+        }
+    }
+
+    /// Friday to Sunday: the days the following week is prepared.
+    private static func weekEnd(_ date: String) -> Bool {
+        guard let day = Day(date) else { return false }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        return [6, 7, 1].contains(calendar.component(.weekday, from: day.date))
+    }
+}
+
+/// One thing to do: its symbol, its words, a chevron.
+private struct TodoRow: View {
+    let symbol: String
+    let title: String
+    let detail: String
+
+    var body: some View {
+        HStack(spacing: Space.s) {
+            IconTile(symbol: symbol)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).textRole(.body).fontWeight(.semibold)
+                Text(detail).textRole(.secondary).foregroundStyle(Palette.muted)
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: Space.xs)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.faint)
+        }
+        .padding(Space.m)
+        .surface()
+        .contentShape(.rect)
     }
 }
 
@@ -268,7 +353,7 @@ private struct WeekStrip: View {
         if let done = day.doneKm, done > 0 {
             boxText(Numbers.text(done)).foregroundStyle(Palette.bg).background(Palette.ink, in: shape)
         } else if day.today, !label.isEmpty {
-            boxText(label).foregroundStyle(Palette.onTrack).background(Palette.track, in: shape)
+            boxText(label).foregroundStyle(Palette.bg).background(Palette.accent, in: shape)
         } else if !label.isEmpty {
             boxText(label).foregroundStyle(Palette.ink)
                 .overlay(shape.strokeBorder(Palette.faint, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])))
@@ -299,7 +384,6 @@ private struct WeekStrip: View {
 /// leads to its screen.
 private struct LandmarkTiles: View {
     let today: Notebook.TodayView
-    let openTab: (NotebookTab) -> Void
 
     var body: some View {
         if !today.pain.zones.isEmpty || today.race != nil {
@@ -311,7 +395,7 @@ private struct LandmarkTiles: View {
                             .buttonStyle(.plain)
                     }
                     if let race = today.race {
-                        Button { openTab(.race) } label: { self.race(race) }
+                        NavigationLink(value: RaceLink()) { self.race(race) }
                             .buttonStyle(.plain)
                     }
                 }

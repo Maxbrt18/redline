@@ -7,25 +7,26 @@ struct WeekLink: Hashable {
     let label: String
 }
 
-/// Week: the week judged so far, and the rest prescribed. The tab always shows the
-/// current week; another week opens on paper above it.
+/// A week: judged so far, and the rest prescribed. In Programme it shows the week chosen
+/// with the arrows, under the scale; opened from another screen, a week on its own.
 struct WeekScreen: View {
     let session: NotebookSession
     var label: String = Day(.now).isoWeek
-    var root = true
+    /// A view Programme keeps loaded; a week opened on its own loads its own.
+    var model: ScreenModel<Notebook.WeekView>?
+    /// Programme's scale and shown week, when the week is Programme's.
+    var scale: Binding<ProgrammeScale>?
+    var shown: Binding<String>?
 
     var body: some View {
-        NotebookScreen(title: root ? NotebookTab.week.title : "Semaine \(Int(label.suffix(2)) ?? 0)",
-                       session: session, model: ScreenModel(.week(label)), onTrack: false, settings: root) { week in
-            WeekHero(week: week)
+        NotebookScreen(title: scale != nil ? NotebookTab.programme.title : "Semaine \(Int(label.suffix(2)) ?? 0)",
+                       session: session, model: model ?? ScreenModel(.week(label))) { week in
+            VStack(alignment: .leading, spacing: Space.s) {
+                if let scale { ScalePicker(scale: scale) }
+                WeekHero(week: week, shown: shown)
+            }
         } content: { week in
-            WeekContent(week: week, session: session, root: root)
-        }
-        .navigationDestination(for: WeekLink.self) { link in
-            WeekScreen(session: session, label: link.label, root: false)
-        }
-        .navigationDestination(for: AllWeeks.self) { _ in
-            AllWeeksScreen(session: session)
+            WeekContent(week: week, session: session)
         }
     }
 }
@@ -47,31 +48,41 @@ func weekSpan(monday text: String) -> String {
     return "\(monday.date.formatted(french.day().month(.abbreviated))) au \(sunday.date.formatted(french.day().month(.wide)))"
 }
 
-/// The head, on paper as on Plan: the week and its dates, done in full against planned in
-/// a lighter weight, what remains, then the seven days, planned in pale bars and run in ink.
-/// The figures sit on one line while they fit, one under the other otherwise.
+/// The head: the week and its dates with the arrows to its neighbours, done in full against
+/// planned in a lighter weight, a bar of what is run, then what remains. The figures sit on
+/// one line while they fit, one under the other otherwise.
 private struct WeekHero: View {
     let week: Notebook.WeekView
+    let shown: Binding<String>?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Semaine \(Int(week.week.suffix(2)) ?? 0)").textRole(.body).fontWeight(.semibold)
-                Text(weekSpan(monday: week.monday).capitalizedFirst).textRole(.body).foregroundStyle(Palette.muted)
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Semaine \(Int(week.week.suffix(2)) ?? 0)").textRole(.heading)
+                    Text(weekSpan(monday: week.monday).capitalizedFirst).textRole(.body).foregroundStyle(Palette.muted)
+                }
+                Spacer(minLength: Space.s)
+                if let shown, let monday = Day(week.monday) {
+                    let next = monday.adding(7).isoWeek
+                    HStack(spacing: Space.xs) {
+                        StepButton(symbol: "chevron.left", label: "Semaine précédente") { shown.wrappedValue = monday.adding(-7).isoWeek }
+                        StepButton(symbol: "chevron.right", label: "Semaine suivante") { shown.wrappedValue = next }
+                            .disabled(next > Day(.now).adding(7).isoWeek)
+                    }
+                }
             }
-            VStack(alignment: .leading, spacing: Space.xs) {
+            VStack(alignment: .leading, spacing: Space.s) {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .lastTextBaseline, spacing: 10) { figures }
                     VStack(alignment: .leading, spacing: 0) { figures }
                 }
-                Text(summary).textRole(.secondary).foregroundStyle(Palette.muted)
-            }
-            if !week.strip.isEmpty {
-                VStack(alignment: .leading, spacing: Space.s) {
-                    WeekBars(days: week.strip, height: 110, abbreviations: true)
-                    WeekLegend()
+                if let target = week.totals.kmTarget, target > 0, !week.upcoming {
+                    ProgressView(value: min(week.totals.kmDone, target), total: target)
+                        .tint(Palette.data)
+                        .accessibilityHidden(true)
                 }
-                .padding(.top, Space.xs)
+                Text(summary).textRole(.secondary).foregroundStyle(Palette.muted)
             }
         }
         .padding(.top, Space.xs)
@@ -118,96 +129,71 @@ private struct WeekHero: View {
     }
 }
 
+/// The seven days. A long press on a day of a week still open moves its sessions.
 private struct WeekContent: View {
     let week: Notebook.WeekView
     let session: NotebookSession
-    let root: Bool
+    @State private var reorganizing: ReorganizeLink?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.section) {
-            VStack(alignment: .leading, spacing: 0) {
-                if !week.plan.message.isEmpty {
-                    Label(week.plan.message, systemImage: "hourglass")
-                        .textRole(.secondary)
-                        .padding(Space.m)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Palette.panel, in: .rect(cornerRadius: Radius.surface))
-                        .padding(.bottom, Space.m)
-                }
-                if week.sessions.isEmpty && week.plan.status == "invalid" {
-                    Text("Aucun programme enregistré pour cette semaine. Le registre reste ci-dessous.")
-                        .textRole(.secondary).foregroundStyle(Palette.muted).padding(.bottom, Space.s)
-                }
-                if let monday = Day(week.monday) {
-                    ForEach(0..<7, id: \.self) { offset in
-                        let date = monday.adding(offset).text
-                        WeekDayRow(date: date, items: week.sessions.filter { $0.date == date },
-                                   extra: week.extra.filter { $0.date == date },
-                                   pending: week.pending.filter { $0.date == date }, today: Day(.now).text)
-                    }
-                }
-                reorganize
+        VStack(alignment: .leading, spacing: 0) {
+            if !week.plan.message.isEmpty {
+                Label(week.plan.message, systemImage: "hourglass")
+                    .textRole(.secondary)
+                    .padding(Space.m)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Palette.panel, in: .rect(cornerRadius: Radius.surface))
+                    .padding(.bottom, Space.m)
             }
-            if root, let next = week.next {
-                VStack(alignment: .leading, spacing: 0) {
-                    SectionTitle(text: "Semaine prochaine")
-                    NavigationLink(value: WeekLink(label: next.week)) {
-                        WeekLine(title: "Semaine \(Int(next.week.suffix(2)) ?? 0)",
-                                 detail: "\(weekSpan(monday: next.monday)), \(next.runsPlanned) sorties",
-                                 figure: next.kmTarget.map { "~\(Numbers.text($0)) km" } ?? "")
-                    }
-                    .buttonStyle(.plain)
-                }
+            if week.sessions.isEmpty && week.plan.status == "invalid" {
+                Text("Aucun programme enregistré pour cette semaine.")
+                    .textRole(.secondary).foregroundStyle(Palette.muted).padding(.bottom, Space.s)
             }
-            if week.review != nil || week.open || !week.cards.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    SectionTitle(text: "Cartes de la semaine")
-                    // The review takes its place among the cards: a grey line until it is
-                    // written, the same line made touchable once it arrives.
-                    if let review = week.review {
-                        let title = "Bilan W\(week.week.suffix(2))"
-                        NavigationLink(value: EntryLink(id: review.id, title: title)) {
-                            EntryRow(title: title, date: review.occurredOn)
+            if let monday = Day(week.monday) {
+                ForEach(0..<7, id: \.self) { offset in
+                    let date = monday.adding(offset).text
+                    WeekDayRow(date: date, items: week.sessions.filter { $0.date == date },
+                               extra: week.extra.filter { $0.date == date },
+                               pending: week.pending.filter { $0.date == date }, today: Day(.now).text)
+                        .contextMenu {
+                            if movable {
+                                Button("Déplacer des séances", systemImage: "arrow.left.arrow.right") {
+                                    reorganizing = ReorganizeLink(week: week.week)
+                                }
+                            }
                         }
-                        .buttonStyle(.plain)
-                    } else if week.open {
-                        EntryRow(title: "Bilan de la semaine", date: nil, pending: true)
-                    }
-                    ForEach(week.cards, id: \.id) { card in
-                        NavigationLink(value: EntryLink(id: card.id, title: card.title)) {
-                            EntryRow(title: card.title, date: card.occurredOn)
-                        }
-                        .buttonStyle(.plain)
-                    }
                 }
             }
-            if root { PastWeeks(session: session) }
         }
         .padding(.bottom, Space.l)
+        .navigationDestination(item: $reorganizing) { link in
+            ReorganizeScreen(session: session, week: link.week)
+        }
+    }
+
+    /// The week is open and something is left to do in it.
+    private var movable: Bool {
+        let today = Day(.now).text
+        return week.open && week.plan.status == "valid"
+            && week.sessions.contains { !["done", "cancelled"].contains($0.status) && $0.kind != "rest" && $0.date >= today }
     }
 }
 
-extension WeekContent {
-    /// Moving sessions while the week is open and something is left to do; on the current
-    /// week before the next is written, saying how the next one's days present themselves.
-    @ViewBuilder var reorganize: some View {
-        let today = Day(.now).text
-        if week.open, week.plan.status == "valid",
-           week.sessions.contains(where: { !["done", "cancelled"].contains($0.status) && $0.kind != "rest" && $0.date >= today }) {
-            NavigationLink(value: ReorganizeLink(week: week.week)) {
-                EntryLine(title: "Réorganiser la semaine", detail: "déplacer des séances selon tes jours")
-            }
-            .buttonStyle(.plain)
-            .padding(.top, Space.s)
+/// A round button that steps to a neighbouring week.
+private struct StepButton: View {
+    let symbol: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.footnote.weight(.bold))
+                .frame(width: 36, height: 36)
+                .background(Palette.panel, in: .circle)
         }
-        if root, week.next == nil, week.week == week.current, let monday = Day(week.monday) {
-            let coming = monday.adding(7).isoWeek
-            NavigationLink(value: ReorganizeLink(week: coming)) {
-                EntryLine(title: "Préparer la semaine \(Int(coming.suffix(2)) ?? 0)", detail: "dire au coach comment se présentent tes jours")
-            }
-            .buttonStyle(.plain)
-            .padding(.top, Space.s)
-        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Palette.ink)
+        .accessibilityLabel(label)
     }
 }
 

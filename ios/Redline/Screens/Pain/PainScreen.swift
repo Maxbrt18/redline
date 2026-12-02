@@ -19,8 +19,7 @@ struct PainScreen: View {
 
     var body: some View {
         let shown = zone ?? link.zone
-        NotebookScreen(title: LocalizedStringKey(link.label), session: session, model: ScreenModel(.injury(zone: shown)),
-                       onTrack: false) { view in
+        NotebookScreen(title: LocalizedStringKey(link.label), session: session, model: ScreenModel(.injury(zone: shown))) { view in
             PainHero(view: view)
         } content: { view in
             VStack(alignment: .leading, spacing: 0) {

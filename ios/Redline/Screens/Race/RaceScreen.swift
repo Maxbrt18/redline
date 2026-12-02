@@ -4,19 +4,16 @@ import SwiftUI
 /// The race plan, opened from the Race tab.
 struct RacePlanLink: Hashable {}
 
-/// Race: what the training aims at. The days left and the course on the track; then the
-/// finish at the pace chosen with the coach, the milestones, the race capabilities.
+/// The race the training aims at, opened from the cycle's objective or from Today: the days
+/// left in the red line, then the finish at the pace chosen with the coach and the milestones.
 struct RaceScreen: View {
     let session: NotebookSession
 
     var body: some View {
-        NotebookScreen(title: NotebookTab.race.title, session: session, model: ScreenModel(.race)) { view in
+        NotebookScreen(title: "Course", session: session, model: ScreenModel(.race)) { view in
             RaceHero(view: view)
         } content: { view in
             RaceContent(view: view)
-        }
-        .navigationDestination(for: RacePlanLink.self) { _ in
-            RacePlanScreen(session: session)
         }
     }
 }
@@ -37,10 +34,8 @@ private struct RaceHero: View {
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Dans \(race.days) jours" + (race.target.map { ", cible \($0)" } ?? ""))
-                if let plan = view.plan {
-                    RaceProfile(plan: plan).padding(.top, Space.xs)
-                } else if let facts = Self.facts(race) {
-                    Text(facts).textRole(.secondary).opacity(0.9)
+                if let facts = Self.facts(race) {
+                    Text(facts).textRole(.secondary).foregroundStyle(Palette.muted)
                 }
             }
         } else {
@@ -49,9 +44,9 @@ private struct RaceHero: View {
     }
 
     @ViewBuilder private func countdown(_ race: Notebook.Race) -> some View {
-        Text("J-\(race.days)").figure(.hero)
+        Text("J-\(race.days)").figure(.hero).foregroundStyle(Palette.accent)
         if let target = race.target {
-            Text("cible \(target)").textRole(.secondary).fontWeight(.semibold).opacity(0.9)
+            Text("cible \(target)").textRole(.secondary).fontWeight(.semibold)
         }
     }
 
@@ -75,8 +70,6 @@ private struct RaceContent: View {
                 RaceSummary(plan: plan)
             }
             if !view.milestones.isEmpty { Milestones(items: view.milestones) }
-            if !view.capabilities.isEmpty { Capabilities(items: view.capabilities) }
-            RaceArchives(items: view.archives)
         }
         .padding(.bottom, Space.l)
     }
@@ -216,7 +209,7 @@ func shortDay(_ text: String) -> String {
 /// The race capabilities, scored at the review: one row each, its pips against its scale.
 /// The labels share a column whose width follows the text size; at the accessibility sizes
 /// the label goes above its pips.
-private struct Capabilities: View {
+struct Capabilities: View {
     let items: [Notebook.Capability]
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .subheadline) private var labelWidth: CGFloat = 128
@@ -295,39 +288,5 @@ extension Family {
         case "long": Family.longRun.symbol
         default: nil
         }
-    }
-}
-
-/// The latest reviews, then the way to every card.
-private struct RaceArchives: View {
-    let items: [Notebook.Entry]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionTitle(text: "Archives", meta: "bilans, monthly")
-            ForEach(items, id: \.id) { entry in
-                let label = Self.label(entry)
-                NavigationLink(value: EntryLink(id: entry.id, title: label)) {
-                    EntryRow(title: label, date: nil)
-                }
-                .buttonStyle(.plain)
-            }
-            NavigationLink(value: ArchivesLink()) {
-                ChevronRow(text: "Toutes les archives")
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    /// « Monthly, <month> <year> », « Weekly, W<nn> », else the card’s own title.
-    static func label(_ entry: Notebook.Entry) -> String {
-        if entry.kind == "monthly", let month = Day(entry.period + "-01") {
-            return "Monthly, " + month.date.formatted(
-                Date.FormatStyle(timeZone: .gmt).locale(Locale(identifier: "fr_FR")).month(.wide).year())
-        }
-        if entry.kind == "weekly", !entry.period.isEmpty {
-            return "Weekly, W" + entry.period.suffix(2)
-        }
-        return entry.title
     }
 }
