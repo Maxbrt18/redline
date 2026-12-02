@@ -77,7 +77,7 @@ def test_no_production_module_imports_the_offline_judge():
                    if isinstance(node, ast.ImportFrom)}
         modules |= {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import)
                     for alias in node.names}
-        assert not any("review" in module or "evaluation" in module
+        assert not any(module.startswith("redline.evaluation") or module == "evaluation"
                        for module in modules), path.name
 
 

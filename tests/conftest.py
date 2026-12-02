@@ -231,6 +231,9 @@ def make_bot(make_config, store):
             repo.publish.return_value = True
             repo.drain_alerts.return_value = []
             repo.head.return_value = "0123456789abcdef"
+            # No frame: a weekly or monthly review runs as the tool-driven review, the one
+            # these mocks were wired for (`tests/test_review_worker.py` covers the typed one).
+            repo.review_check.return_value = None
         if client is None:
             client = MagicMock()
             client.send_text.return_value = DeliveryResult.success()

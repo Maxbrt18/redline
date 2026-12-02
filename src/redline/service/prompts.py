@@ -314,6 +314,21 @@ PROACTIVE_TRIGGERS = {
 
 
 
+#: The one-shot reviews: one typed output the engine writes itself (`service/review.py`).
+REVIEW_PROMPTS = {
+    "weekly": agent_cli(prompt("review-weekly")),
+    "monthly": agent_cli(prompt("review-monthly")),
+}
+
+
+def review_prompt(kind: str) -> str:
+    """The instructions of the one-shot review of `kind`."""
+    instructions = _with_scales(REVIEW_PROMPTS[kind])
+    if kind in REVISING_TRIGGERS:
+        instructions += "\n\n" + PRESCRIPTION_NOTE
+    return instructions
+
+
 def debrief_in_reply(detail: str, *, notebook: bool) -> str:
     """The debrief of an arrived activity, absorbed by the reply to the athlete's message.
 

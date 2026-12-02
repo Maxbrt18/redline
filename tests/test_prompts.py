@@ -7,6 +7,7 @@ from redline.service.prompts import (
     DEPTH_NOTES,
     EMOTION_NOTE,
     PROACTIVE_TRIGGERS,
+    REVIEW_PROMPTS,
     STYLE_PROMPT,
     TRIAGE_PROMPT,
     TRIAGE_RULES,
@@ -362,6 +363,7 @@ def test_runtime_prompts_stay_within_explicit_context_budgets():
     assert len(TRIAGE_PROMPT.split()) <= 350
     assert max(len(text.split()) for text in DEPTH_NOTES.values()) <= 180
     assert max(len(text.split()) for text in PROACTIVE_TRIGGERS.values()) <= 530
+    assert max(len(text.split()) for text in REVIEW_PROMPTS.values()) <= 700
 
 
 def test_weekly_cannot_use_the_generic_silence_escape_hatch():

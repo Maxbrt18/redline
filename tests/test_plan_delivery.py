@@ -57,6 +57,7 @@ def repo():
     repo.persist_turn.return_value = PersistenceResult(True)
     repo.pending_ledger_cells.return_value = []
     repo.drain_alerts.return_value = []
+    repo.review_check.return_value = None
     return repo
 
 

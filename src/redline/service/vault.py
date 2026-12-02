@@ -613,6 +613,36 @@ class VaultRepo:
             log.exception("Review dossier %s not computed", week)
             return wording.UNAVAILABLE
 
+    def review_check(self, psid: str, kind: str, moment: datetime):
+        """The engine's frame of the one-shot review of `kind`, ready to apply its output;
+        None without a store or when the frame cannot be computed, and the review then
+        runs as it did before, the model writing through its tools."""
+        if self._store is None:
+            return None
+        from pathlib import Path
+
+        from .review import ReviewCheck, frame
+        try:
+            found = frame(self._store, Path(self._path), psid, kind, moment.date())
+        except Exception:  # the typed review is an economy, never a gate
+            log.exception("Frame of the %s review not computed", kind)
+            return None
+        return ReviewCheck(self._store, Path(self._path), found, today=moment.date(),
+                           stamp=moment.isoformat(timespec="seconds"))
+
+    def record_review(self, check, turn_id: str, outcome: str) -> None:
+        """Keep what the review read and returned; a failure here never costs the review."""
+        if self._store is None or not turn_id:
+            return
+        last = check.attempts[-1].output if check.attempts else None
+        try:
+            self._store.record_review(
+                turn_id=turn_id, kind=check.frame.kind, period=check.frame.period,
+                dossier=check.frame.dossier, output=last,
+                refusals=[attempt.refusals for attempt in check.attempts], outcome=outcome)
+        except Exception:
+            log.exception("Review of turn %s not recorded", turn_id)
+
     def weekly_plan_message(self, week: str, today: str = "", since: str = "",
                             exclude_ids=frozenset()) -> str:
         """Render the persisted plan for today, the remaining week, or the full week."""
