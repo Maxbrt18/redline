@@ -1,17 +1,15 @@
 import RedlineKit
 import SwiftUI
 
-/// A screen of the notebook: its view loaded on the track (a tab) or on paper (a screen
-/// opened from one), refreshed by pulling the page, and what to say while there is
-/// nothing yet, nothing at all, or only the kept answer.
+/// A screen of the notebook: its view loaded on paper, refreshed by pulling the page, and
+/// what to say while there is nothing yet, nothing at all, or only the kept answer.
 struct NotebookScreen<Value: Decodable & Sendable, Hero: View, Content: View>: View {
     let title: LocalizedStringKey
     let session: NotebookSession
     @State var model: ScreenModel<Value>
-    var onTrack = true
-    /// The head is the day's card, which draws its own surface (`CardScreen`).
-    var card = false
-    /// A tab on paper: its bar carries the settings button.
+    /// The line above the title, once the view is loaded.
+    var overline: ((Value) -> String?)?
+    /// Today: its bar carries the settings button.
     var settings = false
     /// The title the view itself gives once loaded, for a screen opened by its id alone.
     var heading: ((Value) -> String)?
@@ -21,8 +19,7 @@ struct NotebookScreen<Value: Decodable & Sendable, Hero: View, Content: View>: V
     @State private var notice: String?
 
     var body: some View {
-        // The actions wrap the whole screen, head included: the day's card asks its
-        // questions in the head, the other screens in the page.
+        // The actions wrap the whole screen, head included.
         surface
             .refreshable { await load() }
             .task { await load() }
@@ -30,15 +27,10 @@ struct NotebookScreen<Value: Decodable & Sendable, Hero: View, Content: View>: V
             .environment(\.answered, AnswerAction { alert in await answered(alert: alert) })
     }
 
-    @ViewBuilder private var surface: some View {
+    private var surface: some View {
         let title = model.value.flatMap { value in heading.map { LocalizedStringKey($0(value)) } } ?? title
-        if card {
-            CardScreen(title: title) { head } content: { page }
-        } else if onTrack {
-            TrackScreen(title: title) { head } content: { page }
-        } else {
-            PaperScreen(title: title, settings: settings) { head } content: { page }
-        }
+        return PaperScreen(title: title, overline: model.value.flatMap { value in overline?(value) },
+                           settings: settings) { head } content: { page }
     }
 
     private func load() async {
@@ -57,11 +49,7 @@ struct NotebookScreen<Value: Decodable & Sendable, Hero: View, Content: View>: V
         if let value = model.value {
             hero(value)
         } else if model.failure == nil {
-            if card {
-                DayCardSkeleton()
-            } else {
-                Text("Mercredi 11 novembre").font(.footnote.weight(.semibold)).redacted(reason: .placeholder)
-            }
+            Text("Mercredi 11 novembre").font(.footnote.weight(.semibold)).redacted(reason: .placeholder)
         }
     }
 

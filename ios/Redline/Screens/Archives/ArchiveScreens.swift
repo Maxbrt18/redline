@@ -16,7 +16,7 @@ struct ArchivesScreen: View {
     let session: NotebookSession
 
     var body: some View {
-        NotebookScreen(title: "Archives", session: session, model: ScreenModel(.entries()), onTrack: false) { _ in
+        NotebookScreen(title: "Archives", session: session, model: ScreenModel(.entries())) { _ in
             Kicker(text: "Bilans, monthly et cartes").foregroundStyle(Palette.muted)
         } content: { page in
             ArchivesList(first: page)
@@ -125,7 +125,7 @@ struct EntryScreen: View {
 
     var body: some View {
         NotebookScreen(title: LocalizedStringKey(link.title ?? "Carte"), session: session, model: ScreenModel(.entry(link.id)),
-                       onTrack: false, heading: link.title == nil ? { $0.title } : nil) { entry in
+                       heading: link.title == nil ? { $0.title } : nil) { entry in
             Kicker(text: Day(entry.occurredOn)?.spelled().capitalizedFirst ?? entry.occurredOn).foregroundStyle(Palette.muted)
         } content: { entry in
             EntryContent(entry: entry)

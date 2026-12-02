@@ -1,37 +1,28 @@
 import RedlineKit
 import SwiftUI
 
-/// The notebook's four sections, one question each: Today follows the time of day, Week
-/// judges the past and prescribes the rest, Plan lays out the cycle, Race looks ahead.
+/// The notebook's three sections, one question each: Today is what to do now, Programme
+/// what comes (the week, then the cycle), Progress what is behind.
 enum NotebookTab: Hashable, CaseIterable {
-    case today, week, plan, race
+    case today, programme, progress
 
     var title: LocalizedStringKey {
         switch self {
         case .today: "Aujourd’hui"
-        case .week: "Semaine"
-        case .plan: "Plan"
-        case .race: "Course"
-        }
-    }
-
-    /// The tab's drawing in the asset catalogue: the notebook page for Today, the load rising
-    /// to its target for Week, the folded map for Plan, the chequered flag for Race. Only Today
-    /// has a filled form; the others keep one drawing and take the tint alone when selected.
-    func image(selected: Bool) -> String {
-        switch self {
-        case .today: selected ? "Tabs/today.fill" : "Tabs/today"
-        case .week: "Tabs/week"
-        case .plan: "Tabs/plan"
-        case .race: "Tabs/race"
+        case .programme: "Programme"
+        case .progress: "Progrès"
         }
     }
 }
+
+/// The race, opened from the cycle's objective or from Today.
+struct RaceLink: Hashable {}
 
 struct RootView: View {
     let session: NotebookSession?
     @State private var selection: NotebookTab = .today
     @State private var showingSettings = false
+    @State private var programmeScale = ProgrammeScale.week
     /// Each tab's stack, so that a card received in Messenger can open on top of Today.
     @State private var paths: [NotebookTab: NavigationPath] = [:]
     @AppStorage(Theme.storageKey) private var theme = Theme.auto
@@ -42,10 +33,9 @@ struct RootView: View {
 
     @ViewBuilder private var content: some View {
         #if DEBUG
-        // `-RedlineCatalogue all` (or `track`) at launch opens the components, connected or not.
+        // `-RedlineCatalogue all` at launch opens the components, connected or not.
         switch UserDefaults.standard.string(forKey: "RedlineCatalogue") {
         case "all": NavigationStack { DesignCatalogue() }
-        case "track": NavigationStack { TrackPreview() }
         default: notebook
         }
         #else
@@ -67,12 +57,14 @@ struct RootView: View {
                         }
                         #if DEBUG
                         // `-RedlineStrength YES` with the demo opens its strength session at launch;
-                        // `-RedlineTab week|plan|race` opens that tab.
+                        // `-RedlineTab programme|cycle|progress` opens that tab.
                         .task {
                             switch UserDefaults.standard.string(forKey: "RedlineTab") {
-                            case "week": selection = .week
-                            case "plan": selection = .plan
-                            case "race": selection = .race
+                            case "programme": selection = .programme
+                            case "cycle":
+                                selection = .programme
+                                programmeScale = .cycle
+                            case "progress": selection = .progress
                             default: break
                             }
                             if UserDefaults.standard.bool(forKey: "RedlineStrength"), let token = StrengthToken(String(repeating: "A", count: 32)) {
@@ -122,38 +114,53 @@ struct RootView: View {
     }
 
     @TabContentBuilder<NotebookTab> private func tabContent(_ session: NotebookSession) -> some TabContent<NotebookTab> {
-        ForEach(NotebookTab.allCases, id: \.self) { tab in
-            Tab(tab.title, image: tab.image(selected: selection == tab), value: tab) {
-                NavigationStack(path: Binding(get: { paths[tab] ?? NavigationPath() }, set: { paths[tab] = $0 })) {
-                    Group {
-                        switch tab {
-                        case .today: TodayScreen(session: session) { selection = $0 }
-                        case .week: WeekScreen(session: session)
-                        case .plan: PlanScreen(session: session)
-                        case .race: RaceScreen(session: session)
-                        }
-                    }
-                    .navigationDestination(for: SessionLink.self) { link in
-                        SessionDetailScreen(session: session, link: link)
-                    }
-                    .navigationDestination(for: PainLink.self) { link in
-                        PainScreen(session: session, link: link)
-                    }
-                    .navigationDestination(for: EntryLink.self) { link in
-                        EntryScreen(session: session, link: link)
-                    }
-                    .navigationDestination(for: ArchivesLink.self) { _ in
-                        ArchivesScreen(session: session)
-                    }
-                    .navigationDestination(for: ReorganizeLink.self) { link in
-                        ReorganizeScreen(session: session, week: link.week)
-                    }
-                }
-                // On the stack, not its root: the screens pushed on it read them too.
-                .environment(\.openSettings) { showingSettings = true }
-                .environment(\.notebook, session)
-            }
+        Tab(NotebookTab.today.title, image: selection == .today ? "Tabs/today.fill" : "Tabs/today", value: NotebookTab.today) {
+            stack(.today, session) { TodayScreen(session: session) { selection = $0 } }
         }
+        Tab(NotebookTab.programme.title, systemImage: "calendar", value: NotebookTab.programme) {
+            stack(.programme, session) { ProgrammeScreen(session: session, scale: $programmeScale) }
+        }
+        Tab(NotebookTab.progress.title, image: "Tabs/week", value: NotebookTab.progress) {
+            stack(.progress, session) { ProgressScreen(session: session) }
+        }
+    }
+
+    /// A tab's stack, and every screen a tab may open on it.
+    private func stack(_ tab: NotebookTab, _ session: NotebookSession,
+                       @ViewBuilder root: () -> some View) -> some View {
+        NavigationStack(path: Binding(get: { paths[tab] ?? NavigationPath() }, set: { paths[tab] = $0 })) {
+            root()
+                .navigationDestination(for: SessionLink.self) { link in
+                    SessionDetailScreen(session: session, link: link)
+                }
+                .navigationDestination(for: PainLink.self) { link in
+                    PainScreen(session: session, link: link)
+                }
+                .navigationDestination(for: EntryLink.self) { link in
+                    EntryScreen(session: session, link: link)
+                }
+                .navigationDestination(for: ArchivesLink.self) { _ in
+                    ArchivesScreen(session: session)
+                }
+                .navigationDestination(for: ReorganizeLink.self) { link in
+                    ReorganizeScreen(session: session, week: link.week)
+                }
+                .navigationDestination(for: WeekLink.self) { link in
+                    WeekScreen(session: session, label: link.label)
+                }
+                .navigationDestination(for: AllWeeks.self) { _ in
+                    AllWeeksScreen(session: session)
+                }
+                .navigationDestination(for: RaceLink.self) { _ in
+                    RaceScreen(session: session)
+                }
+                .navigationDestination(for: RacePlanLink.self) { _ in
+                    RacePlanScreen(session: session)
+                }
+        }
+        // On the stack, not its root: the screens pushed on it read them too.
+        .environment(\.openSettings) { showingSettings = true }
+        .environment(\.notebook, session)
     }
 }
 

@@ -7,7 +7,7 @@ struct HabitsScreen: View {
     let session: NotebookSession
 
     var body: some View {
-        NotebookScreen(title: "Mes habitudes", session: session, model: ScreenModel(.habits), onTrack: false) { _ in
+        NotebookScreen(title: "Mes habitudes", session: session, model: ScreenModel(.habits)) { _ in
             Intro(text: "Elles sont cochées d’avance sur tes jours, et le coach les lit quand il écrit ta semaine. Un jour sans course compte : le moteur ne place une sortie que sur un jour ouvert.")
         } content: { view in
             HabitsList(view: view, session: session)

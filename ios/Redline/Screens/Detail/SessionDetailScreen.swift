@@ -15,8 +15,7 @@ struct SessionDetailScreen: View {
     let link: SessionLink
 
     var body: some View {
-        NotebookScreen(title: LocalizedStringKey(link.title), session: session, model: ScreenModel(.session(link.id)),
-                       onTrack: false) { detail in
+        NotebookScreen(title: LocalizedStringKey(link.title), session: session, model: ScreenModel(.session(link.id))) { detail in
             DetailHero(detail: detail)
         } content: { detail in
             VStack(alignment: .leading, spacing: Space.section) {

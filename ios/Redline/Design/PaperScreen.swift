@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// A screen opened from a tab, or a tab whose head is a chart rather than a figure: the
-/// same head as the track's, in ink on paper. The title is drawn on the gutter, as on the
-/// track, and the bar's compact title takes over once it has scrolled away. A tab carries
-/// the settings button, as the track does.
+/// A screen on paper: a line above the title when the screen has one, the title drawn on
+/// the gutter, then the head and the page. The bar's compact title takes over once the
+/// drawn title has scrolled away. Today carries the button to the settings.
 struct PaperScreen<Hero: View, Content: View>: View {
     let title: LocalizedStringKey
+    var overline: String?
     var settings = false
     @ViewBuilder var hero: Hero
     @ViewBuilder var content: Content
@@ -16,7 +16,12 @@ struct PaperScreen<Hero: View, Content: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: Space.xxs) {
-                    PageTitle(title: title)
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let overline {
+                            Text(overline).font(.footnote.weight(.semibold)).foregroundStyle(Palette.muted)
+                        }
+                        PageTitle(title: title)
+                    }
                     hero
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -31,7 +36,7 @@ struct PaperScreen<Hero: View, Content: View>: View {
         .toolbar {
             if settings, let openSettings {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Réglages", systemImage: "gearshape", action: openSettings).tint(Palette.ink)
+                    Button("Profil et réglages", systemImage: "person.crop.circle", action: openSettings).tint(Palette.ink)
                 }
             }
         }

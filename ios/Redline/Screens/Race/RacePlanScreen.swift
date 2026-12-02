@@ -7,7 +7,7 @@ struct RacePlanScreen: View {
     let session: NotebookSession
 
     var body: some View {
-        NotebookScreen(title: "Plan de course", session: session, model: ScreenModel(.racePlan), onTrack: false) { view in
+        NotebookScreen(title: "Plan de course", session: session, model: ScreenModel(.racePlan)) { view in
             Kicker(text: [Numbers.text(view.plan.lengthKm) + " km", "D+ \(Int(view.plan.dplusM)) m",
                           view.plan.start.flatMap(Numbers.clock).map { "départ \($0)" }].compactMap { $0 }.joined(separator: ", "))
         } content: { view in
@@ -34,10 +34,6 @@ private struct RacePlanContent: View {
                     Text("Allure à choisir avec le coach : les passages s’afficheront ensuite.")
                         .textRole(.caption).foregroundStyle(Palette.muted)
                 }
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                SectionTitle(text: "Profil", meta: plan.source == .ign ? "altitude IGN" : "altitude du GPX")
-                RaceProfile(plan: plan, full: true).padding(.top, Space.s)
             }
             if let pace { passages(pace) }
             forecastNote
