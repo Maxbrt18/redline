@@ -83,10 +83,32 @@ def test_no_file_keeps_the_defaults():
     ('[routing.N1]\neffort = "turbo"\n', "not a codex effort"),
     ('[agent]\nmodel = "x"\n', r"only \[routing"),
     ('[routing.N1\n', "unreadable"),
+    ('[routing.N1]\nbudget_usd = 0\n', "positive number"),
+    ('[routing.N1]\nbudget_usd = "4"\n', "positive number"),
+    ('[routing.N1]\nfallback = { budget_usd = 4 }\n', "allowed keys"),
 ])
 def test_an_unusable_file_stops_startup(tmp_path, text, refused):
     with pytest.raises(RoutingError, match=refused):
         _from_file(tmp_path, text)
+
+
+def test_every_route_but_the_triage_carries_a_ceiling_above_its_costliest_turn():
+    """The ceiling only stops a runaway loop: the costliest turns the register holds (a
+    heavy review near 3 USD, a deep answer near 2) stay well under it."""
+    plans = RoutingConfig.default("claude").plans
+    assert plans[Route.TRIAGE].primary.budget_usd is None
+    assert plans[Route.HEAVY].primary.budget_usd >= 3 * 2.8
+    assert plans[Route.N3].primary.budget_usd >= 2 * 2.05
+    for plan in plans.values():
+        assert all(spec.budget_usd == plan.primary.budget_usd for spec in plan.fallbacks)
+
+
+def test_a_route_ceiling_is_overridden_for_its_fallback_too(tmp_path):
+    config = _from_file(tmp_path, '[routing.N3]\nbudget_usd = 2.5\n', provider="claude")
+    plan = config.plan(Route.N3)
+    assert [spec.budget_usd for spec in plan.attempts] == [2.5] * len(plan.attempts)
+    assert config.plan(Route.N1).primary.budget_usd == RoutingConfig.default(
+        "claude").plan(Route.N1).primary.budget_usd
 
 
 def test_the_engine_refuses_no_model(tmp_path):

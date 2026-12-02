@@ -82,6 +82,9 @@ CONFINEMENT = ("--restricted", "--strict-mcp-config")
 #: What an autonomous turn may do. A runtime preflight imports it, to reject a new Claude
 #: Code version that blocks the exact shape of a coach CLI call (for instance one that
 #: redirects input from a file).
+#: The `subtype` of the result event of a turn stopped by `--max-budget-usd`.
+BUDGET_EXCEEDED = "error_max_budget_usd"
+
 AUTONOMOUS_PERMISSIONS = (
     *CONFINEMENT,
     "--permission-mode", "dontAsk",
@@ -186,7 +189,8 @@ class ClaudeCodeRunner(RunnerBase):
                                   turn_id=turn_id,
                                   fork_session=can_fork, read_only=spec.read_only,
                                   shell_enabled=spec.shell_enabled,
-                                  structured=spec.structured_reply),
+                                  structured=spec.structured_reply,
+                                  budget_usd=spec.budget_usd),
                     cwd=self._config.vault_path,
                     env=self._agent_env(turn_id),
                     stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -240,6 +244,13 @@ class ClaudeCodeRunner(RunnerBase):
             if killed.is_set():
                 return RunResult(parsed.session,
                                  error=f"Claude watchdog after {spec.timeout} s",
+                                 failure=FailureKind.WATCHDOG, work_started=True)
+            # The ceiling stops the turn as the watchdog does: work has started, no
+            # replay, and the same reply to the athlete.
+            if (parsed.result or {}).get("subtype") == BUDGET_EXCEEDED:
+                log.warning("Claude turn stopped at its %s USD ceiling", spec.budget_usd)
+                return RunResult(parsed.session,
+                                 error=f"Claude budget ceiling of {spec.budget_usd} USD reached",
                                  failure=FailureKind.WATCHDOG, work_started=True)
 
             if returncode == 0 and not parsed.is_error:
@@ -435,7 +446,7 @@ class ClaudeCodeRunner(RunnerBase):
                  model: str | None = None, effort: str | None = None,
                  *, turn_id: str | None = None, fork_session: bool = False,
                  read_only: bool = False, shell_enabled: bool = True,
-                 structured: bool = False) -> list:
+                 structured: bool = False, budget_usd: float | None = None) -> list:
         command = [self._config.claude_bin, "-p",
                    self._personal(with_turn_input(message, turn_id)),
                    "--output-format", "stream-json", "--verbose",
@@ -461,6 +472,8 @@ class ClaudeCodeRunner(RunnerBase):
             command += ["--model", model]
         if effort:
             command += ["--effort", effort]
+        if budget_usd:
+            command += ["--max-budget-usd", f"{budget_usd:g}"]
         if session_id:
             command += ["--resume", session_id]
             if fork_session:

@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from redline.analysis import agent_costs
 from redline.model.vocabulary import CallPurpose
+from redline.service.agent import FailureKind
 from redline.service.claude import ClaudeCodeRunner, consumption
 from redline.storage.repository.agent_calls import CallTally, CallWindow
 
@@ -82,6 +83,20 @@ def test_a_turn_records_its_call_with_the_model_that_answered(make_config, store
     assert (call.provider, call.purpose, call.turn_id, call.psid) == (
         "claude", CallPurpose.TURN, "t-9", "4242")
     assert call.consumption.model == "claude-sonnet-5-5"
+    assert call.consumption.cost_usd == 0.0731
+
+
+def test_a_turn_stopped_at_its_ceiling_is_a_started_turn_the_watchdog_stopped(
+        make_config, store, monkeypatch):
+    stopped = {**RESULT, "subtype": "error_max_budget_usd", "is_error": True, "result": None}
+    monkeypatch.setattr("redline.service.claude.subprocess.Popen",
+                        lambda _command, **_kwargs: _Proc(_stream(stopped)))
+
+    result = _runner(make_config, store).run("4242", "bilan", turn_id="t-9")
+
+    assert (result.failure, result.work_started) == (FailureKind.WATCHDOG, True)
+    assert "ceiling" in result.error
+    [call] = store.calls
     assert call.consumption.cost_usd == 0.0731
 
 

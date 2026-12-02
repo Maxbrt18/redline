@@ -181,6 +181,10 @@ class RunSpec:
     # Typed `{send, text}` reply: an initiative says whether it speaks without any
     # code having to look for a sentinel word in its prose.
     structured_reply: bool = False
+    # The price at API rates past which the provider stops the turn, checked between two
+    # requests; None sets no ceiling. A guard against a runaway tool loop, set well above
+    # what the route normally costs. Codex has no such ceiling and ignores it.
+    budget_usd: float | None = None
 
 
 @dataclass(frozen=True)
