@@ -18,7 +18,6 @@ from redline.model.vocabulary import CallPurpose
 
 from . import clock
 from .agent import (
-    PROACTIVE_REPLY_SCHEMA,
     TRIAGE_SCHEMA,
     AgentActivity,
     Consumption,
@@ -30,7 +29,8 @@ from .agent import (
     Triage,
     live_session,
     parse_triage,
-    structured_reply,
+    reply_schema,
+    typed_reply,
 )
 from .config import Config, sandbox_overrides
 from .prompts import STYLE_PROMPT, TRIAGE_PROMPT, instruction_digest, with_turn_input
@@ -196,7 +196,7 @@ class ClaudeCodeRunner(RunnerBase):
                                   turn_id=turn_id,
                                   fork_session=can_fork, read_only=spec.read_only,
                                   shell_enabled=spec.shell_enabled,
-                                  structured=spec.structured_reply,
+                                  schema=reply_schema(spec),
                                   budget_usd=spec.budget_usd),
                     cwd=self._config.vault_path,
                     env=self._agent_env(turn_id),
@@ -264,12 +264,13 @@ class ClaudeCodeRunner(RunnerBase):
                 if not spec.structured_reply:
                     return RunResult(parsed.session, parsed.full, model=parsed.model)
                 try:
-                    send, text = structured_reply(parsed.structured)
+                    send, text, whole = typed_reply(spec, parsed.structured)
                 except (TypeError, ValueError) as exc:
                     return RunResult(parsed.session,
                                      error=f"sortie Claude hors contrat : {exc}",
                                      failure=FailureKind.IN_FLIGHT, work_started=True)
-                return RunResult(parsed.session, text, silent=not send, model=parsed.model)
+                return RunResult(parsed.session, text, silent=not send, model=parsed.model,
+                                 structured=whole)
 
             last_detail = (parsed.result_text or stderr or "").strip()[:500]
             log.warning("claude failed (attempt %d/%d, code %d, session %s): %s",
@@ -453,13 +454,13 @@ class ClaudeCodeRunner(RunnerBase):
                  model: str | None = None, effort: str | None = None,
                  *, turn_id: str | None = None, fork_session: bool = False,
                  read_only: bool = False, shell_enabled: bool = True,
-                 structured: bool = False, budget_usd: float | None = None) -> list:
+                 schema: dict | None = None, budget_usd: float | None = None) -> list:
         command = [self._config.claude_bin, "-p",
                    self._personal(with_turn_input(message, turn_id)),
                    "--output-format", "stream-json", "--verbose", STABLE_PREFIX,
                    "--append-system-prompt", self._personal(STYLE_PROMPT)]
-        if structured:
-            command += ["--json-schema", json.dumps(PROACTIVE_REPLY_SCHEMA)]
+        if schema is not None:
+            command += ["--json-schema", json.dumps(schema, ensure_ascii=False)]
         if not shell_enabled:
             command += [*CONFINEMENT, "--permission-mode", "dontAsk", "--tools", ""]
         elif read_only:

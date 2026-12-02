@@ -301,7 +301,7 @@ def _confined(command):
 
 
 @pytest.mark.parametrize("options", [
-    {}, {"read_only": True}, {"shell_enabled": False}, {"structured": True}])
+    {}, {"read_only": True}, {"shell_enabled": False}, {"schema": {"type": "object"}}])
 def test_every_turn_is_confined(make_config, options):
     """A turn that wrote `.claude/settings.json` in the vault would otherwise have its
     hooks run by the next call."""

@@ -150,6 +150,9 @@ class RunResult:
     silent: bool = False
     # The model the provider says answered; None when it does not say.
     model: str | None = None
+    # The whole typed output of a run given its own schema (`RunSpec.output_schema`),
+    # parsed by the caller that asked for it; None otherwise.
+    structured: dict | None = None
 
     @property
     def allows_fallback(self) -> bool:
@@ -181,6 +184,10 @@ class RunSpec:
     # Typed `{send, text}` reply: an initiative says whether it speaks without any
     # code having to look for a sentinel word in its prose.
     structured_reply: bool = False
+    # A schema of the caller's own in place of `{send, text}`, as JSON text so that the
+    # spec stays hashable. It still holds `send` and `text`; the caller reads the rest
+    # from `RunResult.structured`.
+    output_schema: str | None = None
     # The price at API rates past which the provider stops the turn, checked between two
     # requests; None sets no ceiling. A guard against a runaway tool loop, set well above
     # what the route normally costs. Codex has no such ceiling and ignores it.
@@ -261,6 +268,29 @@ def structured_reply(raw: object) -> tuple[bool, str]:
     if data["send"] and not text:
         raise ValueError("initiative output asks to send an empty text")
     return (data["send"], text if data["send"] else "")
+
+
+def reply_schema(spec: RunSpec) -> dict | None:
+    """The schema a run's output follows, or None for free prose."""
+    if spec.output_schema is not None:
+        return json.loads(spec.output_schema)
+    return PROACTIVE_REPLY_SCHEMA if spec.structured_reply else None
+
+
+def typed_reply(spec: RunSpec, raw: object) -> tuple[bool, str, dict | None]:
+    """`(send, text, whole output)` of a typed run; raise ValueError if it is unreadable.
+
+    Under the caller's own schema only `send` and `text` are read here: the rest is the
+    caller's to validate, and `send` false still empties the text."""
+    if spec.output_schema is None:
+        send, text = structured_reply(raw)
+        return send, text, None
+    data = json.loads(raw) if isinstance(raw, str) else raw
+    if not isinstance(data, dict) or type(data.get("send")) is not bool:
+        raise ValueError("typed output without its boolean `send`")
+    found = data.get("text")
+    text = found.strip() if isinstance(found, str) else ""
+    return data["send"], text if data["send"] else "", data
 
 
 @dataclass
