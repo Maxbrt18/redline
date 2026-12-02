@@ -16,7 +16,6 @@ from redline.model import paths
 from redline.model.vocabulary import CallPurpose
 
 from .agent import (
-    PROACTIVE_REPLY_SCHEMA,
     TRIAGE_SCHEMA,
     AgentActivity,
     Consumption,
@@ -28,7 +27,8 @@ from .agent import (
     Triage,
     live_session,
     parse_triage,
-    structured_reply,
+    reply_schema,
+    typed_reply,
 )
 from .config import Config, sandbox_overrides
 from .prompts import (
@@ -345,20 +345,22 @@ class CodexRunner(RunnerBase):
                 result = self._turn(
                     psid, thread, with_turn_input(message, turn_id), model=spec.model,
                     effort=spec.effort, timeout=spec.timeout,
-                    output_schema=PROACTIVE_REPLY_SCHEMA if spec.structured_reply else None)
+                    output_schema=reply_schema(spec))
                 self._record_turn(psid, turn_id, thread, result, spec.model, session_mode)
                 response = result.final_response or ""
                 silent = False
+                whole = None
                 if spec.structured_reply:
                     try:
-                        send, response = structured_reply(response)
+                        send, response, whole = typed_reply(spec, response)
                     except ValueError as exc:
                         raise _InFlightError(str(exc)) from exc
                     silent = not send
                 if session_mode is SessionMode.CONTINUE:
                     self._state.set_session(psid, self.provider, thread.id,
                                             instruction_digest(self._config.vault_path))
-                return RunResult(session_id=thread.id, full_text=response, silent=silent)
+                return RunResult(session_id=thread.id, full_text=response, silent=silent,
+                                 structured=whole)
             except _CancelledError:
                 if session_mode is SessionMode.CONTINUE:
                     self._state.clear_session(psid, self.provider)

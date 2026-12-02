@@ -119,6 +119,7 @@ def test_a_week_still_missing_after_the_sunday_review_is_retried_then_failed(mak
     repo.persist_turn.return_value = PersistenceResult(True, invalid=("2026-W40",))
     repo.drain_alerts.return_value = []
     repo.head.return_value = "0123456789abcdef"
+    repo.review_check.return_value = None
     bot = make_bot(repo=repo, agent=FakeAgent(result=RunResult(full_text="Bilan.")))
 
     # A real key anchors the review on its week: with «weekly:test» the expected week

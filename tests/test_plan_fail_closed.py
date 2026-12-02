@@ -250,6 +250,7 @@ def test_sunday_requires_both_the_closing_and_next_week(make_bot):
     repo.active_revision.return_value = context(2)
     repo.weekly_plan_message.return_value = "Programme suivant"
     repo.persist_turn.return_value = PersistenceResult(True)
+    repo.review_check.return_value = None
     bot = make_bot(repo=repo,
                    agent=FakeAgent(result=RunResult(full_text="bilan")))
     bot._respond_proactive(ProactiveJob(psid="4242", kind="weekly", prompt="bilan"))

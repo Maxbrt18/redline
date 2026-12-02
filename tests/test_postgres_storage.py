@@ -3203,3 +3203,18 @@ def test_the_days_of_the_sessions_missed_leave_out_a_strength_routine_done_that_
         "psid": "4242", "message_id": "strength:strength-a", "message": "Renfo A fait",
     }, 8) == "accepted"
     assert store.missed_session_dates() == [dt.date(2026, 8, 11)], "the easy run alone"
+
+
+def test_a_review_is_recorded_with_what_it_read_and_returned(store):
+    turn_id = str(uuid.uuid4())
+    store.record_review(turn_id=turn_id, kind="monthly", period="2030-11", dossier="DOSSIER",
+                        output={"send": True, "quoted_proof": "2030-11-28"},
+                        refusals=[["facts: refused"], []], outcome="applied")
+    store.record_review(turn_id=str(uuid.uuid4()), kind="weekly", period="2030-W48",
+                        dossier="D", output=None, refusals=[], outcome="failed")
+    since = dt.datetime.now(dt.UTC) - dt.timedelta(days=1)
+    [row] = store.review_rows("monthly", since)
+    assert (str(row["turn_id"]), row["period"], row["outcome"]) == (turn_id, "2030-11", "applied")
+    assert row["output"]["quoted_proof"] == "2030-11-28"
+    assert row["refusals"] == [["facts: refused"], []]
+    assert store.review_rows("monthly", dt.datetime.now(dt.UTC) + dt.timedelta(days=1)) == []

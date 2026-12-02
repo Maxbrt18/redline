@@ -23,6 +23,10 @@ PROJECTIONS = (DAILY_CSV, INSTRUMENTS_CSV, STRENGTH_LOG_CSV, CURRENT_PLAN)
 
 DECISIONS = Path("coaching/decisions.md")
 CORRECTIONS = Path("coaching/corrections.md")
+#: The dated proofs of mental endurance, one table row each.
+MENTAL_BANK = Path("coaching/mental-bank.md")
+#: What became of the coach's instructions, one table row each.
+ADHERENCE = Path("coaching/adherence.md")
 #: How each correction is replayed: a scenario of the bench, code, or nothing.
 CORRECTIONS_REPLAY = Path("coaching/corrections-replay.json")
 STRENGTH = Path("coaching/strength.md")

@@ -744,6 +744,39 @@ OPERATIONAL_CHECKS = frozenset({
 })
 
 
+class _Collected(Report):
+    """A report that keeps the failures instead of printing them."""
+
+    def __init__(self) -> None:
+        super().__init__(quiet=True)
+        self.failures: list[str] = []
+
+    def warn(self, label: str, detail: str = "") -> None:
+        self.warned += 1
+
+    def skip(self, label: str, detail: str = "") -> None:
+        self.skipped += 1
+
+    def fail(self, label: str, details) -> None:
+        self.failed += 1
+        self.failures.append(" ; ".join([label, *list(details)[:self.MAX_DETAILS]]))
+
+
+def static_failures(root: Path) -> list[str]:
+    """The failures of the checks that read only the vault's files, one line each: what
+    the service compares before and after it writes notes itself."""
+    report = _Collected()
+    try:
+        loaded = instance_model.load(root)
+    except instance_model.InstanceError as exc:
+        return [" ; ".join([wording.INSTANCE, *str(exc).splitlines()])]
+    vault = Vault(root, markdown_files(root), loaded)
+    for check in CHECKS:
+        if check not in OPERATIONAL_CHECKS:
+            check(vault, report)
+    return report.failures
+
+
 def main() -> int:
     parser = _args.Parser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)

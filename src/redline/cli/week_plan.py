@@ -51,7 +51,6 @@ from redline.model.weekly_plan import (
     as_json,
     gate_reasons,
     now_stamp,
-    patched,
     revision_readback,
     validate,
 )
@@ -164,19 +163,6 @@ EXIT_STALE = 3
 ACTOR = "week-plan-cli"
 
 
-def _patch_base(store, week: str, existing: dict | None) -> dict:
-    """What a patch amends: the active revision, or the engine's draft of a week without
-    one."""
-    if existing is not None:
-        return active(existing)
-    from redline.analysis import weekly_draft
-    found = weekly_draft.frame(store, week, dt.date.today())
-    if found is None:
-        raise InputError(f"{week}: no revision and no cycle version holds the week, nothing "
-                         "to patch (`redline cycle show`)")
-    return weekly_draft.draft(found, now_stamp())
-
-
 def _status(week: str, existing: dict | None, current: dict) -> None:
     """What `check` would say of the plan once `current` is written, so the coach reads it
     in the same call: a due gate waits for the athlete."""
@@ -197,8 +183,8 @@ def _database_command(store, command: str, week: str, optional: bool,
         revision = agent_input.read_json(input_path)
         existing = store.load_plan(week)
         if patch:
-            revision = patched(_patch_base(store, week, existing), revision,
-                               1 if existing is None else len(existing["revisions"]) + 1)
+            revision = plan_revision.patched_revision(store, week, revision, existing,
+                                                      stamp=now_stamp())
         previous, current = plan_revision.checked(
             store, week, revision, existing, stamp=now_stamp(),
             warn=lambda line: print(line, file=sys.stderr))

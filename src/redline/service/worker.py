@@ -35,6 +35,7 @@ from redline.coach.fr.replies import (
 from redline.integrations.speech.contract import AudioClip, Transcriber
 from redline.model import iso_week
 from redline.model import ledger as ledger_model
+from redline.model import review as review_model
 from redline.model.errors import ExternalError, InputError
 from redline.storage import StorageError
 
@@ -87,6 +88,7 @@ from .prompts import (
     HELP_TEXT,
     NOTEBOOK_NOTE,
     PROACTIVE_TRIGGERS,
+    REVIEW_PROMPTS,
     STALE_VAULT_NOTE,
     STRENGTH_REPORT_NOTE,
     active_revision_note,
@@ -97,6 +99,7 @@ from .prompts import (
     gate_note,
     missing_cells_note,
     plan_change_note,
+    review_prompt,
     stale_plan_note,
     strava_snapshot_note,
     timing_note,
@@ -1265,7 +1268,10 @@ class TurnWorker:
             return
         self._run_proactive_agent(job)
 
-    def _run_proactive_agent(self, job: ProactiveJob) -> None:
+    def _run_proactive_agent(self, job: ProactiveJob, *, typed: bool = True) -> None:
+        """Run a proactive job. A weekly or monthly review runs as one typed output the
+        engine writes itself (`service/review.py`); refused twice, or without a frame, it
+        runs as the tool-driven review instead."""
         psid = job.psid
         started = time.monotonic()
         heavy = policy(job.kind).heavy
@@ -1277,8 +1283,12 @@ class TurnWorker:
         # A quality debrief judges the session (criteria, calibration, follow-up), so it runs on
         # the N2 route.
         route = Route.HEAVY if heavy else (Route.N2 if job.quality else Route.N1)
-        run_plan = (self._config.routing.plan(route)
-                    .with_session_mode(mode).with_structured_reply())
+        now_for_plan = self._logical_moment(job, clock.now())
+        check = (self._repo.review_check(psid, job.kind, now_for_plan)
+                 if typed and job.kind in REVIEW_PROMPTS else None)
+        run_plan = self._config.routing.plan(route).with_session_mode(mode)
+        run_plan = (run_plan.with_output_schema(review_model.schema(job.kind))
+                    if check is not None else run_plan.with_structured_reply())
         log.info("Proactive %s running on %s (effort %s, timeout %d s, %s, attempt %d)",
                  job.kind, run_plan.primary.model or "default",
                  run_plan.primary.effort or "default", run_plan.primary.timeout,
@@ -1287,19 +1297,30 @@ class TurnWorker:
         # ending in silence only prompted them to write.
         vault_changed = self._take_vault_moved()
         self._discard_residue()
-        prompt = job.prompt if heavy else self._with_freshness(
-            psid, job.prompt, vault_changed)
+        prompt = (review_prompt(job.kind) if check is not None
+                  else job.prompt if heavy
+                  else self._with_freshness(psid, job.prompt, vault_changed))
         memory = self._state.relationship_context(psid)
         if memory:
             prompt = memory + "\n\n" + prompt
-        now_for_plan = self._logical_moment(job, clock.now())
         prompt, strength_session, required_weeks = self._proactive_prompt(
-            job, prompt, now_for_plan)
+            job, prompt, now_for_plan, dossier=check.frame.dossier if check else None)
         watch = events.Stopwatch()
         outcome = self._turns.execute(
-            psid, prompt, required_weeks=required_weeks, plan=run_plan)
+            psid, prompt, required_weeks=required_weeks, plan=run_plan, check=check)
         self._publish_due = True
         result = outcome.result
+        if check is not None:
+            refused = bool(result.error) and len(check.attempts) >= 2 and check.review is None
+            applied = (not result.error and outcome.persistence is not None
+                       and outcome.persistence.writes_applied)
+            self._repo.record_review(check, outcome.turn_id, "applied" if applied
+                                     else "refused" if refused else "failed")
+            if refused:
+                log.warning("Typed %s review refused twice; the tool-driven review runs "
+                            "instead", job.kind)
+                self._run_proactive_agent(job, typed=False)
+                return
         used_spec = outcome.spec or run_plan.primary
         events.emit("turn.stage", stage="model", kind=job.kind, job_id=job.job_id,
                     turn_id=outcome.turn_id, route=run_plan.route.value,
@@ -1861,9 +1882,10 @@ class TurnWorker:
     def _platform_messages(delivery) -> tuple[tuple[str, str], ...]:
         return tuple((item.message_id, item.text) for item in delivery.messages)
 
-    def _proactive_prompt(self, job: ProactiveJob, prompt: str,
-                          moment: datetime) -> tuple[str, dict | None, tuple]:
-        """Return prompt, strength session and required weeks."""
+    def _proactive_prompt(self, job: ProactiveJob, prompt: str, moment: datetime, *,
+                          dossier: str | None = None) -> tuple[str, dict | None, tuple]:
+        """Return prompt, strength session and required weeks. `dossier`: the engine's
+        frame of a typed review, read in place of the tool-driven review's dossier."""
         current = self._iso_week(moment)
         strength_session: dict | None = None
         required_weeks: tuple[str, ...] = ()
@@ -1881,6 +1903,11 @@ class TurnWorker:
             return prompt, None, (week,)
         if job.kind == "plan_review":
             for extra in (self._repo.coaching_context("N2"), self._repo.cycle_candidates()):
+                if isinstance(extra, str) and extra:
+                    prompt = extra + "\n\n" + prompt
+            return prompt, None, ()
+        if job.kind == "monthly" and dossier is not None:
+            for extra in (self._repo.coaching_context("N2"), dossier):
                 if isinstance(extra, str) and extra:
                     prompt = extra + "\n\n" + prompt
             return prompt, None, ()
@@ -1906,7 +1933,8 @@ class TurnWorker:
             # The review gets its computations done (dossier) and the N2 packet, which carries the
             # rules in force, the deadlines and the capabilities.
             for extra in (self._repo.coaching_context("N2"),
-                          self._repo.weekly_dossier(current)):
+                          dossier if dossier is not None
+                          else self._repo.weekly_dossier(current)):
                 if isinstance(extra, str) and extra:
                     prompt = extra + "\n\n" + prompt
             # The Sunday review PREPARES the next week: it must prove both.

@@ -80,12 +80,23 @@ def _loaded(store: Any, runs: list[permit.Run], groups: dict[int, bool],
 
 def report(store: Any, today: dt.date, week: str | None = None) -> list[str]:
     """The permit block; empty when nothing is sealed or the rulebook declares no permit."""
-    if permit.declared() is None:
+    found = evaluated(store, today)
+    if found is None:
         return []
+    lines, current, _ = found
+    return permit.render(lines, current, week)
+
+
+def evaluated(store: Any, today: dt.date
+              ) -> tuple[list[permit.EfLine], permit.State, list[dict]] | None:
+    """Every easy run of the permit judged, its state and the sealed choices; None when
+    nothing is sealed or the rulebook declares no permit."""
+    if permit.declared() is None:
+        return None
     choices = list(store.permit_choice_rows())
     period = permit.window(choices)
     if period is None:
-        return []
+        return None
     # An easy run's cap is the top of the athlete's Z2: a single source, their HR bounds.
     hr_cap = instance.load(paths.vault_root()).hr_bounds[1]
     rows = ledger.parse_ledger(store)
@@ -113,4 +124,4 @@ def report(store: Any, today: dt.date, week: str | None = None) -> list[str]:
     lines = permit.evaluate(choices, runs, traces, caps, groups, today, hr_cap=hr_cap,
                             envelopes=envelopes, efforts=efforts)
     current = permit.state(lines, store.daily_rows(), today, period)
-    return permit.render(lines, current, week)
+    return lines, current, choices

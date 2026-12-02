@@ -20,6 +20,7 @@ stops a turn that passes it.
 
 from __future__ import annotations
 
+import json
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
@@ -89,6 +90,16 @@ class RoutePlan:
             self,
             primary=replace(self.primary, structured_reply=True),
             fallbacks=tuple(replace(spec, structured_reply=True) for spec in self.fallbacks),
+        )
+
+    def with_output_schema(self, schema: dict) -> RoutePlan:
+        """Every attempt returns an object of `schema`, which holds `send` and `text`."""
+        text = json.dumps(schema, ensure_ascii=False, sort_keys=True)
+        return replace(
+            self,
+            primary=replace(self.primary, structured_reply=True, output_schema=text),
+            fallbacks=tuple(replace(spec, structured_reply=True, output_schema=text)
+                            for spec in self.fallbacks),
         )
 
 

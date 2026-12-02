@@ -6,10 +6,11 @@ import logging
 import uuid
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Protocol
 
 from redline.model import rulebook
 
-from .agent import AgentRunner, RunResult, RunSpec, SessionMode, TurnIdentity
+from .agent import AgentRunner, FailureKind, RunResult, RunSpec, SessionMode, TurnIdentity
 from .prompts import EMPTY_REPLY_NOTE, instruction_digest
 from .routing import RoutePlan
 from .state import StateStore
@@ -30,6 +31,18 @@ class TurnOutcome:
     model_calls: int = 0
 
 
+class OutputCheck(Protocol):
+    """What applies a typed output inside its turn, and says what it refused."""
+
+    def apply(self, result: RunResult, turn_id: str) -> list[str]:
+        """Stage the output's writes; the refusals, empty when all of it went through."""
+        ...
+
+    def correction(self, prompt: str, result: RunResult, refusals: list[str]) -> str:
+        """The prompt of the one run that corrects a refused output."""
+        ...
+
+
 class TurnExecutor:
     """Run, persist or fully abandon a model turn.
 
@@ -46,7 +59,7 @@ class TurnExecutor:
         self._vault_path = Path(vault_path)
 
     def execute(self, psid: str, prompt: str, *, plan: RoutePlan,
-                required_weeks=()) -> TurnOutcome:
+                required_weeks=(), check: OutputCheck | None = None) -> TurnOutcome:
         base_head = self._repo.head()
         turn_id = str(uuid.uuid4())
         self._state.register_turn(turn_id, psid)
@@ -87,6 +100,11 @@ class TurnExecutor:
                     result = continuation
                 else:
                     log.warning("Turn %s without final text, even after a retry", turn_id)
+            if check is not None:
+                result, calls = self._checked(psid, prompt, turn_id, base_head, used_spec,
+                                              result, calls, check)
+                if result.error:
+                    return TurnOutcome(result, None, base_head, turn_id, used_spec, calls)
             try:
                 persisted = self._repo.persist_turn(
                     required_weeks=required_weeks, base_head=base_head, turn_id=turn_id)
@@ -109,6 +127,30 @@ class TurnExecutor:
                 self._repo.abandon_turn(base_head)
                 if used_spec is None or used_spec.session_mode is SessionMode.CONTINUE:
                     self._state.clear_session(psid, self._agent.provider)
+
+    def _checked(self, psid: str, prompt: str, turn_id: str, base_head: str, spec: RunSpec,
+                 result: RunResult, calls: int,
+                 check: OutputCheck) -> tuple[RunResult, int]:
+        """The output applied, or corrected once from a blank state and applied again.
+
+        A refused output leaves nothing behind: its staged writes and its files are reset
+        before the correction runs, and a second refusal fails the turn."""
+        refusals = check.apply(result, turn_id)
+        if not refusals:
+            return result, calls
+        log.warning("Turn %s: typed output refused (%d), one correction", turn_id,
+                    len(refusals))
+        self._reset_for_retry(turn_id, base_head)
+        corrected = self._agent.run(psid, check.correction(prompt, result, refusals),
+                                    turn_id=turn_id, spec=spec)
+        calls += 1
+        if corrected.error:
+            return corrected, calls
+        refusals = check.apply(corrected, turn_id)
+        if not refusals:
+            return corrected, calls
+        return replace(corrected, error="typed output refused twice: " + " | ".join(
+            refusals)[:400], failure=FailureKind.IN_FLIGHT, work_started=True), calls
 
     def read_only(self, psid: str, prompt: str, *, plan: RoutePlan,
                   turn_id: str | None = None) -> RunResult:

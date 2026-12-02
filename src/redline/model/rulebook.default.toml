@@ -89,6 +89,9 @@ persistent_wake_mornings = 3
 pain_no_quality_days = 14
 # ... and a week planned before it targets at least this much less volume (%).
 pain_cut_pct = 30
+# The weekly review prepares, for each long run of the coming week, the prediction that
+# the next morning's trace stays at or below this level; the coach gives its probability.
+long_run_wake_max = 1
 # Rule n4: this many consecutive poor nights remove quality ...
 poor_nights_streak = 3
 # ... as an abnormally high easy-run HR does, for this many days.
