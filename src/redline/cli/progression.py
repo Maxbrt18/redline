@@ -18,6 +18,7 @@ import os
 from pathlib import Path
 
 from redline.analysis import progression_strength
+from redline.cli import _args
 from redline.model import entrypoint, iso_week, paths
 from redline.model.errors import ConfigError
 
@@ -29,7 +30,7 @@ def _week(value: str) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__,
+    parser = _args.Parser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", default=None, type=Path, help="vault root (default: VAULT_PATH)")
     parser.add_argument("--week", type=_week, default=None, metavar="YYYY-WNN",

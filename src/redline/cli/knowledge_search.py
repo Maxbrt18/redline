@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-import argparse
-
+from redline.cli import _args
 from redline.coach.fr import knowledge_search as text
 from redline.model import entrypoint
 from redline.model.knowledge_search import search
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = _args.Parser(description=__doc__)
     parser.add_argument("--query", required=True, help="topic to search")
     parser.add_argument("--limit", type=int, default=6)
     args = parser.parse_args()

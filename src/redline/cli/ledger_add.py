@@ -22,6 +22,7 @@ import sys
 import unicodedata
 from typing import Any
 
+from redline.cli import _args
 from redline.coach.fr import ledger as wording
 from redline.model import (
     agent_input,
@@ -146,7 +147,7 @@ def _zones(store) -> list[str]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
+    parser = _args.Parser(
         description=__doc__.splitlines()[0],
         epilog="Empty = do not pass the option. `?` = asked for, then lost (rpe, pain, "
                "enjoyment only).",

@@ -4,8 +4,23 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import sys
+from typing import NoReturn
 
 from redline.model import iso_week
+
+
+class Parser(argparse.ArgumentParser):
+    """A parser whose usage error prints its whole help, subcommands included.
+
+    The coach runs a command it half remembers: a bare usage line made it ask `--help`
+    in a second call and retry in a third, each one a model request that rereads the whole
+    context. The refusal now carries what the retry needs.
+    """
+
+    def error(self, message: str) -> NoReturn:
+        self.print_help(sys.stderr)
+        self.exit(2, f"{self.prog}: error: {message}\n")
 
 
 def week(value: str) -> str:

@@ -321,7 +321,7 @@ PATCH_HELP = ("--patch: writes only the cited fields and rereads the others from
 
 
 def parser() -> argparse.ArgumentParser:
-    root = argparse.ArgumentParser(description=__doc__)
+    root = _args.Parser(description=__doc__)
     commands = root.add_subparsers(dest="command", required=True)
 
     batch = commands.add_parser(

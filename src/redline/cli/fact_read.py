@@ -9,6 +9,7 @@ import argparse
 import datetime as dt
 from typing import Any
 
+from redline.cli import _args
 from redline.coach.fr import fact_read as wording
 from redline.coach.fr import plan as plan_wording
 from redline.coach.fr import session_labels
@@ -291,7 +292,7 @@ def roadmap(store: Any) -> list[str]:
 
 
 def parser() -> argparse.ArgumentParser:
-    root = argparse.ArgumentParser(description=__doc__)
+    root = _args.Parser(description=__doc__)
     commands = root.add_subparsers(dest="command", required=True)
     question_parser = commands.add_parser("questions")
     question_parser.add_argument("--limit", type=int, default=20)

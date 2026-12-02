@@ -27,6 +27,7 @@ import yaml
 from redline.analysis import hot_cache
 from redline.analysis import ledger as ledger_gauge
 from redline.analysis.progression_strength import coverage
+from redline.cli import _args
 from redline.coach.fr import vault_check as wording
 from redline.model import (
     correction_replay,
@@ -744,7 +745,7 @@ OPERATIONAL_CHECKS = frozenset({
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__,
+    parser = _args.Parser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", default=".", type=Path, help="vault root (default: .)")
     parser.add_argument("--quiet", action="store_true", help="only show failures")

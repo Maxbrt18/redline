@@ -14,6 +14,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from redline.cli import _args
 from redline.coach.fr import decisions as wording
 from redline.model import entrypoint, paths, vault_layout
 
@@ -38,7 +39,7 @@ def find(text: str, query: str) -> list[str]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__,
+    parser = _args.Parser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", type=Path)
     parser.add_argument("--find", metavar="TEXT", required=True)

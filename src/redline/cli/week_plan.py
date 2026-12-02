@@ -30,7 +30,6 @@ prompt.
 
 from __future__ import annotations
 
-import argparse
 import datetime as dt
 import json
 import sys
@@ -271,7 +270,7 @@ def _draft(store, week: str) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = _args.Parser(description=__doc__)
     parser.add_argument("command",
                         choices=("check", "show", "revise", "preview", "variants", "days",
                                  "propose", "draft"))

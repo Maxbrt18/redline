@@ -7,13 +7,14 @@ import argparse
 import datetime as dt
 
 from redline.analysis import grade_hr, ledger, signals
+from redline.cli import _args
 from redline.coach.fr import signals as text
 from redline.model import entrypoint
 from redline.storage import open_store
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=signals.__doc__,
+    parser = _args.Parser(description=signals.__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--weeks", dest="weeks", type=int, default=4)
     args = parser.parse_args()

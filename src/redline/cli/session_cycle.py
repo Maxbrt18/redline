@@ -7,10 +7,10 @@ the end even if the athlete declared nothing before leaving.
 
 from __future__ import annotations
 
-import argparse
 import datetime as dt
 import json
 
+from redline.cli import _args
 from redline.coach.fr import ledger as wording
 from redline.model import (
     agent_input,
@@ -31,7 +31,7 @@ def _submit(store: OperationalStore, command_key: str, kind: str, payload: dict)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = _args.Parser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 
     pending = sub.add_parser("pending")
