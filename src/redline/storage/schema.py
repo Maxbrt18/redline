@@ -1412,6 +1412,31 @@ agent_calls = sa.Table(
     sa.Index("ix_agent_calls_turn_id", "turn_id"),
 )
 
+#: Every weekly and monthly review the engine applied or refused: what the model read,
+#: what it returned and what the engine refused in it, so that a review can be replayed
+#: and a later one can see what an earlier one quoted. Append-only for the service.
+review_records = sa.Table(
+    "review_records", metadata,
+    _id(),
+    sa.Column("athlete_id", sa.Text, sa.ForeignKey("redline.athletes.id"), nullable=False),
+    sa.Column("turn_id", UUID_PK, nullable=False),
+    sa.Column("kind", sa.Text, nullable=False),
+    # The ISO week that closed, or the month (`YYYY-MM`) looked back on.
+    sa.Column("period", sa.Text, nullable=False),
+    sa.Column("dossier", sa.Text, nullable=False),
+    # The last output the model returned; absent when no attempt returned one.
+    sa.Column("output", JSONB(none_as_null=True)),
+    # Every attempt's refusals, in order: an empty last list is an applied review.
+    sa.Column("refusals", JSONB, nullable=False),
+    sa.Column("outcome", sa.Text, nullable=False),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=UTC_NOW),
+    sa.CheckConstraint("kind IN ('weekly','monthly')", name="ck_review_records_kind"),
+    sa.CheckConstraint("outcome IN ('applied','refused','failed')",
+                       name="ck_review_records_outcome"),
+    sa.CheckConstraint("period <> ''", name="ck_review_records_period"),
+    sa.Index("ix_review_records_kind_created_at", "athlete_id", "kind", "created_at"),
+)
+
 handoffs = sa.Table(
     "handoffs", metadata,
     sa.Column("psid", sa.Text, primary_key=True),
