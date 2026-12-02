@@ -507,6 +507,15 @@ class Facts(PainZones):
             return [dict(row) for row in connection.execute(sa.select(ranked).where(
                 ranked.c.rank == 1).order_by(ranked.c.capability_number)).mappings()]
 
+    def capability_history(self) -> list[dict]:
+        """Every capability evaluation, oldest first."""
+        with self.database.engine.connect() as connection:
+            return [dict(row) for row in connection.execute(sa.select(
+                capability_evaluations).where(
+                    capability_evaluations.c.athlete_id == self.athlete_id).order_by(
+                        capability_evaluations.c.evaluated_on,
+                        capability_evaluations.c.created_at)).mappings()]
+
     def thread_rows(self) -> list[dict]:
         with self.database.engine.connect() as connection:
             return [dict(row) for row in connection.execute(sa.select(

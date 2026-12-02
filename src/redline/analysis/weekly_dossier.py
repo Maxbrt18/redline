@@ -93,8 +93,13 @@ def _effects(store: OperationalStore, rows: list, today: dt.date) -> list[str]:
         for effect in effects))]
 
 
-def render(store: OperationalStore, root: Path, week: str, today: dt.date) -> str:
-    """The dossier for week `week` (the one that CLOSES), seen from `today`."""
+def render(store: OperationalStore, root: Path, week: str, today: dt.date, *,
+           typed: bool = False) -> str:
+    """The dossier for week `week` (the one that CLOSES), seen from `today`.
+
+    `typed`: the one-shot review's dossier, whose frame lists the predictions to judge
+    itself (`redline.analysis.review_frame`) and whose context packet already carries the
+    capabilities."""
     rows = ledger.parse_ledger(store)
     instruments = ledger.load_instruments(store)
     above = expected_rpe.above_range(store, rows)
@@ -111,10 +116,12 @@ def render(store: OperationalStore, root: Path, week: str, today: dt.date) -> st
             lines.append(text.NOTHING)
 
     every = store.prediction_rows()
-    typed = [row for row in every
-             if row.get("status") == "open" and row["due_on"] <= today]
-    lines += ["", text.PREDICTIONS_DUE.format(typed=len(typed))]
-    lines.extend(text.PREDICTION_LINE.format(prediction_key=row["prediction_key"], as_date=row["due_on"], statement=str(row.get("statement", ""))[:160]) for row in typed[:MAX_LISTED])
+    if not typed:
+        due = [row for row in every if row.get("status") == "open" and row["due_on"] <= today]
+        lines += ["", text.PREDICTIONS_DUE.format(typed=len(due))]
+        lines.extend(text.PREDICTION_LINE.format(
+            prediction_key=row["prediction_key"], as_date=row["due_on"],
+            statement=str(row.get("statement", ""))[:160]) for row in due[:MAX_LISTED])
     calibration = prediction_model.calibration_lines(every, today)
     lines += ["", text.CALIBRATION]
     lines.extend(calibration or [text.NO_PREDICTION])
@@ -137,9 +144,10 @@ def render(store: OperationalStore, root: Path, week: str, today: dt.date) -> st
     lines += _cycle(store, week, today)
     lines += ["", *_progression(store, root, week, today)]
 
-    capabilities = store.latest_capabilities()
+    capabilities = [] if typed else store.latest_capabilities()
     if capabilities:
         lines += ["", text.CAPABILITIES + " · ".join(
             f"{row['slug']} {row['score']}/{row['scale']}" for row in capabilities)]
-    lines.append(text.FOOTER)
+    if not typed:
+        lines.append(text.FOOTER)
     return "\n".join(lines)

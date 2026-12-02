@@ -130,6 +130,10 @@ RULEBOOK_SCHEMA = Schema("rulebook.toml", [
               note="days without quality from the morning persistence is established"),
         field("pain_cut_pct", int, required=False, minimum=0, maximum=100,
               note="cut of a week planned before persistence was established, in %"),
+        # Optional: absent, the weekly review prepares no prediction for the long runs.
+        field("long_run_wake_max", float, required=False, minimum=0, maximum=10,
+              note="the highest wake trace expected the morning after a long run: the "
+                   "weekly review prepares one prediction per long run on it"),
         field("poor_nights_streak", int, required=False, minimum=2, maximum=7,
               note="consecutive poor nights that remove quality"),
         field("alarm_no_quality_days", int, required=False, minimum=1, maximum=14,
@@ -322,6 +326,7 @@ class Parameters:
     persistent_wake_mornings: int | None = None
     pain_no_quality_days: int | None = None
     pain_cut_pct: int | None = None
+    long_run_wake_max: float | None = None
     poor_nights_streak: int | None = None
     alarm_no_quality_days: int | None = None
     rpe_model_weeks: int | None = None
@@ -466,7 +471,7 @@ def parse(text: str, source: Path) -> Rulebook:
                         "estimate_noise_vdot", "estimate_drift_vdot2_month",
                         "estimate_exponent_sd", "critical_speed_first_threshold_pct",
                         "critical_speed_threshold_low_pct", "critical_speed_threshold_high_pct",
-                        "calibration_band_sd")
+                        "calibration_band_sd", "long_run_wake_max")
            if name in raw}})
     scales = build_scales(payload["scales"])
     problems = []

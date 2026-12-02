@@ -24,6 +24,16 @@ class Conversation(StoreBase):
                 conversation_questions.c.status.in_(("open", "deferred"))).order_by(
                     conversation_questions.c.asked_at.desc()).limit(limit)).mappings()]
 
+    def athlete_messages(self, psid: str, since: dt.datetime) -> list[dict]:
+        """What the athlete wrote since `since`, oldest first."""
+        with self.database.engine.connect() as connection:
+            return [dict(row) for row in connection.execute(sa.select(
+                conversation_messages.c.body, conversation_messages.c.created_at).where(
+                    conversation_messages.c.psid == psid,
+                    conversation_messages.c.role == "athlete",
+                    conversation_messages.c.created_at >= since,
+                ).order_by(conversation_messages.c.created_at)).mappings()]
+
     def conversation_search(self, psid: str, query: str, limit: int = 6) -> list[dict]:
         """Search past messages, with provenance and the immediately adjacent messages."""
         if not psid or not 3 <= len(query.strip()) <= 160 or not 1 <= limit <= 12:
