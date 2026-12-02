@@ -100,8 +100,9 @@ def consumption(payload: dict, model: str | None) -> Consumption | None:
     """What a `claude -p` result says the call consumed; None when it reports nothing.
 
     The result event of `--output-format json` and `stream-json` carries the same fields:
-    the whole invocation's token counts and its price at API rates. Claude already counts
-    cache reads and writes apart from `input_tokens`.
+    the whole invocation's token counts, its price at API rates and its `num_turns`, the
+    model requests it made. Claude already counts cache reads and writes apart from
+    `input_tokens`.
     """
     usage = payload.get("usage")
     cost = payload.get("total_cost_usd")
@@ -109,6 +110,7 @@ def consumption(payload: dict, model: str | None) -> Consumption | None:
         return None
     usage = usage if isinstance(usage, dict) else {}
     duration = payload.get("duration_ms")
+    turns = payload.get("num_turns")
     return Consumption(
         model=model,
         input_tokens=_count(usage, "input_tokens"),
@@ -116,7 +118,8 @@ def consumption(payload: dict, model: str | None) -> Consumption | None:
         cache_read_tokens=_count(usage, "cache_read_input_tokens"),
         cache_write_tokens=_count(usage, "cache_creation_input_tokens"),
         cost_usd=float(cost) if isinstance(cost, int | float) and cost >= 0 else None,
-        duration_ms=duration if isinstance(duration, int) and duration >= 0 else None)
+        duration_ms=duration if isinstance(duration, int) and duration >= 0 else None,
+        requests=turns if isinstance(turns, int) and turns >= 0 else None)
 
 
 @dataclass

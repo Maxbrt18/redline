@@ -17,7 +17,8 @@ class CallTally:
 
     ``route`` is the route of the turn a call belongs to; None for a triage call, or for a
     turn whose identity row is missing. ``cost_usd`` sums the calls that reported a price;
-    ``unpriced_calls`` counts the others (Codex reports none).
+    ``unpriced_calls`` counts the others (Codex reports none). ``requests`` sums the model
+    requests of the ``counted_calls``, the calls that reported them.
     """
 
     purpose: str
@@ -31,6 +32,8 @@ class CallTally:
     output_tokens: int
     cache_read_tokens: int
     cache_write_tokens: int
+    requests: int
+    counted_calls: int
 
 
 @dataclass(frozen=True)
@@ -57,6 +60,8 @@ class AgentCalls(StoreBase):
             sa.func.sum(agent_calls.c.output_tokens).label("output_tokens"),
             sa.func.sum(agent_calls.c.cache_read_tokens).label("cache_read_tokens"),
             sa.func.sum(agent_calls.c.cache_write_tokens).label("cache_write_tokens"),
+            sa.func.coalesce(sa.func.sum(agent_calls.c.requests), 0).label("requests"),
+            sa.func.count(agent_calls.c.requests).label("counted_calls"),
         ).select_from(joined).where(agent_calls.c.created_at >= since).group_by(*keys)
         span = sa.select(
             sa.func.min(agent_calls.c.created_at),
@@ -72,5 +77,6 @@ class AgentCalls(StoreBase):
                       input_tokens=int(row["input_tokens"]),
                       output_tokens=int(row["output_tokens"]),
                       cache_read_tokens=int(row["cache_read_tokens"]),
-                      cache_write_tokens=int(row["cache_write_tokens"]))
+                      cache_write_tokens=int(row["cache_write_tokens"]),
+                      requests=int(row["requests"]), counted_calls=row["counted_calls"])
             for row in rows))

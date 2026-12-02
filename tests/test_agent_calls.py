@@ -12,7 +12,7 @@ from redline.storage.repository.agent_calls import CallTally, CallWindow
 
 RESULT = {
     "type": "result", "result": "ok", "is_error": False, "duration_ms": 8400,
-    "total_cost_usd": 0.0731,
+    "total_cost_usd": 0.0731, "num_turns": 7,
     "usage": {"input_tokens": 1200, "output_tokens": 640,
               "cache_read_input_tokens": 52000, "cache_creation_input_tokens": 3100},
 }
@@ -51,6 +51,13 @@ def test_a_result_event_gives_its_tokens_cost_and_duration():
     assert (spent.cost_usd, spent.input_tokens, spent.output_tokens) == (0.0731, 1200, 640)
     assert (spent.cache_read_tokens, spent.cache_write_tokens) == (52000, 3100)
     assert (spent.duration_ms, spent.model) == (8400, "sonnet")
+    assert spent.requests == 7
+
+
+def test_a_result_without_its_turn_count_leaves_the_requests_unknown():
+    spent = consumption({**RESULT, "num_turns": None}, "sonnet")
+
+    assert spent is not None and spent.requests is None
 
 
 def test_a_result_without_usage_or_cost_reports_nothing():
@@ -113,7 +120,7 @@ NOW = dt.datetime(2030, 6, 30, tzinfo=dt.UTC)
 
 def _tally(route, cost, unpriced=0, **tokens):
     counts = {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0,
-              "cache_write_tokens": 0, **tokens}
+              "cache_write_tokens": 0, "requests": 0, "counted_calls": 0, **tokens}
     return CallTally(purpose="turn", route=route, model="sonnet", calls=2, turns=1,
                      cost_usd=cost, unpriced_calls=unpriced, **counts)
 
@@ -122,14 +129,25 @@ def test_the_projection_divides_by_the_days_the_register_covers():
     window = CallWindow(since=NOW - dt.timedelta(days=30), first_call=NOW - dt.timedelta(days=10),
                         athletes=2, tallies=(_tally("n1", 4.0, input_tokens=100,
                                                     cache_read_tokens=300),
-                                             _tally("heavy", 6.0)))
+                                             _tally("heavy", 6.0, cache_write_tokens=100)))
 
     projection = agent_costs.project(window, NOW)
 
     assert projection.days_covered == 10
     assert projection.per_month_usd == 30.0
     assert projection.per_athlete_month_usd == 15.0
-    assert projection.cache_read_share == 0.75
+    assert (projection.cache_read_share, projection.cache_write_share) == (0.6, 0.2)
+
+
+def test_the_report_gives_the_mean_requests_of_the_calls_that_reported_them():
+    window = CallWindow(since=NOW - dt.timedelta(days=7), first_call=NOW - dt.timedelta(days=7),
+                        athletes=1, tallies=(_tally("heavy", 5.0, requests=62, counted_calls=2),
+                                             _tally("n1", 1.0)))
+
+    heavy, n1 = agent_costs.render(window, NOW).splitlines()[3:5]
+
+    assert heavy.split()[4] == "31.0"
+    assert n1.split()[4] == "-"
 
 
 def test_a_young_register_still_counts_at_least_one_day():

@@ -206,7 +206,9 @@ class Consumption:
     ``input_tokens`` counts only the prompt tokens read neither from nor into the cache:
     the three prompt counts add up to the whole prompt. ``cost_usd`` is the price of the
     call at API rates, reported even when a subscription pays for it; None when the
-    provider reports no price.
+    provider reports no price. ``requests`` counts the model requests the call made, one
+    per tool round trip: each one rereads the whole context, so it is what a long turn
+    costs. None when the provider does not say.
     """
 
     model: str | None
@@ -216,6 +218,7 @@ class Consumption:
     cache_write_tokens: int
     cost_usd: float | None = None
     duration_ms: int | None = None
+    requests: int | None = None
 
 
 @dataclass(frozen=True)
