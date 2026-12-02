@@ -40,8 +40,9 @@ def agent_cli(text: str) -> str:
 
 def turn_input_note(turn_id: str) -> str:
     """The file through which this turn hands a JSON to a CLI (`agent_input.py`)."""
-    return fill(note("turn-input"), path=str(agent_input.turn_path(turn_id)),
-                second=str(agent_input.turn_path(turn_id, "card")))
+    return agent_cli(fill(note("turn-input"), path=str(agent_input.turn_path(turn_id)),
+                          second=str(agent_input.turn_path(turn_id, "card")),
+                          facts=str(agent_input.turn_path(turn_id, "facts"))))
 
 
 def with_turn_input(message: str, turn_id: str | None) -> str:

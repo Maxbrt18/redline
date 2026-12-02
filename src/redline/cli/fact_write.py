@@ -31,6 +31,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import shlex
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
@@ -48,7 +49,7 @@ from redline.model import (
 from redline.model import predictions as prediction_model
 from redline.model import race as race_model
 from redline.model import vocabulary as voc
-from redline.model.errors import InputError
+from redline.model.errors import InputError, StorageError
 
 
 class _Unset:
@@ -323,6 +324,11 @@ def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(description=__doc__)
     commands = root.add_subparsers(dest="command", required=True)
 
+    batch = commands.add_parser(
+        "batch", help="write several facts in one call: --input names a JSON list of "
+                      "fact-write commands, each a command line or a list of arguments")
+    batch.add_argument("--input", help="the JSON list; stdin outside a turn")
+
     daily = commands.add_parser("daily")
     daily.add_argument("--date", type=_args.day, required=True)
     daily.add_argument("--sleep", choices=tuple(voc.Sleep))
@@ -493,12 +499,42 @@ def parser() -> argparse.ArgumentParser:
     return root
 
 
-def main() -> int:
-    args = parser().parse_args()
-    turn_id = agent_input.current_turn()
-    from redline.storage import StorageError, open_store
+def batch_entries(text: str) -> list[argparse.Namespace]:
+    """Every command of a batch file, parsed before any is written.
 
-    store = open_store(ACTOR)
+    The file is a JSON list; each entry is one `fact-write` command, as a command line
+    (`"prediction --key k --outcome true"`) or as its list of arguments. The same parser
+    checks every entry, so a batch accepts exactly what single commands accept, and one
+    unreadable entry refuses the whole batch before anything is written.
+    """
+    try:
+        entries = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise agent_input.AgentInputError(f"--input: unreadable JSON ({exc})") from None
+    if not isinstance(entries, list) or not entries:
+        raise InputError("batch: the file holds a non-empty JSON list of commands")
+    parsed = []
+    for number, entry in enumerate(entries, start=1):
+        if isinstance(entry, str):
+            argv = shlex.split(entry)
+        elif isinstance(entry, list) and all(isinstance(part, str) for part in entry):
+            argv = entry
+        else:
+            raise InputError(f"batch: entry {number} is neither a command line nor a list of "
+                             "arguments")
+        if argv[:1] == ["batch"]:
+            raise InputError(f"batch: entry {number} is itself a batch")
+        try:
+            parsed.append(parser().parse_args(argv))
+        except SystemExit:
+            # argparse already printed the usage of the faulty command on stderr.
+            raise InputError(f"batch: entry {number} refused, nothing written: "
+                             f"{' '.join(argv)[:160]}") from None
+    return parsed
+
+
+def submit(store: Any, args: argparse.Namespace, turn_id: str) -> str:
+    """Write one command and return the line that says what became of it."""
     # The merge precedes the hash: the queued payload stays complete, so `command_key`
     # and `apply_turn_with_receipts` keep the contract they had before `--patch`.
     existing = existing_row(store, args.command, args.key) if getattr(
@@ -519,12 +555,30 @@ def main() -> int:
     except StorageError as exc:
         raise StorageError(f"fact-write: {entity_key} refused: {exc}") from exc
     if submitted.staged:
-        print(wording.STAGED.format(entity_key=entity_key))
+        return wording.STAGED.format(entity_key=entity_key)
     # False = the same row already existed; nothing was written.
-    elif submitted.result is False:
-        print(wording.ALREADY_RECORDED.format(entity_key=entity_key))
-    else:
-        print(wording.RECORDED.format(entity_key=entity_key))
+    if submitted.result is False:
+        return wording.ALREADY_RECORDED.format(entity_key=entity_key)
+    return wording.RECORDED.format(entity_key=entity_key)
+
+
+def main() -> int:
+    args = parser().parse_args()
+    turn_id = agent_input.current_turn()
+    batch = (batch_entries(agent_input.read_text(args.input)) if args.command == "batch"
+             else [args])
+    from redline.storage import open_store
+
+    store = open_store(ACTOR)
+    for number, entry in enumerate(batch, start=1):
+        try:
+            print(submit(store, entry, turn_id))
+        except (InputError, StorageError) as exc:
+            if number == 1:
+                raise
+            # What came before stays written: the refusal says where the batch stopped.
+            raise type(exc)(f"batch: stopped at entry {number}, the {number - 1} before it "
+                            f"went through: {exc}") from exc
     return 0
 
 

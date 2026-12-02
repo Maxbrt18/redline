@@ -414,6 +414,13 @@ def test_every_turn_names_its_own_input_file():
     assert " < " not in note
 
 
+def test_every_turn_names_the_file_of_its_fact_batch():
+    """Each fact written alone costs a model request that rereads the whole context."""
+    note = prompts.turn_input_note("11111111-2222-3333-4444-555555555555")
+    facts = ".agent-tmp/11111111-2222-3333-4444-555555555555-facts.json"
+    assert f"`{prompts.AGENT_CLI} fact-write batch --input {facts}`" in note
+
+
 def test_missing_cells_publish_the_real_one_metric_cli_contract():
     note = prompts.missing_cells_note(
         [{"date": "2026-08-30", "type": "long",

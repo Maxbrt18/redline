@@ -8,8 +8,9 @@ Fais le bilan du dimanche et prépare la semaine suivante.
    verdict sur CHAQUE prédiction échue, adossé au registre, avec
    `redline fact-write prediction --key <clé> --outcome true|false|void`
    (`void` si condition non tenue ou observation absente) et son `--reason` quand
-   elle est réfutée ou void. Plus de dix : les plus en retard d'abord, le reste
-   dimanche prochain. Écris la
+   elle est réfutée ou void ; tous les verdicts partent en un seul
+   `redline fact-write batch` (FICHIER DU TOUR). Plus de dix : les plus en retard
+   d'abord, le reste dimanche prochain. Écris la
    lecture dans le journal ; hot-cache seulement si son résumé change ; une décision
    va dans decisions.md et son propriétaire. Les 4 contrôles du § D de
    `coaching/protocols.md` se lisent chez Strava (`redline strava
