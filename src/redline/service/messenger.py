@@ -9,8 +9,6 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
-from typing import ClassVar
 
 import requests
 
@@ -132,46 +130,16 @@ class MessengerClient:
                 return DeliveryResult.failure(result.detail, delivered, tuple(messages))
         return DeliveryResult.success(delivered, tuple(messages))
 
-    IMAGE_TYPES: ClassVar[dict] = {".png": "image/png", ".jpg": "image/jpeg",
-                                   ".jpeg": "image/jpeg"}
-
-    def send_image(self, psid: str, path: str,
-                   messaging_type: str = "RESPONSE", tag: str | None = None) -> DeliveryResult:
-        """Send an image as an attachment (multipart upload of the Send API).
-        Same philosophy as send_text: retries, never raises."""
-        file = Path(path)
-        mime = self.IMAGE_TYPES.get(file.suffix.lower())
-        if mime is None or not file.is_file():
-            log.error("Image skipped (missing or unknown format): %s", path)
-            return DeliveryResult.failure(f"invalid image: {path}")
-        data = {
-            "recipient": json.dumps({"id": psid}),
-            "messaging_type": messaging_type,
-            "message": json.dumps({"attachment": {"type": "image",
-                                                  "payload": {"is_reusable": False}}}),
-        }
-        if tag:
-            data["tag"] = tag
-        def upload():
-            # The file is reopened on each attempt: the stream is consumed by the upload.
-            with file.open("rb") as handle:
-                return requests.post(self._url, headers=self._headers, data=data,
-                                     files={"filedata": (file.name, handle, mime)},
-                                     timeout=self.UPLOAD_TIMEOUT)
-
-        return self._with_retry(upload, "Image upload", (OSError, requests.RequestException))
-
     ATTEMPTS = 3
     # (connect, read). Meta answers within a second: waiting a minute for a lost
     # response would delay each fragment by up to three minutes.
     TIMEOUT = (5, 10)
-    UPLOAD_TIMEOUT = (5, 60)
 
     def _with_retry(self, send, label: str, catch=requests.RequestException,
                     attempts: int = 0) -> DeliveryResult:
         """Retry on network errors, saturation and transient HTTP failures.
 
-        Shared by text and image sends so the retry policy lives in a single place.
+        Shared by every send so the retry policy lives in a single place.
         """
         attempts = attempts or self.ATTEMPTS
         for attempt in range(1, attempts + 1):

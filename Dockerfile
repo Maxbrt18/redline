@@ -7,8 +7,7 @@ FROM node:22-bookworm-slim AS node
 FROM python:3.12-slim-bookworm
 
 ARG CLAUDE_CODE_VERSION=2.1.296
-ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright \
-    PIP_NO_CACHE_DIR=1 \
+ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
 RUN apt-get update \
@@ -26,9 +25,7 @@ RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 COPY . /opt/redline
 WORKDIR /opt/redline
 RUN python -m venv /opt/.venvs/redline \
-    && /opt/.venvs/redline/bin/pip install -c requirements.txt -e '.[cards,route]' \
-    && /opt/.venvs/redline/bin/python -m playwright install --with-deps chromium \
-    && rm -rf /var/lib/apt/lists/* \
+    && /opt/.venvs/redline/bin/pip install -c requirements.txt -e '.[route]' \
     && install -m 0755 deploy/agent-cli/redline-agent-cli /usr/local/bin/redline-agent-cli \
     && install -D -m 0644 deploy/agent-cli/agent-cli-tools.txt /usr/local/share/redline/agent-cli-tools.txt \
     && useradd --system --uid 10001 --home-dir /var/lib/redline --create-home redline \

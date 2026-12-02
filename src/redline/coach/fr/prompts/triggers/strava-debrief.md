@@ -35,7 +35,6 @@
    les zones d'`athlete/athlete.md`. N'ajoute aucun écart à `gaps`.
    Décision changée : son propriétaire ; sinon la ligne du registre suffit. Une
    CALIBRATION, RPE et réserve connus, ajoute une ligne datée aux Calibrations de
-   sa fiche dans `coaching/workouts/`. La carte des répétitions part seule : n'en génère
-   ni n'en annonce aucune.
+   sa fiche dans `coaching/workouts/`.
 5. La sortie est dans l'instantané. Ne refais pas l'appel fournisseur ; un refus
    d'outil secondaire n'est jamais une panne Strava.

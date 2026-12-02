@@ -1,8 +1,6 @@
-"""The strength card's default caption, and the report the coach reads once it is sent."""
+"""The strength report the coach reads once the athlete sends it."""
 
 from __future__ import annotations
-
-DEFAULT_TEXT = "Ta séance de renfo"
 
 HEAD = "Renfo {type}"
 

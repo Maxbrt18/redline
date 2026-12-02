@@ -63,7 +63,7 @@ def repo():
 @pytest.fixture
 def client():
     client = MagicMock()
-    for method in ("send_text", "send_burst", "send_image", "action"):
+    for method in ("send_text", "send_burst", "action"):
         getattr(client, method).return_value = DeliveryResult.success()
     return client
 
@@ -105,26 +105,6 @@ def test_a_whole_conversation_about_one_bike_ride_repeats_no_program(repo, clien
 
     assert client.send_burst.call_count == 3, "the coach must answer every time"
     assert programs(client) == []
-
-
-def test_the_reactive_path_never_renders_the_plan_card(repo, client, make_bot):
-    """The card said a third time what the prose and the block already said.
-
-    It stays on Sunday, where it publishes a whole week and is the message. Reactively,
-    a revision touches one or two days: the text message is enough.
-    """
-    due_gate = {"id": "g1", "due": "2000-01-01", "when": "before",
-                "holds": ["w33-r1-jour-ef"],
-                "question": "La blessure ?", "on_fail": "rest"}
-    repo.active_revision.side_effect = [context(5), context(
-        6, [session(date=TOMORROW.isoformat())], [due_gate])]
-    bot = make_bot(repo=repo, client=client,
-                   agent=FakeAgent(result=RunResult(full_text="Je décale ton renfo"),
-                                     depth="N2", plan_change=True))
-    bot._respond("4242", "je peux pas jeudi finalement")
-
-    assert programs(client), "a real revision must go out"
-    repo.render_weekly_plan_card.assert_not_called()
 
 
 # ---------------------------------------------------------------- speaking
@@ -329,16 +309,6 @@ def test_applied_facts_do_not_open_the_gate_when_the_plan_is_invalid(
     assert programs(client) == []
     lines = " ".join(call.args[1] for call in client.send_text.call_args_list)
     assert "pas de programme valide pour cette semaine" in lines
-
-
-def test_the_sunday_card_survives_the_reactive_cleanup(repo, client, make_bot):
-    """The Sunday publication keeps its card: it is the entire week, and the only place
-    where the image brings more than the text."""
-    bot = make_bot(repo=repo, client=client,
-                   agent=FakeAgent(result=RunResult(full_text="Bilan de la semaine")))
-    bot._respond_proactive(ProactiveJob(psid="4242", kind="weekly", prompt="bilan"))
-
-    repo.render_weekly_plan_card.assert_called_once()
 
 
 def test_weekly_retry_on_monday_keeps_the_sunday_period(

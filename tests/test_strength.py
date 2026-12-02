@@ -1,4 +1,4 @@
-"""The strength-session capability, sidecar and report."""
+"""The strength-session capability and report."""
 
 import pytest
 
@@ -7,7 +7,7 @@ from redline.service import strength
 
 
 def dose(**data) -> dict:
-    """A dose exactly as chart-strength hands it to the page."""
+    """A dose exactly as the program hands it to the page."""
     return Dose.read(data).payload()
 
 
@@ -48,16 +48,6 @@ def test_validate_session_refuses_missing_or_expired_expiry():
         strength.validate_session({**SESSION, "expires_at": 99}, now=100)
 
 
-def test_sidecar_is_off_without_a_public_base_url(monkeypatch):
-    monkeypatch.delenv("COACH_BASE_URL", raising=False)
-    assert not strength.sidecar_enabled()
-
-
-def test_sidecar_is_enabled_with_only_a_public_base_url(monkeypatch):
-    monkeypatch.setenv("COACH_BASE_URL", "https://coach.test")
-    assert strength.sidecar_enabled()
-
-
 def test_opaque_token_is_fixed_length_url_safe_and_never_embeds_the_session():
     token = strength.new_token()
     assert len(token) == 32
@@ -81,24 +71,6 @@ def test_expiring_snapshot_is_a_deep_immutable_copy():
     assert snapshot["expires_at"] == 1_000 + strength.LINK_TTL_SECONDS
     snapshot["exercises"][0]["name"] = "modifié"
     assert SESSION["exercises"][0]["name"] == "Échauffement"
-
-
-# ------------------------------------------------------------------- sidecar
-
-def test_sidecar_roundtrip(tmp_path):
-    image = tmp_path / "strength-2026-07-25.png"
-    image.write_bytes(b"png")
-    strength.write_sidecar(image, "Renfo A · samedi", SESSION)
-    assert strength.sidecar_for(image).name == "strength-2026-07-25.png.link"
-    assert strength.read_sidecar(image) == ("Renfo A · samedi", SESSION)
-
-
-def test_sidecar_absent_or_not_a_session(tmp_path):
-    image = tmp_path / "card.png"
-    image.write_bytes(b"png")
-    assert strength.read_sidecar(image) is None
-    strength.sidecar_for(image).write_text('{"text":"Renfo","session":"non"}')
-    assert strength.read_sidecar(image) is None
 
 
 # -------------------------------------------------------------------- report

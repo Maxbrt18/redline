@@ -8,8 +8,7 @@ open an issue first, before you spend time on it.
 
 ```bash
 python3.12 -m venv .venv && . .venv/bin/activate
-pip install -c requirements.txt -c requirements-dev.txt -e '.[cards,codex,dev]'
-playwright install chromium
+pip install -c requirements.txt -c requirements-dev.txt -e '.[codex,dev]'
 git config core.hooksPath .githooks
 ```
 

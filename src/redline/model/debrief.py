@@ -483,7 +483,7 @@ def session_reps(laps: Sequence[Lap], session: dict | None) -> list[dict] | None
 
 def quality_card(laps: Sequence[Lap], session: dict | None,
                  date: str = "") -> dict | None:
-    """The `redline chart-workout` payload for a quality session, else None."""
+    """The repetitions of a quality session as the debrief reads them, else None."""
     if session is None or not is_quality(session):
         return None
     reps = session_reps(laps, session)

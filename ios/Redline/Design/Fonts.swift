@@ -1,9 +1,9 @@
 import CoreText
 import SwiftUI
 
-/// Barlow Condensed, the figures' face, shared with the cards: the app bundles the same
-/// WOFF2 files (`src/redline/cards/fonts/`, linked into `Fonts/`), which Core Text reads as
-/// they are. Text keeps the system font.
+/// Barlow Condensed, the figures' face: the app bundles its WOFF2 files (`Fonts/`, under
+/// the SIL Open Font License in `Fonts/OFL.txt`), which Core Text reads as they are. Text
+/// keeps the system font.
 enum Fonts {
     static let bold = "BarlowCondensed-Bold"
     static let semibold = "BarlowCondensed-SemiBold"

@@ -370,13 +370,7 @@ def test_the_race_and_only_alex_s_deadlines_reach_the_course_tab(store):
     write(store, commands.CAPABILITY_EVALUATE, {
         "capability_number": 3, "slug": "cap3-fueling", "need": "Digérer",
         "score": 0, "scale": 5, "status": "red", "evaluated_on": dt.date(2026, 10, 4)})
-    archives = [
-        {"id": "a", "kind": "monthly", "period": "2026-09", "origin": "recovered"},
-        {"id": "b", "kind": "monthly", "period": "2026-09", "origin": "delivery"},
-        *({"id": f"w{n}", "kind": "weekly", "period": f"2026-W{n}", "origin": "delivery"}
-          for n in (37, 38, 39, 40))]
-    view = board(store).race_view(archives)
-    assert [entry["id"] for entry in view["archives"]] == ["b", "w40", "w39", "w38"]
+    view = board(store).race_view()
     assert view["race"]["days"] == 50 and view["race"]["name"] == "TargetRace"
     assert view["race"]["target"] == "<4 h 30"
     labels = [item["label"] for item in view["milestones"]]

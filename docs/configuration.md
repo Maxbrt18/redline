@@ -46,7 +46,7 @@ A test checks that every variable the service reads is in this table.
 |---|---|---|
 | `VAULT_PATH` | required | the vault clone; never the engine checkout |
 | `DATABASE_URL` | required | PostgreSQL, with the `redline_app` role |
-| `REDLINE_STATE_DIR` | `var/` in the checkout | what the service writes outside PostgreSQL: card outbox, attachments, Strava tokens |
+| `REDLINE_STATE_DIR` | `var/` in the checkout | what the service writes outside PostgreSQL: attachments, Strava tokens |
 | `WEBHOOK_HOST` | `127.0.0.1` | the address the HTTP service listens on; `0.0.0.0` in a container |
 | `WEBHOOK_PORT` | `8000` | its port, the one the proxy forwards to |
 | `GIT_REMOTE` | `origin` | the vault's remote |
@@ -95,7 +95,7 @@ A test checks that every variable the service reads is in this table.
 | `STRAVA_VERIFY_TOKEN` | empty | the subscription's verify token, 32 characters or more; empty disables the webhook |
 | `STRAVA_WEBHOOK_SECRET` | empty | the secret segment of the callback URL, 32 characters or more; empty disables the webhook |
 
-### Attachments and cards
+### Attachments and strength reports
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -103,7 +103,6 @@ A test checks that every variable the service reads is in this table.
 | `ATTACHMENT_MAX_BYTES` | 12 MiB | the largest attachment |
 | `ATTACHMENT_TOTAL_BYTES` | 20 MiB | the largest batch |
 | `STRENGTH_REPORTS_PER_DAY` | `8` | strength reports accepted per day |
-| `CHROMIUM_PATH` | Playwright's | a system Chromium, where Playwright ships none |
 
 ### Voice notes
 

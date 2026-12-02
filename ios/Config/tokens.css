@@ -1,14 +1,13 @@
-/* Redline design tokens -- the palette and the faces, and nothing else.
+/* Redline design tokens -- the iOS app's palette, and nothing else.
  *
- * Read by the cards (render.py) and mirrored into the iOS app's palette
- * (tests/ios_contract.py).
+ * tests/ios_palette.py writes the app's colour assets and Design/Palette.swift from
+ * this file; CSS is kept as the notation because it states a colour, its dark twin
+ * and a mix (`color-mix`) in one readable place.
  *
  * TWO PALETTES, ONE SET OF NAMES (« Ligne rouge » system). Both derive
  * from the logo: its red (#d40000) and its warm black. The light one is the
  * default; the dark one applies under data-theme="dark", or when the phone asks
  * for it and nothing pinned the theme.
- *  - The cards pin theme in render.py (CARD_THEME). Switching every card to dark
- *    is that one constant.
  * The dark block is written twice (attribute, then media query) because CSS
  * cannot join an attribute selector and a media query in one rule. Edit both.
  *
@@ -42,8 +41,8 @@
   --red:    #d40000;
   --over:   color-mix(in oklab, var(--red) 58%, var(--ink));
   --brand:  #d40000;
-  /* The app's red line and its one accent colour (iOS app only; the cards
-   * keep --red). Lighter in the dark palette to hold 4.5:1 against the background. */
+  /* The app's red line and its one accent colour. Lighter in the dark palette to hold
+   * 4.5:1 against the background. */
   --accent: #c8102e;
 
   /* Families of a session (run, long run, strength, rest, pain, race): desaturated
@@ -66,7 +65,7 @@
   --tartan-deep: #a50d24;
   --track-flat:  #cd183b;
   --on-track:    #fff6f0;
-  /* The notebook's surfaces (iOS app only): a grouped section on the paper, and the day's
+  /* The notebook's surfaces: a grouped section on the paper, and the day's
    * card once its session is done, with its text and the limit it crossed. */
   --card:          #ffffff;
   --done:          #1a1514;

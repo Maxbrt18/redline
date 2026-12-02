@@ -50,7 +50,6 @@ def test_what_the_sandbox_genuinely_needs_still_gets_through():
         "STRAVA_CLIENT_ID": "42",
         "STRAVA_CLIENT_SECRET": "s3cr3t",
         "REDLINE_TURN_ID": "uuid",
-        "CHROMIUM_PATH": "/usr/bin/chromium",
     }
     assert sandbox_overrides(environ) == {}
 
@@ -126,8 +125,8 @@ def sandbox_side_sources():
 
 def test_every_variable_a_script_reads_survives_the_sandbox():
     """A variable that `scripts/` reads and that `sandbox_overrides` blanks is a silent
-    failure: the script does not crash, it returns a degraded version of its work (for
-    example strength cards without a button, with no log line).
+    failure: the script does not crash, it returns a degraded version of its work, with
+    no log line.
 
     The test keeps no list: it re-reads the sources. Adding an
     `os.environ.get("UN_NOUVEAU_TOKEN")` to a script will fail CI, and the fix is to NAME the
@@ -149,7 +148,7 @@ def test_the_scan_actually_finds_something():
     found = set()
     for source in sandbox_side_sources():
         found |= _names_read_by(source)
-    assert {"DATABASE_URL", "STRAVA_CLIENT_SECRET", "COACH_BASE_URL"} <= found, found
+    assert {"DATABASE_URL", "STRAVA_CLIENT_SECRET", "STRAVA_TOKEN_CACHE"} <= found, found
 
 
 def test_production_secret_file_lives_outside_the_agent_workspace():

@@ -34,8 +34,7 @@ Fais le bilan du dimanche et prépare la semaine suivante.
    --resolves-on <lendemain> --success-if '<=1'`. Elle se solde seule.
    `start_time: HH:MM` si ⟨athlète⟩ a donné l'heure ; sinon laisse le champ absent.
 5. Une preuve datée d'endurance mentale va avec ses mots dans
-   `coaching/mental-bank.md`. Lance `redline vault-check`, corrige, puis
-   `redline chart-week` avec `period` au format YYYY-WNN de la semaine close.
+   `coaching/mental-bank.md`. Lance `redline vault-check` et corrige.
 6. Envoie un bilan court qui fait ressortir ce qui change la semaine. Une question
    seulement si un choix utile reste ouvert, jamais une formule fixe ni un présupposé
    de défaut. Ne demande à ⟨athlète⟩ aucun engagement pour la semaine.

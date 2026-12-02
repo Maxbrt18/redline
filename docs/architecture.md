@@ -10,7 +10,7 @@ the code lost or invented cannot. So the line between the two is drawn on purpos
 | what to say, in what tone | who may talk to the coach, and when it may speak first |
 | what to read before answering | what it is given to read, and how much (the reading level) |
 | which facts to record, which plan to propose | whether those facts and that plan are valid, and applied together |
-| | what is sent: the reply, the canonical plan, the cards, the follow-ups |
+| | what is sent: the reply, the canonical plan, the follow-ups |
 
 Coaching policy itself (the method, the tone, the rules) does not live in the engine.
 It lives in the vault: its `CLAUDE.md`, its notes, and its `rulebook.toml`, the rules
@@ -51,7 +51,7 @@ the notebook and the guided strength session.
 
 Around this core, `src/redline/analysis/` computes over the ledger (load, signals,
 descent, cycles, progression, reviews), `src/redline/integrations/` talks to Strava,
-the weather, IGN altimetry and the speech-to-text provider of voice notes, and `src/redline/cards/` draws the PNG cards and charts.
+the weather, IGN altimetry and the speech-to-text provider of voice notes.
 The layout table of [`AGENTS.md`](../AGENTS.md) lists every package.
 
 ## One owner per fact
@@ -133,7 +133,7 @@ An agent turn is the work of one model, wrapped in a transaction:
 6. The vault notes are committed locally, without network. Then the weeks the reply
    depends on, and every week the turn revised, are reread and validated.
 7. `TurnWorker` decides whether the canonical plan goes with the prose.
-8. `DeliveryService` stores the full envelope (texts, images) in
+8. `DeliveryService` stores the full envelope (its texts) in
    `outbound_deliveries`, then sends it. A retry resends this envelope, never a new turn.
 9. The message moves to `done`. A crash before this point makes it recoverable at the
    next start.
@@ -284,7 +284,7 @@ dose.
 The scheduler turns facts into jobs with a stable key: the Strava debrief, the morning
 message, the weekly and monthly reviews, a check-in after a silence, missing ledger
 cells, the waking trace, a missed session, a premortem, a decision challenge, a race
-countdown, gear wear, the strength card, a correction. `ProactiveKind` in
+countdown, gear wear, the day's strength session, a correction. `ProactiveKind` in
 `src/redline/model/vocabulary.py` holds the full list, and `service/proactive_kinds.py`
 declares per kind how long a job stays relevant, whether it takes the heavy route and
 whether it must speak.
@@ -333,7 +333,7 @@ what the ledger still lacks: ratings, the waking trace, sleep and life load. It 
 everything at read time from the plan and the ledger, and stores no figure of its own.
 It also carries the reorganization of the week, the coach's proposals to take or
 dismiss, habits, the answers to open questions, the race plan, the weather and the
-archive of cards. What it reads is declared in `src/redline/model/notebook_views.py`.
+archive of reviews and strength sessions. What it reads is declared in `src/redline/model/notebook_views.py`.
 Access is a device token, kept in the app's keychain and sent as a bearer token, bought
 with a one-time link that `/carnet` sends over Messenger and the athlete pastes into the
 app; it is revocable from the app or with `/carnet-revoquer`. The server serves no page:
@@ -343,8 +343,9 @@ the app's routes are under `/notebook-api/`, without HTTP cache or CORS.
 
 A strength session in the plan is validated against the vault's exercise and routine
 notes when the revision is written: an unknown exercise blocks the revision, not the
-morning. The card (`/renfo`, or the morning's `strength_card` job) is rendered from the
-typed plan, without the model. The iOS app opens it from Today and guides the session
+morning. Its announcement (`/renfo`, or the morning's `strength_card` job) is a text
+written from the typed plan, without the model, and files the resolved session in the
+notebook. The iOS app opens it from Today and guides the session
 set by set, offline if need be: the link is an opaque token of 192 bits, of which
 PostgreSQL keeps only the hash, valid seven days and revocable. The report it sends
 back is written in one transaction (claim, daily quota, session, message to the coach)

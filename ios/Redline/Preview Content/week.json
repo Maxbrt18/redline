@@ -197,17 +197,5 @@
     }
   ],
   "review": null,
-  "cards": [
-    {
-      "id": "one",
-      "kind": "monthly",
-      "title": "Monthly · 2026-09",
-      "period": "2026-09",
-      "occurred_on": "2026-09-01",
-      "created_at": "2026-09-01 08:00:00+00:00",
-      "origin": "delivery",
-      "has_image": true
-    }
-  ],
   "next": null
 }

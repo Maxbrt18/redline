@@ -206,10 +206,9 @@ class RecordingBot:
 def make_bot(make_config, store):
     """Bot factory: make_bot(agent=FakeAgent(), proactive_min_gap_hours=0).
 
-    The mocks are the ones every caller wired by hand: a repo that pulled nothing and
-    an outbox that held nothing.
+    The mocks are the ones every caller wired by hand: a repo that pulled nothing.
     """
-    def factory(agent=None, repo=None, outbox=None, client=None, attachments=None,
+    def factory(agent=None, repo=None, client=None, attachments=None,
                 transcriber=None, **config):
         if agent is None:
             agent = FakeAgent()
@@ -232,31 +231,22 @@ def make_bot(make_config, store):
             repo.publish.return_value = True
             repo.drain_alerts.return_value = []
             repo.head.return_value = "0123456789abcdef"
-        if outbox is None:
-            outbox = MagicMock()
-            outbox.snapshot.return_value = set()
-            outbox.collect_new.return_value = []
-            outbox.link_for.return_value = None
-            # Returns a LIST: on a bare MagicMock, "nothing to settle" would be truthy and
-            # every bot in the suite would report an imaginary outbox residue.
-            outbox.leftovers.return_value = []
         if client is None:
             client = MagicMock()
             client.send_text.return_value = DeliveryResult.success()
             client.send_burst.return_value = DeliveryResult.success()
-            client.send_image.return_value = DeliveryResult.success()
             client.action.return_value = DeliveryResult.success()
         from redline.service.worker import TurnWorker
         return TurnWorker(client=client,
                         repo=repo, agent=agent, state=store,
-                        config=make_config(**config), outbox=outbox,
+                        config=make_config(**config),
                         attachments=attachments, transcriber=transcriber)
     return factory
 
 
 #: Commands run by hand by the operator, never by the coach nor in its sandbox.
 OPERATOR_TOOLS = frozenset({"evaluate_coaching.py", "evaluate_conversation.py",
-                            "notebook_import.py", "setup_messenger_profile.py"})
+                            "setup_messenger_profile.py"})
 
 
 def load_script(name: str):

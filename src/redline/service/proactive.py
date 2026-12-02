@@ -71,9 +71,6 @@ class ProactiveJob:
     # How many times this job has been claimed so far, this one included: retries
     # are capped on this durable counter.
     attempts: int = 1
-    # Repetition card of a quality session, computed at Strava capture: the service
-    # renders it after the turn instead of leaving it to the model.
-    workout_card: dict | None = None
     # Debrief of a quality session: it commits a judgement, so it never runs at the
     # lightest routing level.
     quality: bool = False
@@ -391,7 +388,5 @@ class ProactiveScheduler:
                             prompt=prompt,
                             priority=bool(record.get("priority")),
                             attempts=int(record.get("attempts", 1)),
-                            workout_card=(snapshot.get("quality_card")
-                                          if isinstance(snapshot, dict) else None),
                             quality=bool(isinstance(snapshot, dict)
                                          and snapshot.get("quality")))

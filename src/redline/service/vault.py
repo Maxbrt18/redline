@@ -5,7 +5,6 @@ from __future__ import annotations
 import contextlib
 import enum
 import hashlib
-import json
 import logging
 import os
 import subprocess
@@ -265,8 +264,7 @@ class VaultRepo:
         }, actor="messenger-delivery")
 
     def _reset_worktree(self) -> None:
-        """`clean -fd` without `-x`: ignored files survive, including `var/`,
-        whose images still await archiving."""
+        """`clean -fd` without `-x`: ignored files survive, including `.agent-tmp/`."""
         self._git("reset", "--hard", "HEAD")
         self._git("clean", "-fd")
 
@@ -614,51 +612,6 @@ class VaultRepo:
         """Render the persisted plan for today, the remaining week, or the full week."""
         return render_plan_message(self.active_revision(week), week,
                                    today=today, since=since, exclude_ids=exclude_ids)
-
-    def render_weekly_plan_card(self, week: str, today: str = "") -> bool:
-        """Render the same active revision into the Messenger outbox."""
-        active = self.active_revision(week)
-        if active is None:
-            return False
-        revision = active["revision"]
-        outbox = engine_paths.outbox_dir()
-        outbox.mkdir(parents=True, exist_ok=True)
-        target = str(outbox / f"plan-{week.lower()}-r{revision}.png")
-        command = cli.argv("chart-plan", "--week", week, "-o", target)
-        if today:
-            command += ["--today", today]
-        try:
-            process = subprocess.run(
-                command, cwd=self._path, env=_view_environment(), capture_output=True,
-                text=True, timeout=PROCESS_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            log.error("Plan card %s not rendered: timeout", week)
-            return False
-        if process.returncode != 0:
-            detail = (process.stderr or process.stdout).strip()[:500]
-            log.error("Plan card %s not rendered: %s", week, detail)
-            return False
-        return True
-
-    def render_workout_card(self, card: dict, activity_id: str) -> bool:
-        """Render the repetitions card of a quality session into the outbox."""
-        outbox = engine_paths.outbox_dir()
-        outbox.mkdir(parents=True, exist_ok=True)
-        target = str(outbox / f"workout-{activity_id}.png")
-        try:
-            process = subprocess.run(
-                cli.argv("chart-workout", "-o", target),
-                cwd=self._path, env=_view_environment(),
-                input=json.dumps(card, ensure_ascii=False), capture_output=True,
-                text=True, timeout=PROCESS_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            log.error("Workout card %s not rendered: timeout", activity_id)
-            return False
-        if process.returncode != 0:
-            detail = (process.stderr or process.stdout).strip()[:500]
-            log.error("Workout card %s not rendered: %s", activity_id, detail)
-            return False
-        return True
 
     def regenerate_views(self) -> None:
         """Rebuild every view; acknowledge projection state only after all succeed."""

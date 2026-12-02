@@ -20,7 +20,6 @@ from .attachments import AttachmentService
 from .config import Config, load_dotenv
 from .messenger import MessengerClient
 from .notebook import NotebookService
-from .outbox import Outbox
 from .postgres_state import PostgresStateStore
 from .proactive import ProactiveScheduler
 from .transcription import build_transcriber
@@ -93,7 +92,7 @@ def main() -> None:
                                Path(config.vault_path), config.coach_base_url,
                                operational=operational_store, instance=config.instance)
     transcriber = build_transcriber(config)
-    bot = TurnWorker(client, repo, agent, state, config, Outbox(paths.outbox_dir()),
+    bot = TurnWorker(client, repo, agent, state, config,
                    attachments=attachments, notebook=notebook, transcriber=transcriber)
     bot.start()
 

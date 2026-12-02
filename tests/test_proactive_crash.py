@@ -11,7 +11,7 @@ from redline.service.worker import TurnWorker
 
 def _bot(store, make_config):
     return TurnWorker(client=MagicMock(), repo=MagicMock(), agent=MagicMock(provider="claude"),
-                    state=store, config=make_config(), outbox=MagicMock())
+                    state=store, config=make_config())
 
 
 def test_a_crashed_proactive_releases_its_job(store, make_config):
@@ -119,7 +119,7 @@ def test_closed_proactive_rechecks_activity_when_called_directly(make_bot, store
     bot._client.send_burst.assert_not_called()
 
 
-def test_card_rendered_while_a_message_arrives_is_kept_out_of_transport(make_bot, store, tmp_path):
+def test_strength_resolved_while_a_message_arrives_is_kept_out_of_transport(make_bot, store):
     from unittest.mock import patch
 
     bot = make_bot()
@@ -127,19 +127,16 @@ def test_card_rendered_while_a_message_arrives_is_kept_out_of_transport(make_bot
         'ready', '2026-09-06', {'title': 'Renfo A'}))
     bot._release_job = MagicMock()
     job = ProactiveJob(psid='4242', kind='strength_card', prompt='', priority=True)
-    target = tmp_path / 'card.png'
 
-    def render(*args, **kwargs):
+    def resolve(*args, **kwargs):
         store.mark_inbound('4242')
-        return target
+        return {'sid': 'renfo-a-2026-09-06', 'date': '2026-09-06', 'title': 'Renfo A'}
 
-    with patch('redline.service.worker.render_strength_artifact', side_effect=render):
+    with patch('redline.service.worker.strength.session_snapshot', side_effect=resolve):
         assert not bot._deliver_strength_card('4242', 'card', job=job)
 
     bot._release_job.assert_called_once_with(job)
-    bot._outbox.archive.assert_called_once_with(target)
     bot._client.send_text.assert_not_called()
-    bot._client.send_image.assert_not_called()
 
 
 def test_deferred_job_can_resume_after_the_conversation_becomes_idle(make_bot, store):

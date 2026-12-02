@@ -1,18 +1,16 @@
-"""The strength-session link: one immutable snapshot, a card and the app to follow it.
+"""The strength session: one immutable snapshot, the link that opens it and its report.
 
 Links carry only an opaque capability (`/s#t=<token>`). The exact prescription lives
 in PostgreSQL and the raw token never does.
 
 Leaf of `redline.service`: it imports only from `redline.model` and `redline.coach`,
-never from the rest of the service. The card script uses it to write a snapshot sidecar,
-while the service alone mints capabilities.
+never from the rest of the service.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 import secrets
 import time
@@ -22,12 +20,11 @@ from pathlib import Path
 from typing import Any
 
 from redline.coach.fr import strength_report as wording
-from redline.model import formats, strength_log
+from redline.model import formats, program, session_kinds, strength_log, vault_layout
 from redline.model import notebook_views as views
 from redline.model.errors import InputError
 
 PAGE_PATH = "/s"
-SIDECAR_SUFFIX = ".link"
 
 NOTE_MAX = 300          # a free-text note the coach will read, not an essay
 REPS_MAX_SETS = 24
@@ -78,45 +75,47 @@ def expiring_snapshot(session: Mapping[str, Any], *, now: int | None = None) -> 
     return snapshot
 
 
-def sidecar_enabled() -> bool:
-    """The card script only needs to know whether the service has a public base URL.
-
-    The service, not the sandboxed agent, owns token generation and persistence.
-    """
-    return bool((os.environ.get("COACH_BASE_URL") or "").strip())
-
-
-def sidecar_for(image: Path) -> Path:
-    """The link file riding alongside a card in the outbox."""
-    return image.with_name(image.name + SIDECAR_SUFFIX)
-
-
-def write_sidecar(image: Path, text: str, session: Mapping[str, Any]) -> Path:
-    """The bubble text and exact prescription awaiting server-side token issuance.
-
-    The bot turns it into a button only after the image has been delivered, so Claude
-    never receives the capability and cannot create a valid link by itself.
-    """
-    path = sidecar_for(image)
-    path.write_text(json.dumps({"text": text, "session": session}, ensure_ascii=False),
-                    encoding="utf-8")
-    return path
+def selection_for(session: Mapping[str, Any], today: str) -> dict:
+    """The program selection a planned strength session resolves to on `today`."""
+    spec = session.get("strength")
+    if not isinstance(spec, dict):
+        raise ValueError("no strength prescription in the plan")
+    routine = session.get("routine")
+    if session.get("workout") != session_kinds.STRENGTH or not routine:
+        raise ValueError(f"strength session without a routine: {session.get('id')}")
+    return {"session": routine, "date": today,
+            "sid": f"{session.get('id', routine)}-{today}", **spec}
 
 
-def read_sidecar(image: Path) -> tuple | None:
-    """(text, session snapshot), or None if there is no usable sidecar."""
-    try:
-        data = json.loads(sidecar_for(image).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if not isinstance(data, dict):
-        return None
-    session = data.get("session")
-    if not isinstance(session, dict) or not session.get("sid"):
-        return None
-    if not isinstance(session.get("exercises"), list) or not session["exercises"]:
-        return None
-    return str(data.get("text") or wording.DEFAULT_TEXT), session
+def page_session(built: dict, history: dict) -> views.StrengthSession:
+    """The resolved session as the app shows it, each exercise with its last result."""
+    def exercise(prescription) -> views.StrengthExercise:
+        data: views.StrengthExercise = {
+            "slug": prescription.slug, "name": prescription.name,
+            "target": prescription.target, "dose": prescription.dose.payload(),
+            "cue": prescription.cue, "equipment": list(prescription.equipment),
+            "load": prescription.load}
+        last = strength_log.human(history.get(prescription.slug) or {})
+        if last:
+            data["last"] = last
+        return data
+
+    page: views.StrengthSession = {
+        "sid": built["sid"], "session": built["session"],
+        "title": built["title"], "rule": built["rule"], "date": built["date"],
+        "duration_min": built["duration_min"], "note": built["note"],
+        "exercises": [exercise(item) for item in built["exercises"]],
+    }
+    if built.get("gate"):
+        page["gate"] = built["gate"]
+    return page
+
+
+def session_snapshot(session: Mapping[str, Any], today: str, root: Path) -> views.StrengthSession:
+    """The immutable prescription of a planned strength session, resolved on `today`."""
+    built = program.load(root).build(selection_for(session, today))
+    history = strength_log.last_by_slug(root / vault_layout.STRENGTH_LOG_CSV)
+    return page_session(built, history)
 
 
 def validate_session(session: dict, *, now: int | None = None) -> None:

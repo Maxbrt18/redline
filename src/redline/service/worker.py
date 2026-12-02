@@ -38,7 +38,7 @@ from redline.model import ledger as ledger_model
 from redline.model.errors import ExternalError, InputError
 from redline.storage import StorageError
 
-from . import clock, events, transcription
+from . import clock, events, strength, transcription
 from .agent import AgentRunner, FailureKind, SessionMode, Triage
 from .attachments import AttachmentError, AttachmentService, is_voice_note
 from .config import Config
@@ -46,12 +46,10 @@ from .delivery import (
     DeliveryReceipt,
     DeliveryService,
     EnvelopeBuilder,
-    ImagePart,
     OutboundEnvelope,
 )
 from .messenger import MessengerClient, TypingIndicator
 from .notebook import NotebookService
-from .outbox import Outbox, OutboxSnapshot
 from .plans import (
     PlanStatus,
     blocked_session_ids,
@@ -106,7 +104,6 @@ from .prompts import (
 )
 from .routing import Route
 from .state import StateStore
-from .strength_artifact import render_strength_artifact
 from .textutils import burst_parts, strip_links
 from .triage_rules import deterministic_triage
 from .turns import TurnExecutor
@@ -167,7 +164,7 @@ class TurnWorker:
 
     def __init__(self, client: MessengerClient, repo: VaultRepo,
                  agent: AgentRunner, state: StateStore, config: Config,
-                 outbox: Outbox, attachments: AttachmentService | None = None,
+                 attachments: AttachmentService | None = None,
                  notebook: NotebookService | None = None,
                  transcriber: Transcriber | None = None) -> None:
         self._client = client
@@ -175,13 +172,12 @@ class TurnWorker:
         self._agent = agent
         self._state = state
         self._config = config
-        self._outbox = outbox
         self._attachments = attachments or AttachmentService(
             Path(config.attachment_dir), max_bytes=config.attachment_max_bytes,
             total_bytes=config.attachment_total_bytes)
         self._transcriber = transcriber
         self._voice_hints = transcription.hints(config.instance)
-        self._delivery = DeliveryService(client, outbox, state, config.coach_base_url, notebook)
+        self._delivery = DeliveryService(client, state, config.coach_base_url, notebook)
         self._turns = TurnExecutor(agent, repo, state, vault_path=config.vault_path)
         self._queue = WorkQueue(config.debounce_seconds, config.debounce_max_seconds)
         self._thread: threading.Thread | None = None
@@ -200,7 +196,6 @@ class TurnWorker:
         self._week_repair_checked = 0.0
 
     def start(self) -> None:
-        self.reconcile_outbox()
         removed = self._attachments.cleanup()
         if removed:
             log.warning("Raw attachments removed after restart: %d", removed)
@@ -239,18 +234,6 @@ class TurnWorker:
         ceiling = (self._config.routing.job_ceiling_seconds(heavy=heavy)
                    + self.STALL_MARGIN_SECONDS)
         return f"one job running for {int(busy)} s" if busy > ceiling else ""
-
-    def reconcile_outbox(self) -> int:
-        """Archive crash leftovers and report them instead of sending stale cards."""
-        leftovers = self._outbox.leftovers()
-        if not leftovers:
-            return 0
-        names = [path.name for path in leftovers]
-        log.error("Outbox: %d image(s) left by a dead turn, never sent: %s",
-                  len(names), ", ".join(names))
-        for path in leftovers:
-            self._outbox.archive(path)
-        return len(names)
 
     @property
     def repo(self) -> VaultRepo:
@@ -749,7 +732,6 @@ class TurnWorker:
                 pro.release_job(record["id"], delay=0)
                 return ""
             absorbed["job"] = record
-            absorbed["workout_card"] = snapshot.get("quality_card")
             absorbed["quality"] = bool(snapshot.get("quality"))
             log.info("Strava activity %s: debrief folded into the reply", record["detail"])
             return (strava_snapshot_note(snapshot) + "\n\n" + debrief_in_reply(
@@ -778,7 +760,6 @@ class TurnWorker:
         resumed = self._resume_reactive(psid, source_key)
         if resumed is not None:
             return resumed
-        outbox_before = self._outbox.snapshot()
         strength_report = any(
             message_id.startswith("strength:") for message_id in message_ids)
         # The sign of life goes out BEFORE triage: the athlete never stares at a mute "Seen"
@@ -869,7 +850,6 @@ class TurnWorker:
         if result.error:
             self._log_incident(
                 "agent", f"The reply could not be produced ({result.failure}): {result.error}")
-            self._discard_outbox(outbox_before)
             if not result.terminal_failure:
                 self._retry_not_before = result.retry_at
                 return False
@@ -917,10 +897,6 @@ class TurnWorker:
             builder.text(line, burst=False, pause_before=True)
         if canonical:
             builder.text(canonical, burst=False, pause_before=True)
-        if absorbed.get("job"):
-            self._render_workout_card(absorbed.get("workout_card"),
-                                      str(absorbed["job"].get("detail") or ""))
-        builder.images(self._outbox, outbox_before)
         builder.meta(
             kind="reactive", turn_id=outcome.turn_id,
             memory="\n---\n".join(part for part in (answer, *lines, canonical) if part),
@@ -1049,10 +1025,6 @@ class TurnWorker:
             # acknowledge, as for partially delivered proactives.
             self._log_incident(f"partial-reply:{source_key}",
                                "The reply was only partly delivered.")
-        if not delivery.attachments_ok:
-            self._log_incident(
-                "reactive-attachment",
-                "The reply went out, but its attachment could not be sent.")
         self._last_reactive_reply = time.time()
         events.emit("turn.stage", stage="deliver", kind=meta.get("kind"),
                     turn_id=meta.get("turn_id") or None,
@@ -1295,7 +1267,6 @@ class TurnWorker:
     def _run_proactive_agent(self, job: ProactiveJob) -> None:
         psid = job.psid
         started = time.monotonic()
-        outbox_before = self._outbox.snapshot()
         heavy = policy(job.kind).heavy
         # A heavy job starts from a blank session. A light proactive starts from a COPY of the
         # conversation: undelivered, it leaves no trace in the main session, so there is never
@@ -1336,7 +1307,6 @@ class TurnWorker:
                     failure=result.failure.value if result.failure else None,
                     attempt=job.attempts)
         if result.error:
-            self._discard_outbox(outbox_before)
             if result.terminal_failure:
                 self._fail_job(job, f"{result.failure.value if result.failure else 'panne'}"
                                     f" : {result.error}")
@@ -1351,14 +1321,12 @@ class TurnWorker:
             # An INITIATIVE that fails never speaks as the coach: it is the service that could not
             # do its job, not the coach having something to say. The incident stays in the
             # operations log.
-            self._discard_outbox(outbox_before)
             self._log_vault_alerts()
             self._buffer_proactive_retry(
                 job, cause=f"write refused: {persisted.detail}")
             return
         canonical, retry_cause = self._proactive_canonical(job, persisted, now_for_plan)
         if retry_cause:
-            self._discard_outbox(outbox_before)
             self._log_vault_alerts()
             self._buffer_proactive_retry(job, cause=retry_cause)
             return
@@ -1366,7 +1334,6 @@ class TurnWorker:
                                                   now_for_plan)
         reply = "" if result.silent else result.full_text.strip()
         if not reply and not canonical:
-            self._discard_outbox(outbox_before)
             self._log_vault_alerts()
             if policy(job.kind).debrief:
                 # A typed silence on an activity the ledger holds is a debrief handled
@@ -1396,31 +1363,13 @@ class TurnWorker:
         message = "\n---\n".join(part for part in (reply, canonical) if part)
         self._log_reply_shape(job.kind, reply, canonical, turn_id=outcome.turn_id)
         builder = self._proactive_builder(job)
-        workout_card = self._render_workout_card(job.workout_card, job.detail)
-        builder.text(message).images(self._outbox, outbox_before)
+        builder.text(message)
         revision_check = self._revision_check(job, now_for_plan) if canonical else None
         builder.meta(kind=job.kind, turn_id=outcome.turn_id, memory=message,
                      strength_card=strength_card, revision_check=revision_check,
-                     plan_card=(self._iso_week(now_for_plan, offset_days=7)
-                                if job.kind == "weekly" and canonical else None),
-                     workout_card=workout_card,
                      check_activity=policy(job.kind).debrief)
         self._send_proactive(job, builder.build())
         log.info("Proactive %s sent in %.0f s", job.kind, time.monotonic() - started)
-
-    def _render_workout_card(self, card: dict | None, activity_id: str) -> dict | None:
-        """Render the repetitions card into the outbox; return the payload if it goes out.
-
-        Deterministic, like the strength card: leaving it to the model's choice let a debrief
-        go out without its card.
-        """
-        if not isinstance(card, dict) or not card.get("reps"):
-            return None
-        if not self._repo.render_workout_card(card, activity_id or "workout"):
-            self._log_incident(f"workout-card:{activity_id}",
-                               "A quality session's debrief goes out without its card.")
-            return None
-        return card
 
     def _proactive_builder(self, job: ProactiveJob) -> EnvelopeBuilder:
         messaging_type, tag = ("UPDATE", None)
@@ -1486,7 +1435,6 @@ class TurnWorker:
                     f"plan-render:{week}",
                     f"Plan {week} valid but not rendered: the review goes out without it.")
                 return "", ""
-            self._repo.render_weekly_plan_card(week)
             return canonical, ""
         if job.kind == "weekly_repair":
             week = job.detail or self._iso_week(moment)
@@ -1559,16 +1507,7 @@ class TurnWorker:
             self._release_job(job)
             return True
         log.info("Initiative %s already written: delivered without a new turn", job.job_id)
-        images: tuple[ImagePart, ...] = ()
-        if stored.meta.get("plan_card") or stored.meta.get("workout_card"):
-            before = self._outbox.snapshot()
-            if stored.meta.get("plan_card"):
-                self._repo.render_weekly_plan_card(str(stored.meta["plan_card"]))
-            self._render_workout_card(stored.meta.get("workout_card"), job.detail)
-            images = tuple(ImagePart(path, self._outbox.link_for(path))
-                           for path in self._outbox.collect_new(before))
-        self._finish_proactive(job, stored.meta,
-                               self._delivery.redeliver(stored, images), now)
+        self._finish_proactive(job, stored.meta, self._delivery.redeliver(stored), now)
         return True
 
     def _finish_proactive(self, job: ProactiveJob, meta: dict,
@@ -1595,12 +1534,6 @@ class TurnWorker:
                 f"The {job.kind} send was only partly delivered: "
                 f"{delivery.detail or 'unknown cause'}.")
             return
-        if not delivery.attachments_ok:
-            # The text is already with the athlete. Replaying the job would duplicate it; the
-            # refused attachment is quarantined and the incident is explicit.
-            self._log_incident(
-                f"proactive-attachment:{job.job_id or job.kind}",
-                f"The {job.kind} send went out without its attachment.")
         self._mark_cells_asked(meta.get("markers") or ())
         if meta.get("check_activity"):
             self._check_activity_recorded(job)
@@ -1763,7 +1696,8 @@ class TurnWorker:
     def _deliver_strength_card(self, psid: str, source_key: str, *,
                                detail: dict | None = None,
                                job: ProactiveJob | None = None) -> bool:
-        """Render and deliver a card from the plan, with no possible call to the agent."""
+        """Announce the day's strength session from the plan, with no possible call to the
+        agent; the notebook files its snapshot."""
         state, today, session = self._strength_card_context(detail)
         if state != "ready":
             if job:
@@ -1779,30 +1713,28 @@ class TurnWorker:
 
         assert session is not None
         try:
-            target = render_strength_artifact(session, self._outbox, today,
-                                              root=Path(self._config.vault_path))
+            snapshot = strength.session_snapshot(session, today, Path(self._config.vault_path))
         except Exception as exc:
-            log.exception("Deterministic strength card rendering failed")
+            log.exception("Strength session resolution failed")
             self._log_incident(
                 f"strength-card:{today}",
-                f"Prescription {session.get('id')} is valid but its rendering failed: "
+                f"Prescription {session.get('id')} is valid but does not resolve: "
                 f"{exc.__class__.__name__}.")
             if job:
-                self._buffer_proactive_retry(job, cause="card rendering failed")
+                self._buffer_proactive_retry(job, cause="session resolution failed")
                 return False
             envelope = (EnvelopeBuilder(psid, source_key)
-                        .text(replies.STRENGTH_CARD_FAILED, burst=False).build())
+                        .text(replies.STRENGTH_FAILED, burst=False).build())
             delivery = self._delivery.deliver(envelope)
             return delivery.text_ok or delivery.delivered_any
 
         title = str(session.get("title") or replies.STRENGTH_TITLE).strip()
-        caption = replies.STRENGTH_CARD.format(title=title)
+        caption = replies.STRENGTH_TODAY.format(title=title)
         if job and self._defer_active_proactive(job):
-            self._outbox.archive(target)
             return False
         envelope = (EnvelopeBuilder(psid, source_key)
                     .text(caption, burst=False)
-                    .image(self._outbox, target).build())
+                    .strength_session(snapshot).build())
         delivery = self._delivery.deliver(envelope)
         self._report_uncertain_delivery(source_key, delivery)
         accepted = delivery.text_ok or delivery.delivered_any
@@ -1814,10 +1746,6 @@ class TurnWorker:
             self._finish_proactive_delivery(
                 job, clock.now(), caption,
                 platform_messages=self._platform_messages(delivery))
-            if not delivery.attachments_ok:
-                self._log_incident(
-                    f"proactive-attachment:{job.job_id}",
-                    "The strength card's text went out without its image.")
             return True
         if accepted:
             self._state.record_outbound(
@@ -1994,12 +1922,6 @@ class TurnWorker:
             f"debrief-unrecorded:{job.detail}",
             "The debrief went out, but the activity's Strava link is missing from the "
             "ledger: it may be recorded under another identity and must be linked.")
-
-    def _discard_outbox(self, before: OutboxSnapshot) -> None:
-        """Archive the artifacts produced by a turn that will not be delivered."""
-        for path in self._outbox.collect_new(before):
-            log.info("Image discarded (no text output): %s", path.name)
-            self._outbox.archive(path)
 
     def _run_command(self, psid: str, command: str, *,
                      message_ids: tuple[str, ...] = ()) -> bool:

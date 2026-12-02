@@ -157,14 +157,13 @@ def seed_walk(store):
 
 
 def seed_archives(archive, psid):
-    def card(slot, kind, period, day):
+    def entry(slot, kind, period, day):
         return {"slot": slot, "kind": kind, "title": slot, "period": period, "origin": "recovered",
                 "occurred_on": day, "body": ""}
-    archive.save_many(psid, "contract:cards", [
-        card("review", "weekly", SEEDED_WEEK, dt.date(2026, 10, 11)),
-        card("august", "monthly", "2026-09", dt.date(2026, 10, 1)),
-        card("strength", "strength", "2026-10-06", dt.date(2026, 10, 6)),
-        card("other", "other", "", dt.date(2026, 10, 7))])
+    archive.save_many(psid, "contract:archives", [
+        entry("review", "weekly", SEEDED_WEEK, dt.date(2026, 10, 11)),
+        entry("august", "monthly", "2026-09", dt.date(2026, 10, 1)),
+        entry("strength", "strength", "2026-10-06", dt.date(2026, 10, 6))])
 
 
 @needs_database

@@ -180,10 +180,7 @@ def test_text_that_merely_mentions_the_strength_command_is_not_a_command():
     assert job.text == "Tu peux m'expliquer la renfo de demain ?"
 
 
-def test_exact_strength_command_is_deterministic_and_idempotent(
-        make_bot, monkeypatch, tmp_path):
-    from redline.service.outbox import Outbox
-
+def test_exact_strength_command_is_deterministic_and_idempotent(make_bot, monkeypatch):
     today = __import__("datetime").date.today().isoformat()
     context = ({
         "revision": 4,
@@ -194,27 +191,22 @@ def test_exact_strength_command_is_deterministic_and_idempotent(
         }],
         "gates": [],
     })
-    outbox = Outbox(tmp_path / "outbox")
-
-    def render(session, selected_outbox, day, *, root):
-        target = selected_outbox.target(f"strength-{day}.png")
-        target.write_bytes(b"png")
-        return target
-
-    monkeypatch.setattr("redline.service.worker.render_strength_artifact", render)
+    monkeypatch.setattr("redline.service.worker.strength.session_snapshot",
+                        lambda session, day, root: {"sid": f"{session['id']}-{day}",
+                                                    "date": day, "title": "Renfo A"})
     agent = FakeAgent()
     client = MagicMock()
     from redline.service.messenger import DeliveryResult
     client.send_text.return_value = DeliveryResult.success()
-    client.send_image.return_value = DeliveryResult.success()
-    bot = make_bot(agent=agent, client=client, outbox=outbox)
+    bot = make_bot(agent=agent, client=client)
     bot._repo.active_revision.return_value = context
 
     assert bot._run_command("4242", "/renfo", message_ids=("mid-renfo",))
     assert bot._run_command("4242", "/renfo", message_ids=("mid-renfo",))
 
     assert agent.calls == []
-    assert client.send_image.call_count == 1
+    assert client.send_text.call_count == 1
+    assert "Renfo A" in client.send_text.call_args.args[1]
 
 
 def test_strength_command_never_translates_an_invalid_plan_to_no_session(make_bot):

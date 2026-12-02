@@ -1,4 +1,5 @@
-"""The notebook classifies artifacts without reading their prose and re-reads the plan first."""
+"""The notebook files reviews and strength sessions without reading their prose, and
+re-reads the plan first."""
 
 import datetime as dt
 from unittest.mock import MagicMock
@@ -6,11 +7,9 @@ from unittest.mock import MagicMock
 import pytest
 from conftest import ENGINE_ROOT
 
-from redline.cards import archive
 from redline.service import clock
 from redline.service.delivery import EnvelopeBuilder
 from redline.service.notebook import NotebookService, period_day, review_period
-from redline.service.outbox import Outbox
 from redline.service.plans import PlanStatus
 
 
@@ -23,33 +22,41 @@ def test_periods_belong_to_the_job_even_when_it_retries_next_month():
         period_day('weekly', '2026-W99', dt.date.today())
 
 
-def test_capture_freezes_image_and_message_before_outbox_pruning(tmp_path):
-    outbox = Outbox(tmp_path)
-    image = outbox.target('week.png')
-    image.write_bytes(b'original')
-    archive.write(image, kind='weekly', title='W39', period='2026-W39')
+def test_capture_files_the_review_text_under_the_jobs_period():
     store = MagicMock()
     store.source_entries.return_value = []
     notebook = NotebookService(store, MagicMock(), MagicMock(), ENGINE_ROOT, 'https://coach.test')
-    envelope = EnvelopeBuilder('4242', 'proactive:weekly:2026-W39').text('Le bilan exact').image(outbox, image).build()
+    envelope = EnvelopeBuilder('4242', 'proactive:weekly:2026-W39').text('Le bilan exact').build()
     notebook.capture(envelope)
-    saved = store.save_many.call_args.args[2][0]
-    outbox.archive(image)
-    assert saved['image'] == b'original'
+    [saved] = store.save_many.call_args.args[2]
+    assert saved['kind'] == 'weekly'
     assert saved['body'] == 'Le bilan exact'
     assert saved['period'] == '2026-W39'
     assert saved['occurred_on'] == dt.date(2026, 9, 27)
-    assert not image.exists()
     store.source_entries.return_value = ['id-existant']
     assert notebook.capture(envelope) == ['id-existant']
 
 
-def test_stale_metadata_cannot_label_a_replaced_image(tmp_path):
-    image = tmp_path / 'week.png'
-    image.write_bytes(b'old')
-    archive.write(image, kind='weekly', title='W39', period='2026-W39')
-    image.write_bytes(b'new')
-    assert archive.read(image) == {}
+def test_capture_files_the_announced_strength_session_with_its_snapshot():
+    store = MagicMock()
+    store.source_entries.return_value = []
+    notebook = NotebookService(store, MagicMock(), MagicMock(), ENGINE_ROOT, 'https://coach.test')
+    session = {'sid': 'w36-renfo-a-2026-09-06', 'date': '2026-09-06', 'title': 'Renfo A'}
+    envelope = (EnvelopeBuilder('4242', 'proactive:strength-card:x').text('Ton renfo du jour')
+                .strength_session(session).build())
+    notebook.capture(envelope)
+    [saved] = store.save_many.call_args.args[2]
+    assert saved['kind'] == 'strength'
+    assert saved['snapshot'] == session
+    assert saved['occurred_on'] == dt.date(2026, 9, 6)
+
+
+def test_an_ordinary_reply_leaves_nothing_in_the_notebook():
+    store = MagicMock()
+    store.source_entries.return_value = []
+    notebook = NotebookService(store, MagicMock(), MagicMock(), ENGINE_ROOT, 'https://coach.test')
+    assert notebook.capture(EnvelopeBuilder('4242', 'reactive:1').text('Oui').build()) == []
+    store.save_many.assert_not_called()
 
 
 def test_current_never_launches_a_stale_or_held_plan(monkeypatch):

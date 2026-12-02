@@ -1,4 +1,4 @@
-"""The repetitions card, built by the service from the Strava laps."""
+"""The repetitions of a quality session, read by the service from the Strava laps."""
 
 from redline.model import debrief
 from redline.model.activity import Lap
@@ -120,22 +120,19 @@ def test_a_single_effort_or_no_laps_gives_no_card():
 
 # ------------------------------------------------------------------ the bot
 
-import time  # noqa: E402
 from datetime import time as dtime  # noqa: E402
 from unittest.mock import MagicMock  # noqa: E402
 
 from conftest import FakeAgent  # noqa: E402
 
 from redline.service.agent import RunResult  # noqa: E402
-from redline.service.outbox import Outbox  # noqa: E402
 from redline.service.proactive import ProactiveJob, ProactiveScheduler  # noqa: E402
 from redline.service.vault import PersistenceResult  # noqa: E402
 
 CARD = debrief.quality_card(THRESHOLD_ON_THE_15TH, THRESHOLD, "15/10")
 
 
-def _bot(make_bot, tmp_path):
-    outbox = Outbox(tmp_path / "outbox")
+def _bot(make_bot):
     repo = MagicMock()
     repo.sync.return_value = False
     repo.is_clean.return_value = True
@@ -146,51 +143,23 @@ def _bot(make_bot, tmp_path):
     repo.drain_alerts.return_value = []
     repo.head.return_value = "0123456789abcdef"
     repo.activity_recorded.return_value = True
-
-    def render(card, activity_id):
-        outbox.target(f"workout-{activity_id}.png").write_bytes(b"\x89PNG")
-        return True
-
-    repo.render_workout_card.side_effect = render
     agent = FakeAgent(result=RunResult(full_text="Quatre montées régulières, bravo."))
     # A window open all day: the test does not depend on the hour it runs at.
-    return (make_bot(agent=agent, repo=repo, outbox=outbox,
-                     proactive_active_start=dtime(0, 0)), agent, repo)
+    return (make_bot(agent=agent, repo=repo, proactive_active_start=dtime(0, 0)),
+            agent, repo)
 
 
-def test_the_job_carries_the_card_and_the_quality_flag_from_the_snapshot():
+def test_the_job_carries_the_quality_flag_from_the_snapshot():
     job = ProactiveScheduler._job("4242", {
         "id": "strava:1", "kind": "strava_debrief", "detail": "1",
         "snapshot": {"activity": {"id": 1}, "quality": True, "quality_card": CARD}})
-    assert job.quality and job.workout_card == CARD
+    assert job.quality
 
 
-def test_a_quality_debrief_sends_its_card_without_the_model(make_bot, store, tmp_path):
-    bot, agent, repo = _bot(make_bot, tmp_path)
-    store.proactive.enqueue_job("strava:1", "strava_debrief", "90000000005",
-                                time.time() - 1)
-    record = store.proactive.claim_due_job(time.time())
-
-    bot._respond_proactive(ProactiveJob(
-        psid="4242", kind="strava_debrief", prompt="débriefe", job_id=record["id"],
-        detail=record["detail"], workout_card=CARD, quality=True))
-
-    repo.render_workout_card.assert_called_once_with(CARD, "90000000005")
-    assert bot._client.send_image.called
-    assert "chart-workout" not in agent.calls[0]["message"]
-
-
-def test_a_quality_debrief_runs_on_the_judgement_route(make_bot, tmp_path):
-    bot, agent, _ = _bot(make_bot, tmp_path)
+def test_a_quality_debrief_runs_on_the_judgement_route(make_bot):
+    bot, agent, _ = _bot(make_bot)
     bot._respond_proactive(ProactiveJob(psid="4242", kind="strava_debrief",
                                         prompt="p", quality=True))
     bot._respond_proactive(ProactiveJob(psid="4242", kind="strava_debrief", prompt="p"))
     # Codex in the tests: N2 = Sol, N1 = Luna.
     assert [call["model"] for call in agent.calls] == ["gpt-6-sol", "gpt-6-luna"]
-
-
-def test_an_easy_run_debrief_renders_no_card(make_bot, tmp_path):
-    bot, _, repo = _bot(make_bot, tmp_path)
-    bot._respond_proactive(ProactiveJob(psid="4242", kind="strava_debrief", prompt="p",
-                                        detail="1"))
-    repo.render_workout_card.assert_not_called()

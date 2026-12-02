@@ -21,8 +21,8 @@ enum DemoNotebook {
 }
 
 /// Answers each route with the fixture of the same name; `week/<label>` and
-/// `session/<id>` share one fixture each, every card is `entry`, and every card's image
-/// is `card.png`, a sample card of the engine. A write is accepted and changes nothing.
+/// `session/<id>` share one fixture each, and every archive is `entry`. A write is accepted
+/// and changes nothing.
 /// Every strength link opens the `strength-session` fixture, and its report is accepted.
 struct DemoTransport: HTTPTransport {
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
@@ -45,7 +45,7 @@ struct DemoTransport: HTTPTransport {
         } else if path == "plan/proposal" {
             "plan-proposal"
         } else if parts.first == "entries" && parts.count > 1 {
-            parts.count > 2 ? "card" : "entry"
+            "entry"
         } else {
             parts.first ?? ""
         }
@@ -53,7 +53,7 @@ struct DemoTransport: HTTPTransport {
     }
 
     private func answer(_ request: URLRequest, name: String) async throws -> (Data, URLResponse) {
-        let fixture = Bundle.main.url(forResource: name, withExtension: name == "card" ? "png" : "json")
+        let fixture = Bundle.main.url(forResource: name, withExtension: "json")
         try await Task.sleep(for: .milliseconds(300))
         var body = fixture.flatMap { try? Data(contentsOf: $0) } ?? Data(#"{"error": "Pas de démo pour cette page."}"#.utf8)
         if name == "today" { body = DemoDay.variant(of: body) }

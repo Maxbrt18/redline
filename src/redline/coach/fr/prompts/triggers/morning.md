@@ -15,7 +15,7 @@ Prépare le mot du matin.
    depuis le programme : type, cible, plafond, zones et consigne de chaque
    séance, ou "rien de prévu". Ne le redis pas, même reformulé : commente
    seulement ce que ce bloc ne dit pas, et s'il dit déjà tout, ne parle pas de la
-   séance. Un jour de renfo, le service génère et joint la carte depuis
+   séance. Un jour de renfo, le service annonce lui-même la séance depuis
    la prescription `strength` du plan. Lis `coaching/strength.md` pour le RAISONNEMENT
    lors d'une révision (quelle variante, quelle dose, quel garde-fou) ; n'en redécide
    rien au moment de la livraison.

@@ -134,7 +134,6 @@ class NotebookStore:
             rows = connection.execute(sa.select(
                 entries.c.id, entries.c.kind, entries.c.title, entries.c.period,
                 entries.c.occurred_on, entries.c.created_at, entries.c.origin,
-                entries.c.image.is_not(None).label("has_image"),
             ).where(*filters).order_by(
                 entries.c.occurred_on.desc(), entries.c.created_at.desc(), entries.c.id
             ).offset(offset).limit(limit)).mappings()
@@ -147,13 +146,12 @@ class NotebookStore:
                 row[key] = str(row[key])
         return row
 
-    def get(self, psid: str, entry_id: str, *, image: bool = False) -> dict | None:
+    def get(self, psid: str, entry_id: str) -> dict | None:
         try:
             identity = uuid.UUID(entry_id)
         except ValueError:
             return None
-        columns = ([entries.c.image, entries.c.image_type] if image else
-                   [column for column in entries.c if column.name not in {"image", "psid"}])
+        columns = [column for column in entries.c if column.name != "psid"]
         with self.database.engine.connect() as connection:
             row = connection.execute(sa.select(*columns).where(
                 entries.c.id == identity, entries.c.psid == psid, self._visible(),
