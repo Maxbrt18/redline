@@ -723,6 +723,44 @@ def active(plan: dict) -> dict:
     return plan["revisions"][-1]
 
 
+#: What a revision says about itself rather than about the week: a patched revision never
+#: inherits them, so the coach states its own reason, evidence, changes and decision, and
+#: the engine stamps the rest (`plan_revision.checked`).
+OWN_FIELDS = frozenset({"revision", "computed_at", "reason", "evidence", "changes",
+                        "decision", "state_snapshot", "draft"})
+
+#: The key that removes a session from a patched revision.
+REMOVE = "remove"
+
+
+def patched(base: dict, patch: dict, number: int) -> dict:
+    """The revision `number` made of `base` and the fields `patch` names.
+
+    Week-level fields absent from the patch are kept; the base's own fields are not
+    (`OWN_FIELDS`). A patched session is merged field by field onto the base session of
+    the same `id`; an unknown `id` adds a session, and `"remove": true` drops one. A
+    revision then goes through the same checks as a full one: the patch only spares the
+    coach from rewriting what does not change.
+    """
+    if not isinstance(patch, dict):
+        raise SchemaError(["patch: a JSON object"])
+    revision = {key: value for key, value in base.items() if key not in OWN_FIELDS}
+    revision.update({key: value for key, value in patch.items() if key != "sessions"})
+    revision["revision"] = number
+    sessions = {session["id"]: dict(session) for session in base["sessions"]}
+    for item in patch.get("sessions") or []:
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+            raise SchemaError(["patch: each session names its `id`"])
+        if item.get(REMOVE) is True:
+            if sessions.pop(item["id"], None) is None:
+                raise SchemaError([f"patch: no session {item['id']} to remove"])
+            continue
+        sessions.setdefault(item["id"], {}).update(
+            {key: value for key, value in item.items() if key != REMOVE})
+    revision["sessions"] = list(sessions.values())
+    return revision
+
+
 def scheduled(sessions: list[dict]) -> list[dict]:
     """What is on the program: everything except what was cancelled.
 

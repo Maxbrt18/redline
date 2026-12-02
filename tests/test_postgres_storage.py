@@ -2254,6 +2254,42 @@ def test_a_revision_that_cancels_a_session_without_a_typed_premise_is_refused(ou
     assert stored["restriction"] == {"rule": "n3", "fact": "observation:2026-08-04-reveil"}
 
 
+def test_a_patched_revision_is_written_whole_and_says_its_status(outside_the_cycle, store,
+                                                                 monkeypatch, capsys):
+    """The coach names what changes; the stored revision is complete, checked like a full
+    one, and the same call says what `check` would."""
+    import io
+    import json
+
+    from conftest import load_script
+    from test_weekly_plan import frozen_clock, session, written_today
+
+    cli = load_script("week-plan")
+    frozen_clock(monkeypatch, cli)
+    monkeypatch.delenv("REDLINE_TURN_ID", raising=False)
+    monday, thursday = session(), session("w32-jeu-ef", date="2026-08-06")
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(
+        written_today(number=1, sessions=[monday, thursday]))))
+    assert cli._database_command(store, "revise", "2026-W32", False) == 0
+    capsys.readouterr()
+
+    patch = {"reason": "réveil à 3/10", "evidence": ["observation:2026-08-04-reveil"],
+             "decision": {"by": "request", "alternatives": []},
+             "changes": [{"session_id": "w32-jeu-ef", "fields": ["status"],
+                          "trigger": "observation:2026-08-04-reveil",
+                          "context": "réveil à 3/10", "rule": "douleur persistante",
+                          "restriction": {"rule": "n3",
+                                          "fact": "observation:2026-08-04-reveil"}}],
+             "sessions": [{"id": "w32-jeu-ef", "status": "cancelled"}]}
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(patch)))
+    assert cli._database_command(store, "revise", "2026-W32", False, patch=True) == 0
+
+    stored = store.load_plan("2026-W32")["revisions"][1]
+    assert stored["revision"] == 2 and stored["volume_target_km"] == 30.0
+    assert [item["status"] for item in stored["sessions"]] == ["planned", "cancelled"]
+    assert "2026-W32" in capsys.readouterr().out.splitlines()[-1]
+
+
 def test_a_plan_readback_shows_each_run_gap_to_the_month_without_blocking(outside_the_cycle,
         store, monkeypatch, capsys):
     """No fixed percentage: the readback shows each run's gap to the longest run of the

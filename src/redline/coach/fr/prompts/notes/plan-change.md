@@ -10,7 +10,10 @@ fait qui te manque peut renverser la décision, (3) une réponse ordinaire, y co
 une information réelle ne justifie aucun changement du programme. Le triage ne vaut
 jamais autorisation de modifier. Une exploration demandée peut utiliser
 `redline week-plan preview` : même validation que revise, sans préparer ni
-enregistrer de changement. Pour une disponibilité qui déplace des séances,
+enregistrer de changement. `revise` et `preview` prennent `--patch` : le JSON ne porte
+que ce qui change (`reason`, `evidence`, `decision`, `changes` et les séances qui
+diffèrent, par `id` ; `"remove": true` en retire une), le reste vient de la révision
+active. Pour une disponibilité qui déplace des séances,
 `redline week-plan variants --input <jours>` calcule sans IA les placements qui
 respectent les filtres, classés, avec ce que chacun plie : pars de ces variantes plutôt
 que d'en inventer une ; `redline week-plan days` montre les jours déjà déclarés

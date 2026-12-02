@@ -1,6 +1,6 @@
 Prépare le mot du matin.
-1. Résous et valide la révision active avec `redline week-plan show/check`. Si un
-   gate tombe aujourd'hui, examine les réponses et le registre avant de demander
+1. La RÉVISION ACTIVE en tête de ce message fait foi, contrôles dus compris : ne
+   relance ni `redline week-plan show` ni `check`. Si un gate tombe aujourd'hui, examine les réponses et le registre avant de demander
    seulement ce qui manque. Aucune relance de certitude ; ne lève jamais un gate sans preuve.
 2. Au réveil même, s'il y a une séance de la veille dont la référence n'est pas déjà
    capturée ce matin, demande directement la référence qualitative de douleur laissée

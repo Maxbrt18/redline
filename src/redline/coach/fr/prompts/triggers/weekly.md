@@ -26,7 +26,8 @@ Fais le bilan du dimanche et prépare la semaine suivante.
    `redline week-plan draft --week <suivante>`) : la base de la révision. Amende-le ;
    une séance qui en diffère garde son `id` et porte son entrée `changes` ; une coupe
    sous le plancher ou une séance clé retirée porte sa `restriction`. Écris la révision
-   via `redline week-plan revise/check`, sa `decision` (`by`, `rule`, `alternatives`).
+   via `redline week-plan revise --patch` : seulement ce qui diffère du brouillon, avec
+   sa `decision` (`by`, `rule`, `alternatives`) ; sa réponse vaut `check`.
    Si la semaine porte déjà la révision du moteur (`by` engine), amende-la en révision
    suivante.
    Une condition du jour va dans la `note` de sa séance, jamais en `gate`.

@@ -190,7 +190,10 @@ def test_morning_collects_the_previous_day_wake_reference_immediately():
 
 def test_morning_checks_plan_threads_and_upcoming_dates():
     morning = PROACTIVE_TRIGGERS["morning"]
-    assert "week-plan show/check" in morning
+    # The service puts the active revision and its due checks in front of the morning:
+    # rereading them would cost a model request each, for what the prompt already holds.
+    assert "RÉVISION ACTIVE en tête de ce message" in morning
+    assert "ne\n   relance ni" in morning
     assert "fact-read threads" in morning
     assert "échéances" in morning and "PostgreSQL" in morning
     assert "PRÉVENANCE" in morning
