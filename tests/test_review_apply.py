@@ -99,7 +99,9 @@ def applied(tmp_path, monkeypatch):
                         lambda store, week, revision, existing, **kw: (None, revision))
     monkeypatch.setattr(plan_revision, "patched_revision",
                         lambda store, week, patch, existing, **kw: {
-                            "revision": 2, "sessions": [{**LONG_RUN, **patch["sessions"][0]}]})
+                            **{key: value for key, value in patch.items() if key != "sessions"},
+                            "revision": 2,
+                            "sessions": [{**LONG_RUN, **(patch.get("sessions") or [{}])[0]}]})
 
     def run(output, *, frame=None, store=None, failing=None):
         if failing is not None:
@@ -147,6 +149,23 @@ def test_an_increase_is_predicted_and_challenged_before_the_plan(applied):
     assert first < staged.index(("plan.revise", None))
     created = store.submitted[first - 1][1]
     assert (created["prediction_key"], created["direction"]) == ("increase-2030-w50", "increase")
+
+
+def test_the_engine_names_the_fields_each_change_touches(applied):
+    def change(session_id):
+        return {"session_id": session_id, "trigger": "request: plus tard", "context": "c",
+                "rule": "règle", "restriction_rule": "", "restriction_fact": ""}
+    plan = {**WEEKLY["plan"], "reason": "Décalée.", "evidence": ["request: plus tard"],
+            "decision": {"by": "request", "rule": "", "alternatives": []},
+            "patch": '{"sessions": [{"id": "w50-long", "date": "2030-12-14"}]}'}
+    refusals, store, _ = applied({**WEEKLY, "plan": {**plan, "changes": [change("w50-long")]}})
+    assert refusals == []
+    revision = next(payload["revision"] for kind, payload in store.submitted
+                    if kind == "plan.revise")
+    assert revision["changes"][0]["fields"] == ["date"]
+    refused, _, _ = applied({**WEEKLY, "plan": {**plan, "changes": [change("w50-ef")]}},
+                            failing=[[], []])
+    assert refused == ["plan: changes: w50-ef does not differ from the revision it amends"]
 
 
 def test_a_capability_is_reevaluated_over_its_latest_row(applied):

@@ -43,7 +43,7 @@ def test_a_full_weekly_output_is_typed():
         "probabilities": [{"key": "long-run-x", "probability": 0.7}],
         "plan": {**NO_PLAN, "patch": json.dumps({"sessions": [{"id": "s1", "note": "à jeun"}]}),
                  "reason": "Séance à jeun demandée.", "evidence": ["request: à jeun"],
-                 "changes": [{"session_id": "s1", "fields": ["title"], "trigger": "request: à jeun",
+                 "changes": [{"session_id": "s1", "trigger": "request: à jeun",
                               "context": "c", "rule": "r", "restriction_rule": "",
                               "restriction_fact": ""}],
                  "decision": {"by": "request", "rule": "", "alternatives": []}},
@@ -55,8 +55,8 @@ def test_a_full_weekly_output_is_typed():
     assert found.plan == {
         "sessions": [{"id": "s1", "note": "à jeun"}], "reason": "Séance à jeun demandée.",
         "evidence": ["request: à jeun"],
-        "changes": [{"session_id": "s1", "fields": ["title"], "trigger": "request: à jeun",
-                     "context": "c", "rule": "r"}],
+        "changes": [{"session_id": "s1", "trigger": "request: à jeun", "context": "c",
+                     "rule": "r"}],
         "decision": {"by": "request", "alternatives": []}}
     assert found.capabilities == (review.Capability("cap1", 3, "amber", "SL"),)
     assert found.proofs == (review.Row(("2030-12-01", "a / b", "c")),)

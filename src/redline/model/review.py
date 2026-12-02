@@ -19,7 +19,6 @@ from redline.model import formats
 from redline.model import predictions as prediction_model
 from redline.model.schema import SchemaError
 from redline.model.vocabulary import CapabilityStatus, Decider, ProactiveKind
-from redline.model.weekly_plan import CHANGE_FIELDS
 
 #: The outcomes a verdict may give a prediction, as `fact-write prediction --outcome`
 #: takes them.
@@ -126,7 +125,8 @@ _ENTRIES = {"type": "array", "items": _object({"title": _TEXT, "body": _TEXT})}
 _ROWS = {"type": "array", "items": _TEXTS}
 
 #: The fields a plan revision states about itself (`weekly_plan.OWN_FIELDS`) that the
-#: review types, so that their shape is the schema's and not the prompt's.
+#: review types, so that their shape is the schema's and not the prompt's. A change's
+#: `fields` are computed by the engine (`weekly_plan.changed_session_fields`).
 PLAN_OWN = ("reason", "evidence", "changes", "decision")
 _PLAN = _object({
     "patch": _TEXT,
@@ -134,7 +134,6 @@ _PLAN = _object({
     "evidence": _TEXTS,
     "changes": {"type": "array", "items": _object({
         "session_id": _TEXT,
-        "fields": {"type": "array", "items": {"type": "string", "enum": list(CHANGE_FIELDS)}},
         "trigger": _TEXT, "context": _TEXT, "rule": _TEXT,
         "restriction_rule": _TEXT, "restriction_fact": _TEXT})},
     "decision": _object({
@@ -229,8 +228,7 @@ def _plan(value: Any, name: str, problems: list[str]) -> dict | None:
     rule = _text(decision.get("rule"), f"{name}.decision.rule", problems)
     changes = []
     for item in _items(value.get("changes"), f"{name}.changes", problems):
-        change = {key: item.get(key) for key in ("session_id", "fields", "trigger", "context",
-                                                 "rule")}
+        change = {key: item.get(key) for key in ("session_id", "trigger", "context", "rule")}
         restriction = {"rule": item.get("restriction_rule"), "fact": item.get("restriction_fact")}
         if any(restriction.values()):
             change["restriction"] = restriction
