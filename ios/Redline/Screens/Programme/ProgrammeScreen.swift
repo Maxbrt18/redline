@@ -13,15 +13,18 @@ struct ProgrammeScreen: View {
     @Binding var scale: ProgrammeScale
     @State private var week = Day(.now).isoWeek
     @State private var reorganizing: ReorganizeLink?
+    /// The views already loaded: a switch of scale or a step back to a week shows them at
+    /// once, and they refresh behind.
+    @State private var models = ProgrammeModels()
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         Group {
             switch scale {
             case .week:
-                WeekScreen(session: session, label: week, scale: $scale, shown: $week).id(week)
+                WeekScreen(session: session, label: week, model: models.week(week), scale: $scale, shown: $week).id(week)
             case .cycle:
-                PlanScreen(session: session, scale: $scale)
+                PlanScreen(session: session, model: models.plan, scale: $scale)
             }
         }
         .toolbar {
@@ -48,6 +51,21 @@ struct ProgrammeScreen: View {
         .navigationDestination(item: $reorganizing) { link in
             ReorganizeScreen(session: session, week: link.week)
         }
+    }
+}
+
+/// Programme's loaded views, kept across the switches: the cycle, and each week shown. Not
+/// observed: a week is added while the screen is drawn, and each model is observed by the
+/// screen that shows it.
+final class ProgrammeModels {
+    let plan = ScreenModel(.plan)
+    private var weeks: [String: ScreenModel<Notebook.WeekView>] = [:]
+
+    func week(_ label: String) -> ScreenModel<Notebook.WeekView> {
+        if let model = weeks[label] { return model }
+        let model = ScreenModel(.week(label))
+        weeks[label] = model
+        return model
     }
 }
 

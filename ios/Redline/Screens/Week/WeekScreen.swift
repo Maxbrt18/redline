@@ -12,13 +12,15 @@ struct WeekLink: Hashable {
 struct WeekScreen: View {
     let session: NotebookSession
     var label: String = Day(.now).isoWeek
+    /// A view Programme keeps loaded; a week opened on its own loads its own.
+    var model: ScreenModel<Notebook.WeekView>?
     /// Programme's scale and shown week, when the week is Programme's.
     var scale: Binding<ProgrammeScale>?
     var shown: Binding<String>?
 
     var body: some View {
         NotebookScreen(title: scale != nil ? NotebookTab.programme.title : "Semaine \(Int(label.suffix(2)) ?? 0)",
-                       session: session, model: ScreenModel(.week(label))) { week in
+                       session: session, model: model ?? ScreenModel(.week(label))) { week in
             VStack(alignment: .leading, spacing: Space.s) {
                 if let scale { ScalePicker(scale: scale) }
                 WeekHero(week: week, shown: shown)

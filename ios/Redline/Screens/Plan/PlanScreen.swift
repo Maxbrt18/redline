@@ -7,10 +7,12 @@ import SwiftUI
 /// weeks to come phase by phase, and what follows the cycle.
 struct PlanScreen: View {
     let session: NotebookSession
+    /// The view Programme keeps loaded.
+    let model: ScreenModel<Notebook.PlanView>
     @Binding var scale: ProgrammeScale
 
     var body: some View {
-        NotebookScreen(title: NotebookTab.programme.title, session: session, model: ScreenModel(.plan)) { plan in
+        NotebookScreen(title: NotebookTab.programme.title, session: session, model: model) { plan in
             VStack(alignment: .leading, spacing: Space.s) {
                 ScalePicker(scale: $scale)
                 PlanHero(plan: plan)
