@@ -15,8 +15,9 @@
    unité, ne la multiplie pas une deuxième fois. Laisse vides RPE, douleur et plaisir
    non donnés. Le cycle porte la séance terminée : NE RÉVISE PAS le plan pour recopier
    son statut ; une révision n'existe que si la prescription future change.
-3. AVANT D'ÉCRIRE : lis la Batterie de `coaching/protocols.md` et les derniers angles
-   de tes DERNIÈRES INITIATIVES, en tête. Si un angle est utile, choisis-en un non servi, puis DÉPOSE-LE :
+3. AVANT D'ÉCRIRE : lis la Batterie (`redline knowledge-search --note
+   coaching/protocols.md --query Batterie --read`) et les angles de tes DERNIÈRES
+   INITIATIVES, en tête. Si un angle est utile, choisis-en un non servi, puis DÉPOSE-LE :
    `redline fact-write angle "<deux ou trois mots>"`. C'est son seul endroit.
    DANS LE MESSAGE : il n'en reste rien à dire. Ta première phrase porte l'écart de
    `verdict` ou de `gaps` qui compte, sinon l'angle, sans le nommer.

@@ -12,3 +12,13 @@ NOTHING_FOUND = (
     "source.")
 
 SPOTTING_ONLY = "Repérage seulement : ouvre et lis la fiche avant de citer un énoncé ou un chiffre."
+
+NO_SECTION = (
+    "Aucune section trouvée ; essaie d'autres termes ou une autre note. Cela ne prouve "
+    "aucune absence de source.")
+
+SECTION = "── {path}:{start}-{end} | § {heading}"
+
+SECTION_CUT = "… coupée ici ; la suite : lignes {start}-{end}."
+
+BEYOND_BUDGET = "Aussi trouvées, à lire seulement si utile :"

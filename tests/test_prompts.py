@@ -153,7 +153,7 @@ def test_debrief_reads_the_activity_and_varies_its_question():
     debrief = PROACTIVE_TRIGGERS["strava_debrief"]
     assert "TITRE ET SA DESCRIPTION" in debrief
     assert "Batterie" in debrief
-    assert "DERNIÈRES INITIATIVES, en tête" in debrief
+    assert "DERNIÈRES INITIATIVES, en tête" in " ".join(debrief.split())
     assert "fact-read proactive" not in debrief
     assert "non servi" in debrief
     # The instruction separates what is READ from what is WRITTEN: paraphrasing a
