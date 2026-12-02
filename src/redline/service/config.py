@@ -247,7 +247,7 @@ class Config:
             git_remote=os.environ.get("GIT_REMOTE", "origin"),
             git_branch=os.environ.get("GIT_BRANCH", "main"),
             database_url=os.environ.get("DATABASE_URL", "").strip(),
-            session_ttl_hours=_envfloat("SESSION_TTL_HOURS", 6),
+            session_ttl_hours=_envfloat("SESSION_TTL_HOURS", 1),
             debounce_seconds=_envfloat("DEBOUNCE_SECONDS", 5),
             debounce_max_seconds=_envfloat("DEBOUNCE_MAX_SECONDS", 20),
             proactive_enabled=_envbool("PROACTIVE_ENABLED", True),
