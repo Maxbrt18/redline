@@ -23,7 +23,10 @@ LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
 PRODUCT_NAME = Redline
 PRODUCT_BUNDLE_IDENTIFIER = $(REDLINE_BUNDLE_PREFIX).redline
 MARKETING_VERSION = 0.1.0
+// scripts/install-on-device sets the build to the commit count and names the commit, so
+// that the settings tell which code the phone runs; a build from Xcode says « local ».
 CURRENT_PROJECT_VERSION = 1
+REDLINE_COMMIT = local
 CODE_SIGN_STYLE = Automatic
 
 // The palette is named in Design/Palette.swift, generated from tokens.css; Xcode's own
