@@ -132,3 +132,7 @@ CORRECTION_NOTE = (
 #: challenged increase prediction.
 RISES = ("HAUSSE DE CHARGE du brouillon sur la semaine close : {rises}. Une hausse que le "
          "plan garde exige `increase`.")
+
+#: Ends a review's dossier: the `fact-write` commands a review writes, with the
+#: parser's own options.
+SYNTAX_HEADER = "SYNTAXE fact-write (une ligne par écriture, sans redline ni fact-write) :"
