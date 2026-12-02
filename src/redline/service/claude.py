@@ -79,6 +79,13 @@ def _parse_reset_epoch(detail: str, now: datetime | None = None) -> int | None:
 #: load, nor reach the service's environment file or venv.
 CONFINEMENT = ("--restricted", "--strict-mcp-config")
 
+#: Moves what changes from one call to the next (working directory, environment, git status
+#: of the vault) out of the default system prompt into the first message. The system prompt
+#: and the tools then stay the same for every session, and a new session reads them from
+#: the provider's cache instead of writing them again: session starts wrote 44 % of what
+#: the cache took in a month.
+STABLE_PREFIX = "--exclude-dynamic-system-prompt-sections"
+
 #: What an autonomous turn may do. A runtime preflight imports it, to reject a new Claude
 #: Code version that blocks the exact shape of a coach CLI call (for instance one that
 #: redirects input from a file).
@@ -300,7 +307,7 @@ class ClaudeCodeRunner(RunnerBase):
         candidate = spec or self._config.routing.plan(Route.TRIAGE).primary
         command = [self._config.claude_bin, "-p", self._personal(TRIAGE_PROMPT + message),
                    "--output-format", "json", "--json-schema", json.dumps(TRIAGE_SCHEMA),
-                   *CONFINEMENT]
+                   STABLE_PREFIX, *CONFINEMENT]
         if candidate.model:
             command += ["--model", candidate.model]
         if candidate.read_only:
@@ -449,7 +456,7 @@ class ClaudeCodeRunner(RunnerBase):
                  structured: bool = False, budget_usd: float | None = None) -> list:
         command = [self._config.claude_bin, "-p",
                    self._personal(with_turn_input(message, turn_id)),
-                   "--output-format", "stream-json", "--verbose",
+                   "--output-format", "stream-json", "--verbose", STABLE_PREFIX,
                    "--append-system-prompt", self._personal(STYLE_PROMPT)]
         if structured:
             command += ["--json-schema", json.dumps(PROACTIVE_REPLY_SCHEMA)]
