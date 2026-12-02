@@ -29,6 +29,7 @@ from redline.coach.fr import review as text
 from redline.model import commands, iso_week, markdown_notes, vault_layout
 from redline.model import review as review_model
 from redline.model import vocabulary as voc
+from redline.model import weekly_plan as weekly_plan_model
 from redline.model.errors import RedlineError
 from redline.model.schema import SchemaError
 from redline.model.weekly_plan import active
@@ -214,6 +215,11 @@ class ReviewCheck:
             else:
                 revision = plan_revision.patched_revision(self._store, week, review.plan,
                                                           existing, stamp=self._stamp)
+                problems = _change_fields(
+                    plan_revision.patched_revision(self._store, week, {}, existing,
+                                                   stamp=self._stamp), revision, self._stamp)
+                if problems:
+                    return None, problems
                 _, current = plan_revision.checked(self._store, week, revision, existing,
                                                    stamp=self._stamp, warn=self._warn)
             self._store.submit(commands.PLAN_REVISE, {"week": week, "revision": current},
@@ -310,6 +316,22 @@ class ReviewCheck:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(changed, encoding="utf-8")
         return refusals
+
+
+def _change_fields(base: dict, revision: dict, stamp: str) -> list[str]:
+    """Give each `changes` entry the fields its session changes against `base`, the
+    revision in place or the engine's draft; an entry for an unchanged session is
+    refused."""
+    changed = weekly_plan_model.changed_session_fields(base, revision, stamp[:10])
+    refusals = []
+    for change in revision.get("changes") or []:
+        fields = changed.get(str(change.get("session_id")))
+        if fields is None:
+            refusals.append(f"plan: changes: {change.get('session_id')} does not differ from "
+                            "the revision it amends")
+        else:
+            change["fields"] = sorted(fields)
+    return refusals
 
 
 def _existing(note: str) -> str:

@@ -982,8 +982,10 @@ def _comparable(session: dict) -> tuple:
             session.get("transition"))
 
 
-def _changed_session_fields(previous: dict | None, current: dict,
-                            as_of: str) -> dict[str, set[str]]:
+def changed_session_fields(previous: dict | None, current: dict,
+                           as_of: str) -> dict[str, set[str]]:
+    """The fields of each session not over before `as_of` that differ from `previous`:
+    the `fields` a `changes` entry must name."""
     before, after = _revision_index(previous), _revision_index(current)
     changed: dict[str, set[str]] = {}
     for session_id in before.keys() | after.keys():
@@ -1238,7 +1240,7 @@ def change_evidence_errors(previous: dict | None, current: dict) -> list[str]:
     if previous is None:
         return []
     as_of = str(current.get("computed_at") or now_stamp())[:10]
-    expected = _changed_session_fields(previous, current, as_of)
+    expected = changed_session_fields(previous, current, as_of)
     entries = current.get("changes")
     if not expected:
         return ["changes: no future prescription changes; remove these justifications."] \
@@ -1292,7 +1294,7 @@ def draft_change_errors(draft: dict, current: dict, floor_km: float | None) -> l
     differs names its evidence, as a change does; a cut while the week falls under its
     floor, or a key session removed or cancelled, adds its typed restriction."""
     as_of = str(current.get("computed_at") or now_stamp())[:10]
-    expected = _changed_session_fields(draft, current, as_of)
+    expected = changed_session_fields(draft, current, as_of)
     entries: dict[str, dict] = {str(entry.get("session_id")): entry
                                 for entry in current.get("changes") or []
                                 if isinstance(entry, dict)}
