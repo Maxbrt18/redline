@@ -121,6 +121,7 @@ class ProactiveScheduler:
         self._last_maintenance = 0.0
         self._last_block = ""  # last budget-block reason logged (log only on change)
         self._wake_checked_on = ""  # one board read per morning, not one per tick
+        self._morning_queued_on = ""  # one sentinel read per morning, not one per tick
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -269,9 +270,15 @@ class ProactiveScheduler:
         if morning:
             grace_end = clock.combine(now.date(), morning).timestamp() + \
                 self.MORNING_GRACE_HOURS * 3600
-            if now.time() >= morning and now.timestamp() <= grace_end:
-                pro.enqueue_job(f"morning:{today}", "morning", "", now.timestamp(),
-                                expire_at=grace_end)
+            if (self._morning_queued_on != today and now.time() >= morning
+                    and now.timestamp() <= grace_end):
+                # The sentinel's signals ride on the morning message instead of a turn of
+                # their own; without a morning message, nothing reads them.
+                signals = self._state.daily_signals(now)
+                pro.enqueue_job(f"morning:{today}", "morning",
+                                json.dumps(signals, ensure_ascii=False) if signals else "",
+                                now.timestamp(), expire_at=grace_end)
+                self._morning_queued_on = today
 
         wake_until = rulebook.current().parameters.wake_trace_until
         if (self._bot is not None and self._wake_checked_on != today

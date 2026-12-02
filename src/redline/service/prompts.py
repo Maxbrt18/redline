@@ -306,8 +306,8 @@ REVISING_TRIGGERS = frozenset({"weekly", "weekly_repair"})
 
 PROACTIVE_TRIGGERS = {
     kind: agent_cli(prompt("triggers/" + kind.replace("_", "-")))
-    for kind in ("strava_debrief", "strava_debrief_late", "morning", "daily_signal",
-                 "premortem", "correction", "decision_challenge", "race_countdown",
+    for kind in ("strava_debrief", "strava_debrief_late", "morning", "premortem",
+                 "correction", "decision_challenge", "race_countdown",
                  "weekly_repair", "weekly", "monthly", "plan_review")
 }
 
@@ -329,8 +329,19 @@ def _with_scales(text: str) -> str:
     return fill(text, **rulebook.current().spoken())
 
 
+def _signals(detail: str) -> str:
+    """The sentinel's signals as the morning job stores them (a JSON list), one line."""
+    try:
+        value = json.loads(detail)
+    except ValueError:
+        return detail
+    return "; ".join(map(str, value)) if isinstance(value, list) else detail
+
+
 def build_proactive_prompt(kind: str, detail: str) -> str:
     instructions = _with_scales(PROACTIVE_TRIGGERS[kind].replace("{detail}", detail))
+    if kind == "morning" and detail:
+        instructions += "\n\n" + agent_cli(fill(note("sentinel"), signals=_signals(detail)))
     if kind in REVISING_TRIGGERS:
         instructions += "\n\n" + PRESCRIPTION_NOTE
     if kind == "weekly":

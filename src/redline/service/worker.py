@@ -1268,10 +1268,11 @@ class TurnWorker:
         psid = job.psid
         started = time.monotonic()
         heavy = policy(job.kind).heavy
-        # A heavy job starts from a blank session. A light proactive starts from a COPY of the
-        # conversation: undelivered, it leaves no trace in the main session, so there is never
-        # anything to erase.
-        mode = SessionMode.ISOLATED if heavy else SessionMode.FORK
+        # A heavy or isolated job starts from a blank session. A light proactive starts from
+        # a COPY of the conversation: undelivered, it leaves no trace in the main session, so
+        # there is never anything to erase.
+        mode = (SessionMode.ISOLATED if heavy or policy(job.kind).isolated
+                else SessionMode.FORK)
         # A quality debrief judges the session (criteria, calibration, follow-up), so it runs on
         # the N2 route.
         route = Route.HEAVY if heavy else (Route.N2 if job.quality else Route.N1)

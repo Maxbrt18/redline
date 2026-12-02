@@ -703,8 +703,6 @@ class PostgresStateStore(StateStore):
                     + self._materialize_races(connection, utc)
                     + self._materialize_corrections(connection, utc)
                     + self._materialize_challenges(connection, predictions, utc)
-                    + self._materialize_daily_signal(connection, store, predictions,
-                                                     local, utc)
                     + self._materialize_gear(connection, utc)
                     + self._materialize_calibration(connection, store, local)
                     + self._materialize_cycle(connection, store, local, utc)
@@ -830,12 +828,23 @@ class PostgresStateStore(StateStore):
                     utc.timestamp(), priority=True))
         return created
 
+    def daily_signals(self, now: dt.datetime) -> list[str]:
+        """The sentinel: weak signals, motivation, due predictions, missed sessions, a
+        deload starting today. The morning message reads them; nothing is queued."""
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=local_time.zone())
+        local = now.astimezone(local_time.zone())
+        utc = now.astimezone(dt.UTC)
+        store = OperationalStore(self.database)
+        with self.database.engine.connect() as connection:
+            predictions = connection.execute(sa.select(coach_predictions).where(
+                coach_predictions.c.athlete_id == ATHLETE,
+                coach_predictions.c.status == "open")).mappings().all()
+            return self._sentinel(connection, store, predictions, local, utc)
+
     @staticmethod
-    def _materialize_daily_signal(connection, store: OperationalStore,
-                                  predictions: Sequence[RowMapping],
-                                  local: dt.datetime, utc: dt.datetime) -> int:
-        """The sentinel: weak signals, motivation, due predictions, missed sessions."""
-        created = 0
+    def _sentinel(connection, store: OperationalStore, predictions: Sequence[RowMapping],
+                  local: dt.datetime, utc: dt.datetime) -> list[str]:
         # Same read as the CLI and the review dossier: typed ledger and deliberately
         # worked cadence, on a single definition (`signals.current`).
         signals = [str(signal) for signal in signal_model.current(store)]
@@ -868,11 +877,7 @@ class PostgresStateStore(StateStore):
         signals += [signal_wording.DELOAD_TRIGGERED.format(start=deload.start, end=deload.end)
                     for deload in PostgresStateStore._deloads(store, local.date())
                     if deload.start == local.date()]
-        if signals:
-            created += int(PostgresProactiveState._enqueue(
-                connection, f"daily-signal:{local.date().isoformat()}", "daily_signal",
-                json.dumps(signals, ensure_ascii=False), utc.timestamp(), priority=True))
-        return created
+        return signals
 
     @staticmethod
     def _deloads(store: OperationalStore, today: dt.date) -> list[triggered_deload.Deload]:

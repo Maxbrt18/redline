@@ -376,6 +376,8 @@ class ProactiveKind(StrEnum):
     MONTHLY = "monthly"
     SESSION_FOLLOWUP = "session_followup"
     MISSED_SESSION = "missed_session"
+    #: No longer queued: the morning message carries the sentinel's signals. Kept for
+    #: the jobs already written.
     DAILY_SIGNAL = "daily_signal"
     PREMORTEM = "premortem"
     CORRECTION = "correction"
