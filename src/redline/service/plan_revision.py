@@ -15,15 +15,17 @@ from sqlalchemy.exc import SQLAlchemyError
 from redline.analysis import decision_state
 from redline.coach.fr import plan as wording
 from redline.model import paths, prescription, session_types
-from redline.model.errors import ExternalError, RedlineError, StorageError
+from redline.model.errors import ExternalError, InputError, RedlineError, StorageError
 from redline.model.schema import SchemaError
 from redline.model.weekly_plan import (
+    active,
     change_evidence_errors,
     decision_errors,
     easy_bound_errors,
     fuelling_errors,
     intention_errors,
     pain_rule_errors,
+    patched,
     rpe_band_errors,
     typed_target_errors,
     validate,
@@ -190,6 +192,20 @@ def draft_errors(store, week: str, current: dict, warn: Callable[[str], None]) -
         return draft_change_errors(draft, current, floor)
 
     return _guarded("draft", _where(week, current), wording.DRAFT_UNREADABLE, warn, check)
+
+
+def patched_revision(store, week: str, patch: dict, existing: dict | None, *,
+                     stamp: str) -> dict:
+    """The whole revision a patch makes of the active revision, or of the engine's draft
+    of a week that has none (`redline.model.weekly_plan.patched`)."""
+    if existing is not None:
+        return patched(active(existing), patch, len(existing["revisions"]) + 1)
+    from redline.analysis import weekly_draft
+    found = weekly_draft.frame(store, week, dt.date.fromisoformat(stamp[:10]))
+    if found is None:
+        raise InputError(f"{week}: no revision and no cycle version holds the week, nothing "
+                         "to patch (`redline cycle show`)")
+    return patched(weekly_draft.draft(found, stamp), patch, 1)
 
 
 def checked(store, week: str, revision: dict, existing: dict | None, *, stamp: str,
