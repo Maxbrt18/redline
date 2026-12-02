@@ -143,8 +143,8 @@ def _overridden(revision: dict | None) -> frozenset:
 
 def cycle_errors(store, week: str, revision: dict, previous: dict | None,
                  warn: Callable[[str], None]) -> list[str]:
-    """The week against the cycle version that holds it. A week before the first version
-    has none and is free; a later week no version holds is refused."""
+    """The week against the cycle version that holds it. A week no version holds is
+    refused, unless it is already closed: a revision of a closed week prescribes nothing."""
     from redline.analysis import cycle_report
     from redline.model import cycle_gate, iso_week
     from redline.model import race as race_model
@@ -153,11 +153,12 @@ def cycle_errors(store, week: str, revision: dict, previous: dict | None,
     def check() -> list[str]:
         version = store.cycle_for_week(week)
         if version is None:
-            first = store.first_cycle_week()
-            if first is None or week < first:
+            today = dt.date.fromisoformat(revision["computed_at"][:10])
+            if iso_week.monday(week) + dt.timedelta(days=7) <= today:
                 return []
-            return [f"{where}: no cycle version holds the week (`redline cycle show`); the "
-                    "planner writes the next one on the last day of the one in force"]
+            return [f"{where}: no cycle version holds the week (`redline cycle show`); a "
+                    "week is written within its cycle version, which the planner keeps in "
+                    "force: wait for its next pass"]
         bound = version.week(week)
         assert bound is not None, "the version holding a week has it"
         goal = race_model.active_goal(store)
@@ -185,16 +186,16 @@ def draft_errors(store, week: str, current: dict, warn: Callable[[str], None]) -
             return []
         draft = weekly_draft.draft(found, current["computed_at"])
         current["draft"] = draft
-        floor_pct = rulebook.current().parameters.cycle_floor_pct
-        floor = found.bound.volume_km * floor_pct / 100 if floor_pct is not None else None
+        floor = found.bound.volume_km * rulebook.current().parameters.cycle_floor_pct / 100
         return draft_change_errors(draft, current, floor)
 
     return _guarded("draft", _where(week, current), wording.DRAFT_UNREADABLE, warn, check)
 
 
 def checked(store, week: str, revision: dict, existing: dict | None, *, stamp: str,
-            warn: Callable[[str], None]) -> tuple[dict | None, dict]:
-    """The previous revision and the new one, stamped and measured, or SchemaError."""
+            warn: Callable[[str], None], engine: bool = False) -> tuple[dict | None, dict]:
+    """The previous revision and the new one, stamped and measured, or SchemaError.
+    `engine`: the engine's own revision, the week's draft (`Decider.ENGINE`)."""
     expected = 1 if existing is None else len(existing["revisions"]) + 1
     if revision.get("revision") != expected:
         raise SchemaError([f"revision: expected {expected}, got {revision.get('revision')!r}"])
@@ -225,10 +226,10 @@ def checked(store, week: str, revision: dict, existing: dict | None, *, stamp: s
         *written_text_errors(current, where),
         *change_evidence_errors(previous, current),
         *typed_target_errors(current, where),
-        *rpe_band_errors(previous, current, where),
+        *rpe_band_errors(current, where),
         *easy_bound_errors(previous, current, where),
         *prescription.errors(previous, current, where),
-        *decision_errors(current, where),
+        *decision_errors(current, where, engine=engine),
         *fuelling_errors(current, where),
         *taper_errors(store, week, current, warn),
         *pain_errors(store, week, current, existing, warn),

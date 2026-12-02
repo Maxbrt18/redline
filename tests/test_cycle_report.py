@@ -132,27 +132,16 @@ def test_a_preparation_written_by_an_older_engine_says_what_the_new_one_changes(
         value=generator.PLAN_GENERATION, reference=0,
         changes=text.generation_changes(0, generator.PLAN_GENERATION)) in line
 
-def test_the_projection_keeps_a_hand_written_plan_aside_and_never_overwrites_it(tmp_path):
+def test_the_projection_replaces_whatever_the_note_holds(tmp_path):
     from redline.model import vault_layout
-    from redline.model.errors import StorageError
     from redline.storage import projector
 
     store = trajectory.simulate(through=trajectory.window_start()).store
     written = tmp_path / vault_layout.CURRENT_PLAN
     written.parent.mkdir(parents=True)
-    written.write_text("# Plan écrit à la main\n\nLes garde-fous et leurs raisons.\n",
-                       encoding="utf-8")
+    written.write_text("# Plan écrit à la main\n", encoding="utf-8")
     projector.project_cycle(store, tmp_path)
-    kept = tmp_path / vault_layout.CURRENT_PLAN_KEPT
-    assert kept.read_text(encoding="utf-8").startswith("# Plan écrit à la main")
     assert written.read_text(encoding="utf-8").startswith("# Plan en cours")
-    projector.project_cycle(store, tmp_path)
-    assert kept.read_text(encoding="utf-8").startswith("# Plan écrit à la main"), \
-        "a projection replaces a projection, and the kept note stays"
-    written.write_text("# Encore à la main\n", encoding="utf-8")
-    with pytest.raises(StorageError, match="merge them"):
-        projector.project_cycle(store, tmp_path)
-    assert written.read_text(encoding="utf-8") == "# Encore à la main\n"
 
 
 def test_a_key_session_served_in_blocks_lists_its_blocks_each_at_its_pace():

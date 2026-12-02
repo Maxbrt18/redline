@@ -6,9 +6,10 @@ Three kinds of configuration, with three owners:
 |---|---|---|
 | the instance: who the athlete is, what is watched | `redline.toml` at the vault root | you, in the vault |
 | the coaching rules and their thresholds | `rulebook.toml` at the vault root, optional | you, in the vault |
+| the method of the cycles and the session types they serve | `cycle_templates.toml` and `session_types.toml` at the vault root, optional | you, in the vault |
 | how the service runs: secrets, timings, models | the environment, and the files below | the operator, outside Git |
 
-The vault's two files are described in [vault-format.md](vault-format.md) and, field by
+The vault's files are described in [vault-format.md](vault-format.md) and, field by
 field, in `config/redline.example.toml` and `src/redline/model/rulebook.default.toml`.
 This page covers the service. An invalid value stops the service at startup with its
 name; it never falls back silently to a default.

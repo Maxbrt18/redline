@@ -1,5 +1,6 @@
 """The trames the coach writes: a preparation proposed to the athlete, and a new level of
-the general preparation.
+the general preparation; and the trame the planner writes anew for a version older than
+the engine holds (`regenerated`).
 
 A proposal is a candidate of the active goal's preparation, generated from the real state
 (`redline.analysis.cycle_inputs`), and starts the week after today: before its window
@@ -18,6 +19,7 @@ from typing import Any
 from redline.model import cycle_templates, iso_week, paths, session_types
 from redline.model import plan_generator as generator
 from redline.model import race as race_model
+from redline.model.cycles import CycleVersion
 from redline.model.errors import ConfigError, InputError
 from redline.model.plan_generator import Trame
 from redline.model.vocabulary import CycleKind, GeneralLevel, HypothesisKind
@@ -85,3 +87,35 @@ def level(store: Any, today: dt.date, wanted: GeneralLevel) -> Trame:
                               session_types.load(paths.vault_root()))
     assert trame.weeks[0].label == iso_week.shift(iso_week.of(today), 1)
     return trame
+
+
+def regenerated(store: Any, active: CycleVersion, today: dt.date) -> Trame | None:
+    """The active version written anew by the running engine from the week after today,
+    with its template, candidate, levers and level: a preparation to its race, from its
+    first week if it has not started, a general block at its level. None for a kind
+    without key sessions, or when the trame would leave weeks unheld (the race's week
+    passed, or the race moved later)."""
+    templates = cycle_templates.load(paths.vault_root())
+    catalogue = session_types.load(paths.vault_root())
+    inputs = cycle_inputs.inputs(store, templates, today)
+    if active.kind == CycleKind.GENERAL:
+        general = templates.general_at(active.level or templates.default_level)
+        if general is None:
+            raise ConfigError(f"no general template at the level {active.level}")
+        return generator.general(general, inputs, catalogue)
+    if active.kind != CycleKind.PREPARATION or active.trame.levers is None:
+        return None
+    race = next((race for race in race_model.typed(store) if race.key == active.race_key),
+                None)
+    if race is None or race.goal is None or iso_week.of(race.on) < inputs.origin:
+        return None
+    template = next((found for found in templates.preparation
+                     if found.slug == active.trame.template),
+                    templates.preparation_for(race.goal.distance_km, race.goal.terrain))
+    if template is None:
+        raise ConfigError(f"no cycle template serves {race.goal.distance_km:g} km on "
+                          f"{race.goal.terrain}")
+    trame = generator.preparation(template, cycle_inputs.goal(race), active.trame.levers,
+                                  inputs, catalogue, candidate=active.trame.candidate)
+    starts = max(inputs.origin, active.trame.weeks[0].label)
+    return trame if trame.weeks[0].label == starts else None

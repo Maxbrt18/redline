@@ -29,7 +29,6 @@ intent = "first_threshold"
 fatigue = "moderate"
 phases = ["general", "development", "specific"]
 rpe = [6.0, 6.5]
-reserve_pct = 25
 blocks = [{ repeat = "size", progressive = true, segments = [
   { seconds = 600, domain = "first_threshold", recovery = { seconds = 60, kind = "jog" } } ] }]
 size = { unit = "reps", range = [2, 4] }
@@ -41,7 +40,6 @@ intent = "first_threshold"
 fatigue = "moderate"
 phases = ["general", "development", "specific"]
 rpe = [6.0, 6.5]
-reserve_pct = 25
 blocks = [{ repeat = "size", progressive = true, segments = [
   { seconds = 540, domain = "steady", recovery = { seconds = 60, kind = "jog" } },
   { seconds = 300, domain = "first_threshold", recovery = { seconds = 60, kind = "jog" } } ] }]
@@ -55,7 +53,6 @@ intent = "first_threshold"
 fatigue = "moderate"
 phases = ["general", "development", "specific"]
 rpe = [6.0, 6.5]
-reserve_pct = 25
 blocks = [{ repeat = "size", progressive = true, segments = [
   { metres = 1000, domain = "first_threshold", recovery = { seconds = 60, kind = "jog" } },
   { metres = 1000, domain = "first_threshold", recovery = { seconds = 60, kind = "jog" } },
@@ -250,7 +247,6 @@ fatigue = "moderate"
 phases = ["specific"]
 window_days = [14, 28]
 race_km = [16, 25]
-stop_rpe = 8.0
 blocks = [{ repeat = "size", segments = [
   { seconds = 60, domain = "goal_pace", recovery = { seconds = 60, kind = "float", domain = "first_threshold" } } ] }]
 size = { unit = "reps", range = [12, 20] }

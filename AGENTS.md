@@ -124,5 +124,8 @@ chromium`. Run `git config core.hooksPath .githooks` once to enable the pre-comm
 
 ## Changes
 
-One topic per pull request, tests green, no behaviour change hidden in a refactor.
-Commit messages say why, in full sentences.
+A pull request is complete: merged alone, it works, its tests are green and nothing it
+starts waits for another one. Do not split a change into several pull requests for the
+sake of it; the small steps are its commits, one task each, so the review reads them in
+order. No behaviour change hidden in a refactor commit. Commit messages say why, in full
+sentences.

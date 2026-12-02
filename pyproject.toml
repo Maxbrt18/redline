@@ -21,6 +21,8 @@ dependencies = [
     "alembic>=1.18,<2",
     "babel>=2.17,<3",
     "flask>=3.1,<4",
+    # The debrief reads a run's streams (`redline.analysis.execution`, `climbs`).
+    "numpy>=2.2,<3",
     "psycopg[binary,pool]>=3.3,<4",
     "pyyaml>=6.0,<7",
     "requests>=2.32,<3",
@@ -31,8 +33,8 @@ dependencies = [
 [project.optional-dependencies]
 codex = ["openai-codex>=0.156.1,<1.0.0"]
 cards = ["playwright>=1.60,<2"]
-# The race route profile: resampling and smoothing of elevation along a track.
-route = ["numpy>=2.2,<3", "scipy>=1.15,<2"]
+# The race route profile: smoothing of elevation along a track.
+route = ["scipy>=1.15,<2"]
 dev = ["mypy", "pytest", "ruff", "scipy-stubs", "types-PyYAML", "types-requests", "vulture"]
 
 [project.urls]
@@ -95,8 +97,6 @@ min_confidence = 60
 # Flask routes: called by the framework, never by the code.
 ignore_decorators = ["@app.get", "@app.post", "@app.before_request", "@app.after_request", "@app.errorhandler"]
 ignore_names = [
-    # A risk of the versions generated from doses: read back from them by its value.
-    "ARRIVAL_UNREACHED",
     # Read by tests/ios_contract.py, which writes it into the app's Swift catalogue.
     "for_app",
     # Declaration of the triggers the database must carry, checked against it.
@@ -111,11 +111,6 @@ ignore_names = [
     "max_content_length",
     # `Activity` fields only `summary()` reads, through `dataclasses.fields`.
     "relative_effort", "calories",
-    # Parts of the progression engine no command reaches yet: the guard on write, the
-    # tally of a lineage's steps, and the readings of the gate, quality sessions and
-    # fuelling. Only strength is wired, read-only; its tests reach the rest.
-    "allows", "tally", "suggestion", "gate_exposure", "interval_exposure",
-    "fuelling_exposure",
 ]
 
 [tool.mypy]

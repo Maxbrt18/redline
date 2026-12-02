@@ -1,11 +1,10 @@
-# Plan actuel
+# Plan en cours
 
-Macro-plan fictif, non prescriptible : l'entrée du recalcul hebdomadaire.
+Projection de la version du cycle en cours, régénérée depuis PostgreSQL : ne pas l'éditer.
+`redline cycle show` en donne les allures du jour.
 
-## Garde-fous
+Préparation générale « maintenir », version 1 (reprise de l'existant), de 2030-W10 à 2030-W13.
 
-Chaque garde-fou du règlement renvoie ici pour son raisonnement.
-
-## La porte
-
-Une hausse facile s'ajoute porte ouverte ; elles se cumulent.
+| Semaine | Phase | Volume au plus | SL au plus | Qualités | Séances clés |
+|---|---|---|---|---|---|
+| 2030-W10 | générale | 30 km | 9 km | 1 | — |

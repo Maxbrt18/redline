@@ -2189,7 +2189,8 @@ def test_applied_receipts_survive_an_idempotent_replay(store):
     assert store.counts()["observations"] == 1
 
 
-def test_real_plan_preview_leaves_no_revision_and_revise_still_applies(store, monkeypatch, capsys):
+def test_real_plan_preview_leaves_no_revision_and_revise_still_applies(outside_the_cycle, store,
+                                                                      monkeypatch, capsys):
     import io
     import json
 
@@ -2216,7 +2217,7 @@ def test_real_plan_preview_leaves_no_revision_and_revise_still_applies(store, mo
     assert store.load_plan("2026-W32")["revisions"][0]["revision"] == 1
 
 
-def test_a_revision_that_cancels_a_session_without_a_typed_premise_is_refused(
+def test_a_revision_that_cancels_a_session_without_a_typed_premise_is_refused(outside_the_cycle,
         store, monkeypatch, capsys):
     """A restriction without a premise can no longer be written."""
     import io
@@ -2253,7 +2254,7 @@ def test_a_revision_that_cancels_a_session_without_a_typed_premise_is_refused(
     assert stored["restriction"] == {"rule": "n3", "fact": "observation:2026-08-04-reveil"}
 
 
-def test_a_plan_readback_shows_each_run_gap_to_the_month_without_blocking(
+def test_a_plan_readback_shows_each_run_gap_to_the_month_without_blocking(outside_the_cycle,
         store, monkeypatch, capsys):
     """No fixed percentage: the readback shows each run's gap to the longest run of the
     last 30 days, and the revision passes whatever the gap."""
@@ -2297,7 +2298,7 @@ def test_the_weekly_dossier_is_computed_from_the_same_functions_as_the_clis(stor
     assert text.startswith("[DOSSIER DU BILAN") and text.endswith("[/DOSSIER]")
     assert "Semaine 2026-W39" in text and "13.60 km courus (1 sortie)" in text
     # The Sunday review closes the week: its record already counts.
-    assert "record de 13.6 km battu en 2026-W39" in text
+    assert "nouveau record" not in text
     assert "en cours" not in text.split("Trajectoire")[1].split("Plus longue des")[0]
     assert "Plus longue des 30 j : 13.6 km" in text
     assert "verdict-cortex (due le 06/09)" in text and "bloque descente courue" in text
@@ -2834,7 +2835,8 @@ def test_an_athlete_message_cannot_claim_a_model_turn(store):
             {"id": str(uuid.uuid4()), "turn": turn_id})
 
 
-def test_revise_records_the_decision_and_the_state_the_engine_measured(store, monkeypatch,
+def test_revise_records_the_decision_and_the_state_the_engine_measured(outside_the_cycle, store,
+                                                                       monkeypatch,
                                                                        capsys):
     import io
     import json

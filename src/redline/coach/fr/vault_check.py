@@ -134,6 +134,14 @@ INSTANCE_TEMPLATES = "gabarits du vault"
 
 ENGINE_TEMPLATES = "gabarits du moteur"
 
+SESSION_TYPES = "catalogue des types de séance lisible"
+
+SESSION_TYPES_COUNT = "{owner} : {types} type(s), {levels} niveaux"
+
+INSTANCE_CATALOGUE = "catalogue du vault"
+
+ENGINE_CATALOGUE = "catalogue du moteur"
+
 FOLDER_EMPTY = "{capabilities_dir}/ est vide"
 
 COCKPIT = "cockpit à jour"

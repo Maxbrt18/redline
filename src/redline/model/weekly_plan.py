@@ -82,8 +82,8 @@ SESSION_SCHEMA = Schema("planned session", [
     field("distance_target_km", float, required=False, minimum=0),
     field("distance_cap_km", float, required=False, minimum=0),
     field("duration_cap_min", int, required=False, minimum=1),
-    # Carried from revisions written before the expected RPE, never given anew
-    # (`rpe_band_errors`), never shown nor compared.
+    # Read in revisions written before the expected RPE; a new revision gives none
+    # (`rpe_band_errors`). Never shown nor compared.
     field("rpe_min", int, required=False, minimum=0, maximum=10),
     field("rpe_max", int, required=False, minimum=0, maximum=10),
     field("hr_zone", str, required=False),
@@ -467,25 +467,15 @@ def typed_target_errors(revision: dict, where: str = "revision") -> list[str]:
     return problems
 
 
-def rpe_band_errors(previous: dict | None, current: dict,
-                    where: str = "revision") -> list[str]:
+def rpe_band_errors(current: dict, where: str = "revision") -> list[str]:
     """Refuse an RPE band given to a session: its RPE is computed from its dose and read
-    after it (`redline.analysis.expected_rpe`), never prescribed.
-
-    A band the previous revision already held on the same session is carried, not given:
-    refusing it would block every revision of a week planned before the rule. A carried
-    band is neither shown nor compared.
-    """
-    def band(session: dict) -> tuple:
-        return session.get("rpe_min"), session.get("rpe_max")
-
-    before = {session["id"]: band(session) for session in (previous or {}).get("sessions") or []}
+    after it (`redline.analysis.expected_rpe`), never prescribed."""
     return [
         f"{where}.{session.get('id', '?')}: no rpe_min/rpe_max -- a session's RPE is "
         "computed from its dose and read after it; prescribe the intensity with "
         "hr_zone/hr_cap_bpm, the relief and climb intents, or the session's note"
         for session in current.get("sessions") or []
-        if band(session) != (None, None) and before.get(session.get("id")) != band(session)]
+        if session.get("rpe_min") is not None or session.get("rpe_max") is not None]
 
 
 def easy_bound_errors(previous: dict | None, current: dict,
@@ -1180,17 +1170,23 @@ def pain_rule_errors(revision: dict, holds: list[QualityHold],
     return problems
 
 
-def decision_errors(revision: dict, where: str = "revision") -> list[str]:
+def decision_errors(revision: dict, where: str = "revision", *,
+                    engine: bool = False) -> list[str]:
     """A new revision says what settled it and, for a judgment, what it set aside.
 
     Afterwards nobody can rebuild the options that were dropped, so the register is
-    written at the moment of deciding or not at all.
+    written at the moment of deciding or not at all. `engine`: the engine writes the
+    week's draft; only it decides `by` engine.
     """
     decision = revision.get("decision")
     if not isinstance(decision, dict):
         return [f"{where}.decision: missing -- `by` (rule, judgment or request), `rule` "
                 "when by is rule, and `alternatives`: the options set aside, each with "
                 "`option` and `rejected_because`"]
+    if (decision.get("by") == Decider.ENGINE) != engine:
+        return [f"{where}.decision.by: engine is the engine's own revision, written when a "
+                "week starts without one" if not engine else
+                f"{where}.decision.by: the engine's revision is decided by engine"]
     rule = decision.get("rule")
     known = [entry for entry in restriction_rules() if entry != REQUEST_RULE]
     if decision.get("by") == Decider.RULE and rule and rule not in known:

@@ -193,9 +193,6 @@ def week_report(store: ledger.LedgerStore, rows: list[ledger.Row], instruments: 
         lines.append(text.REPORT_TRAJECTORY.format(weeks=len(traces)))
         lines.extend(f"  {week_trace}" for week_trace in traces)
         lines.extend(ledger.trajectory_verdict(traces))
-        stall = ledger.long_run_stall(rows, slope_day)
-        if stall:
-            lines.append(str(stall))
         longest = ledger.longest_recent(rows, reference)
         if longest is not None:
             lines.append(text.REPORT_LONGEST.format(longest=longest))

@@ -143,12 +143,14 @@ class Decider(StrEnum):
     """What settled a plan revision (`plan_revisions.decision`).
 
     A rule leaves no choice and identifies nothing; a judgment weighed options and must
-    name the ones it set aside.
+    name the ones it set aside; the engine wrote the week's draft as it stands, since no
+    revision held the week when it started (never a coach's revision).
     """
 
     RULE = "rule"
     JUDGMENT = "judgment"
     REQUEST = "request"
+    ENGINE = "engine"
 
 
 class DayKind(StrEnum):

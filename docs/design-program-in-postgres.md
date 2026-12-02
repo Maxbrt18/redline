@@ -2,6 +2,12 @@
 
 Status: proposal, not implemented. Nothing in this note changes the engine yet.
 
+Partly superseded: the RPE targets it builds on are gone (a session's RPE is expected from
+its dose, `redline.analysis.expected_rpe`, and `program.rpe_targets` no longer exists),
+and the running sessions are planned from the cycle versions and the session-type
+catalogue (`redline.model.plan_generator`). What stays open is the strength program: the
+exercise doses and routines still live in vault frontmatter.
+
 ## Summary
 
 The training program (exercise doses, routines, session-kind targets, minimum gaps,

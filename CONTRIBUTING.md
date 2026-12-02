@@ -40,7 +40,8 @@ meet:
 
 ## Pull requests
 
-Keep one change per pull request, with tests. Pull requests are squashed into `main`, so
+A pull request is a complete change, with its tests: merged alone, it works. Its steps
+are its commits, not separate pull requests. Pull requests are squashed into `main`, so
 the title should say what is now true. `main` runs on a real server before it becomes a
 release.
 

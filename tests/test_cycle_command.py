@@ -81,15 +81,6 @@ def test_the_start_reads_as_many_closed_weeks_as_the_rulebook_declares(monkeypat
     assert found.start_km == pytest.approx((34 + 28) / 2, abs=0.1), "the two weeks before"
 
 
-def test_without_a_start_window_no_trame_is_generated(monkeypatch):
-    class Book:
-        parameters = dataclasses.replace(cycle_inputs.rulebook.current().parameters,
-                                         cycle_start_weeks=None)
-
-    monkeypatch.setattr(cycle_inputs.rulebook, "current", lambda: Book())
-    assert cycle_inputs.declared() is False
-
-
 def test_the_habits_give_the_days_a_week_left_open_to_a_run():
     assert cycle_inputs.inputs(store(), TEMPLATES, TODAY).runs_per_week == 7
     week = [_habit(1, "off"), _habit(3, "other_sport"), _habit(5, "other_sport", run_too=True),

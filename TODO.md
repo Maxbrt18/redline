@@ -20,3 +20,17 @@ item about one instance (a goal time, a race to declare) belongs in that instanc
   run stays easy since `[[long_run_format]]` covers only the general and development phases.
 - Let races of priority B and C shape the plan: today only the A goal's preparation does,
   and a B race inside it gets neither a lighter week before it nor a recovery after it.
+- Hold the week's volume when the gate is red (rule po): the draft writes the trame's
+  volume whatever the gate says; only a lineage's level rise is vetoed. Changing what po
+  means is a coaching decision first.
+- Plan the strength sessions from the cycle: the draft copies the week before's, and a
+  first week has none.
+- Move the draft's literals to the templates' `[week]` table: the warm-up and cool-down
+  around a key session (4 km), the shortest easy run (4 km), the easy runs of a week whose
+  week before says nothing (2).
+- Rename `session_cycles` (a session's life, planned to done): "cycle" now also names a
+  training cycle, and the prompts' "le réalisé appartient au cycle" reads both ways.
+- Stop asking a migration for each new quality intent: `KEY_WORKOUTS` maps an intent to a
+  session kind held by a CHECK constraint (`mixed` took 0028, `vo2` 0030).
+- Lift the cycle orchestration out of `service/postgres_state.py` (`_materialize_cycle`,
+  `_regenerate`, `_ask_replan`, `_materialize_week`) into a module of its own.

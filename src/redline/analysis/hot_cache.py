@@ -120,10 +120,6 @@ def render_state(rows: list, *, deadlines: list[dict], capabilities: list[dict],
     longest = ledger.longest_recent(rows, today)
     if longest is not None:
         trajectory.append(text.LONGEST.format(km=_round(longest)))
-    stall = ledger.long_run_stall(rows, today)
-    if stall is not None and stall.weeks:
-        flag = text.STALL_PROTOCOL if stall.triggered else ""
-        trajectory.append(text.STALL.format(weeks=stall.weeks, flag=flag))
     if race_on is not None:
         weeks = (iso_week.monday(iso_week.of(race_on))
                  - iso_week.monday(iso_week.of(today))).days // 7

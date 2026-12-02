@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 import json
+import logging
 import math
 import re
 import time
@@ -19,11 +20,13 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from redline.analysis import (
     calibration,
+    cycle_choice,
     cycle_inputs,
     cycle_review,
     ledger,
     pain_rules,
     triggered_deload,
+    weekly_draft,
 )
 from redline.analysis import signals as signal_model
 from redline.coach.fr import relationship as wording
@@ -41,9 +44,11 @@ from redline.model import (
     session_types,
 )
 from redline.model import efforts as effort_model
+from redline.model import plan_generator as generator
 from redline.model import race as race_model
 from redline.model import vocabulary as voc
-from redline.model.errors import StorageError
+from redline.model.errors import RedlineError, StorageError
+from redline.model.schema import SchemaError
 from redline.model.vocabulary import (
     CycleState,
     DeadlineStatus,
@@ -51,6 +56,7 @@ from redline.model.vocabulary import (
     MeasurementState,
     ThreadStatus,
 )
+from redline.service import plan_revision
 from redline.storage.database import Database
 from redline.storage.repository import ATHLETE, CORRECTION_ANNOUNCE_WINDOW, OperationalStore
 from redline.storage.schema import (
@@ -96,6 +102,8 @@ from .relationship import SERVICE_LINE_PREFIXES, question_fingerprint, render_me
 from .state import Disposition, ProactiveState, StateStore
 
 JOB_KEEP = 100
+
+log = logging.getLogger("redline")
 
 
 def _words(text: str) -> set[str]:
@@ -699,7 +707,8 @@ class PostgresStateStore(StateStore):
                                                      local, utc)
                     + self._materialize_gear(connection, utc)
                     + self._materialize_calibration(connection, store, local)
-                    + self._materialize_cycle(connection, store, local, utc))
+                    + self._materialize_cycle(connection, store, local, utc)
+                    + self._materialize_week(connection, store, local))
 
     @staticmethod
     def _materialize_cycles(connection, store: OperationalStore, local: dt.datetime,
@@ -873,6 +882,30 @@ class PostgresStateStore(StateStore):
         return triggered_deload.current(store, rows, zones, today)[0]
 
     @staticmethod
+    def _materialize_week(connection, store: OperationalStore, local: dt.datetime) -> int:
+        """The week that starts without a revision gets the engine's draft as its first
+        one, decided `by` engine: a week is never left without a plan, nor written by hand
+        outside its cycle version. The coach amends it like any revision. It creates no
+        job."""
+        week = iso_week.of(local.date())
+        if store.load_plan(week) is not None:
+            return 0
+        found = weekly_draft.frame(store, week, local.date())
+        if found is None:
+            return 0
+        stamp = local.isoformat(timespec="seconds")
+        drafted = {**weekly_draft.draft(found, stamp),
+                   "decision": {"by": voc.Decider.ENGINE, "alternatives": []}}
+        try:
+            _, revision = plan_revision.checked(store, week, drafted, None, stamp=stamp,
+                                                warn=log.warning, engine=True)
+        except (SchemaError, RedlineError) as exc:
+            log.error("the engine's draft of %s was refused: %s", week, exc)
+            return 0
+        store.append_plan_revision_in(connection, week, revision, actor="engine")
+        return 0
+
+    @staticmethod
     def _materialize_calibration(connection, store: OperationalStore, local: dt.datetime) -> int:
         """A calibration adopted by rule on a declared effort newer than its evidence. It
         creates no job: the coach reads it in the dossier."""
@@ -892,10 +925,7 @@ class PostgresStateStore(StateStore):
         """One cycle in force: the takeover of an instance without one, then the transition
         due, written and announced in the same transaction; the takeover is not announced.
         Then the plan review due: a goal's window that opens, a rebuild that ends while it
-        is open, or a preparation whose hypotheses fell (`redline.model.hypotheses`).
-        Off while the rulebook declares no cycle thresholds."""
-        if not cycle_inputs.declared():
-            return 0
+        is open, or a preparation whose hypotheses fell (`redline.model.hypotheses`)."""
         today = local.date()
         templates = cycle_templates.load(paths.vault_root())
         store.expire_cycle_proposals_in(connection, utc)
@@ -919,6 +949,8 @@ class PostgresStateStore(StateStore):
                 actor="intelligence")
             if transition.cause != voc.CycleCause.MIGRATION:
                 created += int(store.announce_cycle_in(connection, version, utc))
+        elif before is not None and before.trame.generation < generator.OLDEST_GENERATION:
+            created += PostgresStateStore._regenerate(connection, store, before, today, utc)
         goal = race_model.active_goal(store)
         prefix = f"{hypotheses.REVIEW_PREFIX}{goal.key}:" if goal is not None else ""
         reviewed = bool(prefix) and PostgresStateStore._reviewed(connection, prefix)
@@ -940,6 +972,21 @@ class PostgresStateStore(StateStore):
             created += PostgresStateStore._ask_replan(connection, store, templates, active,
                                                       goal, today, planned_low, utc)
         return created
+
+    @staticmethod
+    def _regenerate(connection, store: OperationalStore, active, today: dt.date,
+                    utc: dt.datetime) -> int:
+        """A version older than the engine holds, written anew from the week after today
+        with its levers and level, in force at once and announced: the athlete's consent
+        stays with the version it replaces, and the weeks already run never change."""
+        trame = cycle_choice.regenerated(store, active, today)
+        if trame is None:
+            return 0
+        version = store.apply_transition_in(
+            connection, trame, voc.CycleCause.REPLAN, level=active.level,
+            race_key=active.race_key, fallen=(str(voc.HypothesisKind.PLAN_GENERATION),),
+            actor="intelligence")
+        return int(store.announce_cycle_in(connection, version, utc))
 
     @staticmethod
     def _remember_review(connection, key: str) -> bool:

@@ -162,11 +162,3 @@ def test_hot_or_hilly_runs_neither_trigger_nor_serve_as_reference():
     assert not any("FC haute" in s.label for s in signals.signals(rows, _labels(rows), frozenset()))
 
 
-def test_the_render_names_a_long_run_stall():
-    import datetime as dt
-    rows = []
-    for day, km in (("2026-09-06", 10.4), ("2026-09-13", 11.53),
-                    ("2026-09-20", 10.8), ("2026-09-27", 10.5), ("2026-10-04", 11.0)):
-        rows.append(_row(day, type="long", km=km, hours=km / 8))
-    text = signals.render(rows, _labels(rows), frozenset(), today=dt.date(2026, 10, 5))
-    assert "sans nouveau record depuis 3 semaine(s)" in text

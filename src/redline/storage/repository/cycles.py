@@ -39,7 +39,7 @@ from ..schema import (
 from ._common import StoreBase, _audit, _jsonable, _native, _request_projection, _uuid
 
 #: The causes that write a new version of the cycle in force rather than a new cycle.
-SAME_CYCLE = (CycleCause.BLOCK_END, CycleCause.LEVEL_CHANGE)
+SAME_CYCLE = (CycleCause.BLOCK_END, CycleCause.LEVEL_CHANGE, CycleCause.REPLAN)
 
 
 class Cycles(StoreBase):
@@ -87,14 +87,6 @@ class Cycles(StoreBase):
             found = self._versions_in(connection, cycle_versions.c.taken_at.is_not(None),
                                       holding)
         return found[-1] if found else None
-
-    def first_cycle_week(self) -> str | None:
-        """The first week a taken version holds; the weeks before it have no version."""
-        with self.database.engine.connect() as connection:
-            return connection.execute(sa.select(sa.func.min(cycle_weeks.c.iso_week)).join(
-                cycle_versions, cycle_versions.c.id == cycle_weeks.c.cycle_version_id).where(
-                cycle_versions.c.athlete_id == self.athlete_id,
-                cycle_versions.c.taken_at.is_not(None))).scalar_one_or_none()
 
     def cycle_decision(self, version_id: uuid.UUID) -> dict | None:
         """The typed decision a version was written with."""
@@ -149,9 +141,11 @@ class Cycles(StoreBase):
 
     def apply_transition_in(self, connection: Connection, trame: Trame, cause: CycleCause, *,
                             level: GeneralLevel | None = None, race_key: str | None = None,
+                            fallen: Iterable[str] = (),
                             actor: str = "application") -> CycleVersion:
         """The next cycle, in force at once: the next block or a new level of a general
-        preparation is a new version of its cycle, any other transition a new cycle. The
+        preparation, or the version the planner writes anew (`replan`, for the hypotheses
+        that fell), is a new version of its cycle, any other transition a new cycle. The
         active version is superseded or closed in the same transaction."""
         self._lock_in(connection)
         now = dt.datetime.now(dt.UTC)
@@ -166,7 +160,9 @@ class Cycles(StoreBase):
                   "version": active.version + 1 if same and active else 1,
                   "race_id": self._race_id_in(connection, race_key),
                   "level": str(level) if level is not None else None,
-                  "state": CycleVersionState.ACTIVE, "cause": {"kind": str(cause)},
+                  "state": CycleVersionState.ACTIVE,
+                  "cause": ({"kind": str(cause), "fallen": sorted(fallen)} if fallen
+                            else {"kind": str(cause)}),
                   "taken_at": now}
         found = self._insert_in(connection, trame, values)
         _audit(connection, actor, "cycle.transition", "cycle_version", found.id,

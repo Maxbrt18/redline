@@ -8,8 +8,7 @@ The version that holds a week bounds it (`Frame`):
   (`session_type`), at most at the key session's level, its dose's work at most that
   type's at the level; its `rep_pace_s` stays within the pace band rendered from the
   calibration in force at the length of the repetitions it runs (`redline.model.pacing`).
-  A key session of a version generated from doses bounds the work
-  by its dose alone.
+  A test or a first time serves no type: it bounds its workout only.
 
 A taper week is bounded by the last week before the taper, never by its own figures: its
 cut is the taper band's (`redline.analysis.taper`), which bounds the taper's mean drop and
@@ -193,8 +192,7 @@ def _key_errors(frame: Frame, session: dict, before: dict | None, overrides: _Ov
                 f"{session.get('workout')}" + tail]
     problems: list[str] = []
     if _changed(session, before, ("key_position", *DOSE_VARIABLES, *TYPE_VARIABLES)):
-        problems += (_dose_errors(key, session, at, tail)
-                     if key.session_type is None else
+        problems += ([] if key.session_type is None else
                      _level_errors(frame, key, session, overrides, at, tail))
     pace = session.get("rep_pace_s")
     rendered = frame.pacing.key(key, frame.version.trame, session.get("rep_seconds"))
@@ -233,15 +231,6 @@ def _portion_errors(week: Week, session: dict, at: str, tail: str) -> list[str]:
     if session.get("portion_rising") and not segment.rising:
         problems.append(f"{at}: the week's portion holds its effort; it does not rise" + tail)
     return problems
-
-
-def _dose_errors(key: Key, session: dict, at: str, tail: str) -> list[str]:
-    """A key session of a version generated from doses: the work at most its dose's."""
-    dose = _dose(session)
-    if key.dose is None or dose is None or work(dose) <= work(key.dose) + EPSILON_S:
-        return []
-    return [f"{at}: {work(dose):g} s of work above the key session's {work(key.dose):g} s"
-            + tail]
 
 
 def _level_errors(frame: Frame, key: Key, session: dict, overrides: _Overrides, at: str,

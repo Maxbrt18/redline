@@ -13,7 +13,9 @@ Paths are relative to the vault root and declared once, in
 | File | Owner | Content |
 |---|---|---|
 | `redline.toml` | you | the instance: athlete, heart rates, time zone, injuries, capabilities, optional `[ledger]`, `[pace]`, `[transcription]` and `[vault]`. Documented field by field in `config/redline.example.toml`. Required: the service does not start without it |
-| `rulebook.toml` | you, optional | the coaching rules in force and their thresholds. Replaces `src/redline/model/rulebook.default.toml` entirely |
+| `rulebook.toml` | you, optional | the coaching rules in force and their thresholds. Replaces `src/redline/model/rulebook.default.toml` entirely, so it declares every required key, the planner's `cycle_*` thresholds included |
+| `cycle_templates.toml` | you, optional | the method each kind of cycle follows. Replaces `src/redline/model/cycle_templates.default.toml` entirely; its `version` must be the engine's |
+| `session_types.toml` | you, optional | the catalogue of session types the trames serve. Replaces `src/redline/model/session_types.default.toml` entirely; its `version` must be the engine's |
 | `CLAUDE.md` | you | the coach's instructions, read at the start of every session. Template: `templates/vault/CLAUDE.md` |
 | `AGENTS.md` | you, optional | the same for Codex, which loads it natively |
 
@@ -32,6 +34,7 @@ edited**: a turn that edits one sees it restored.
 | `athlete/daily.csv` | the daily state: sleep, life load, desire |
 | `athlete/instruments.csv` | the weekly instruments |
 | `athlete/strength-log.csv` | what was done in each strength session |
+| `coaching/current-plan.md` | the cycle version in force, week by week |
 
 The engine creates a week's journal when that week gets a plan.
 

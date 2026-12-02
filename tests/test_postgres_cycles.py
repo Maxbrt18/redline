@@ -184,10 +184,9 @@ def test_the_weeks_a_taken_version_planned_low_are_not_a_start(store):
 
 
 def test_a_week_is_held_by_the_version_whose_trame_has_it(store):
-    assert store.first_cycle_week() is None and store.cycle_for_week("2030-W12") is None
+    assert store.cycle_for_week("2030-W12") is None
     first = _apply(store, _general(), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
     nxt = _apply(store, _general("2030-W16"), CycleCause.BLOCK_END, level=GeneralLevel.MAINTAIN)
-    assert store.first_cycle_week() == "2030-W12"
     assert store.cycle_for_week("2030-W15").id == first.id, "a superseded version keeps its weeks"
     assert store.cycle_for_week("2030-W16").id == nxt.id
     assert store.cycle_for_week("2030-W20") is None
@@ -443,3 +442,75 @@ def test_the_planner_asks_once_for_the_review_a_moved_race_calls_for(store):
         connection.execute(sa.text("DELETE FROM redline.proactive_jobs"))
     state.materialize_intelligence(NOW + dt.timedelta(days=1))
     assert replans() == [], "a replan reviewed is never asked again for the same set"
+
+
+def _ruled_general() -> generator.Trame:
+    """A general block generated as the planner does, with the rulebook's rule n1."""
+    inputs = generator.Inputs("2030-W12", 40, 14, 50, 10, 10, qualities_max=1)
+    return generator.general(TEMPLATES.general_at(GeneralLevel.MAINTAIN), inputs, CATALOGUE)
+
+
+def test_a_week_that_starts_without_a_plan_gets_the_engine_s_draft_once(store):
+    _apply(store, _ruled_general(), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
+    state = PostgresStateStore(store.database)
+    monday = dt.datetime(2030, 3, 18, 6, tzinfo=dt.UTC)
+    state.materialize_intelligence(monday)
+    plan = store.load_plan("2030-W12")
+    assert plan is not None
+    [revision] = plan["revisions"]
+    assert revision["decision"] == {"by": "engine", "alternatives": []}
+    assert revision["sessions"] == revision["draft"]["sessions"]
+    assert revision["volume_target_km"] > 0
+    state.materialize_intelligence(monday + dt.timedelta(hours=6))
+    assert len(store.load_plan("2030-W12")["revisions"]) == 1, "written once"
+    assert store.load_plan("2030-W13") is None, "only the week that started"
+
+
+def test_a_week_the_coach_wrote_is_left_to_the_coach(store):
+    from test_weekly_plan import revision, session
+    _apply(store, _general(), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
+    store.append_plan_revision("2030-W12", revision(
+        computed_at="2030-03-17T19:10:00+01:00",
+        sessions=[session("w12-mar-ef", date="2030-03-19")]))
+    PostgresStateStore(store.database).materialize_intelligence(
+        dt.datetime(2030, 3, 18, 6, tzinfo=dt.UTC))
+    [kept] = store.load_plan("2030-W12")["revisions"]
+    assert (kept.get("decision") or {}).get("by") != "engine"
+
+
+def test_a_general_block_older_than_the_engine_holds_is_written_anew_once(store):
+    import dataclasses
+    old = _apply(store, dataclasses.replace(_general("2030-W10"), generation=0),
+                 CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
+    state = PostgresStateStore(store.database)
+    state.materialize_intelligence(NOW)
+    found = store.active_cycle()
+    assert found.trame.generation == generator.PLAN_GENERATION
+    assert (found.cycle_key, found.version, found.cause) == (old.cycle_key, 2,
+                                                               CycleCause.REPLAN)
+    assert found.level == GeneralLevel.MAINTAIN and found.trame.weeks[0].label == "2030-W12"
+    assert _cause(store, found.id) == {"kind": "replan", "fallen": ["plan_generation"]}
+    assert [job for job in state.proactive.jobs(active_only=True)
+            if job["kind"] == "cycle_transition"]
+    state.materialize_intelligence(NOW)
+    assert store.active_cycle().id == found.id, "written anew once"
+
+
+def test_a_preparation_older_than_the_engine_holds_is_replanned_with_its_levers(store):
+    import dataclasses
+    _goal(store)
+    _apply(store, _general("2030-W10"), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
+    old_trame = dataclasses.replace(_proposal_trame(), generation=0)
+    with store.database.transaction() as connection:
+        proposed = store.propose_cycle_in(connection, old_trame, {"by": "judgment"}, "half",
+                                          NOW + dt.timedelta(days=7))
+        old = store.take_cycle_in(connection, proposed.id, NOW)
+    PostgresStateStore(store.database).materialize_intelligence(NOW)
+    found = store.active_cycle()
+    assert found.kind == CycleKind.PREPARATION and found.race_key == "half"
+    assert (found.cycle_key, found.cause) == (old.cycle_key, CycleCause.REPLAN)
+    assert found.trame.generation == generator.PLAN_GENERATION
+    assert (found.trame.candidate, found.trame.levers) == (old.trame.candidate,
+                                                           old.trame.levers)
+    assert all(key.session_type is not None for key in found.trame.keys
+               if key.role not in ("test", "first"))

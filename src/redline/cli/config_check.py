@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Checks an instance's `redline.toml` and `rulebook.toml` against this engine.
+"""Checks an instance's declarations against this engine: `redline.toml`, `rulebook.toml`,
+and the cycle templates and session-type catalogue the planner reads (the instance's when
+it replaces the engine's, which are versioned).
 
 Operator command only (kept out of `deploy/agent-cli/agent-cli-tools.txt`). The service
 refuses to start on a declaration its engine does not accept: a key a new engine
@@ -15,7 +17,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from redline.model import entrypoint, instance, paths, rulebook
+from redline.model import cycle_templates, entrypoint, instance, paths, rulebook, session_types
 from redline.model.errors import ConfigError
 
 
@@ -30,7 +32,12 @@ def main() -> int:
         raise ConfigError(f"{vault / instance.FILENAME} not found")
     book = rulebook.load(vault)
     instance.load(vault)
-    print(f"{vault}: {instance.FILENAME} and {book.source.name} accepted by this engine")
+    cycle_templates.load(vault)
+    session_types.load(vault)
+    names = [instance.FILENAME, book.source.name] + [
+        name for name in (cycle_templates.INSTANCE_NAME, session_types.INSTANCE_NAME)
+        if (vault / name).is_file()]
+    print(f"{vault}: {', '.join(names)} accepted by this engine")
     return 0
 
 

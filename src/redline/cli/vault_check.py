@@ -36,6 +36,7 @@ from redline.model import (
     ledger,
     paths,
     rulebook,
+    session_types,
     vault_layout,
     weekly_plan,
 )
@@ -573,6 +574,20 @@ def check_cycle_templates(vault: Vault, report: Report) -> None:
         owner=wording.INSTANCE_TEMPLATES if own else wording.ENGINE_TEMPLATES))
 
 
+def check_session_types(vault: Vault, report: Report) -> None:
+    """The session-type catalogue the planner serves, the instance's or else the engine's,
+    read in full like the cycle templates."""
+    own = (vault.root / session_types.INSTANCE_NAME).is_file()
+    try:
+        found = session_types.load(vault.root)
+    except session_types.CatalogueError as exc:
+        report.fail(wording.SESSION_TYPES, str(exc).splitlines())
+        return
+    report.ok(wording.SESSION_TYPES, wording.SESSION_TYPES_COUNT.format(
+        types=len(found.types), levels=found.levels,
+        owner=wording.INSTANCE_CATALOGUE if own else wording.ENGINE_CATALOGUE))
+
+
 def check_cockpit_freshness(vault: Vault, report: Report) -> None:
     """Checks the freshness of the PostgreSQL source of truth."""
     capabilities = _read_postgres(vault, report, wording.COCKPIT,
@@ -712,6 +727,7 @@ CHECKS = (
     check_capability_notes,
     check_progression_lineages,
     check_cycle_templates,
+    check_session_types,
     check_cockpit_freshness,
     check_weekly_plans,
     check_corrections_replay,

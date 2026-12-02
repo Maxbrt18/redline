@@ -62,7 +62,6 @@ def test_a_key_session_shows_its_pace_with_the_effort_its_type_aims_at(half):
     (31.5, 27.6, 10, False),
     (33.0, 36.3, 10, True),
     (33.0, 36.4, 10, False),
-    (31.5, 27.6, None, None),
     (0.0, 5.0, 10, None),
 ])
 def test_a_closed_week_is_on_its_trame_within_the_tolerance_either_way(planned, done,

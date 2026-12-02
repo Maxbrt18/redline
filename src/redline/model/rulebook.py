@@ -49,7 +49,7 @@ DEFAULT = Path(__file__).with_name("rulebook.default.toml")
 
 #: Rules the engine enforces itself: the coach must read them, otherwise the code would
 #: reject from the program what the injected rulebook does not state.
-ENFORCED = ("n2", "n3", "n4", "n7", "n8", "po", "s9")
+ENFORCED = ("n1", "n2", "n3", "n4", "n7", "n8", "po")
 
 #: The thresholds of the easy-run permit: declared together or not at all, since the
 #: permit cannot be judged on part of them.
@@ -65,9 +65,6 @@ PERMIT_GRADED_PARAMETERS = ("permit_tolerance_min", "permit_tolerance_pct",
 PERMIT_LOAD_PARAMETER = "permit_raw_guard_pct"
 #: The expected-RPE method (`redline.analysis.expected_rpe`), declared together or not at
 #: all; in this order, the fields of its `Settings`.
-#: The climb of a cycle's trame (`redline.model.plan_generator`), declared together; the
-#: keys keep the names the instances declare.
-SKELETON_PARAMETERS = ("skeleton_ramp_max_pct", "skeleton_long_step_max_pct")
 RPE_MODEL_PARAMETERS = ("rpe_model_weeks", "rpe_model_min_sessions",
                         "rpe_model_settled_sessions", "rpe_range_width",
                         "rpe_range_width_unsettled", "rpe_intensity_exponent")
@@ -92,8 +89,6 @@ RULEBOOK_SCHEMA = Schema("rulebook.toml", [
               note="on the effort-pain scale, at or below its cap"),
         field("gate_trend_weeks", int, minimum=1, maximum=8),
         field("hard_min_hours", float, minimum=0.25, maximum=6),
-        field("stall_weeks", int, minimum=1, maximum=12),
-        field("stall_tolerance_km", float, minimum=0, maximum=5),
         field("wake_trace_until", str, pattern=formats.TIME,
               note="local time HH:MM"),
         field("missed_after_hours", float, minimum=0.5, maximum=24,
@@ -139,11 +134,12 @@ RULEBOOK_SCHEMA = Schema("rulebook.toml", [
               note="consecutive poor nights that remove quality"),
         field("alarm_no_quality_days", int, required=False, minimum=1, maximum=14,
               note="days without quality after poor nights or a high easy-run HR"),
-        # Optional, both or none (`SKELETON_PARAMETERS`): absent, no trame is generated.
-        field("skeleton_ramp_max_pct", float, required=False, minimum=1, maximum=50,
+        # Every week is written within a cycle version: the planner's thresholds are
+        # required.
+        field("cycle_ramp_max_pct", float, minimum=1, maximum=50,
               note="most a trame's weekly volume climbs from one build week to the next, "
                    "in %"),
-        field("skeleton_long_step_max_pct", float, required=False, minimum=1, maximum=50,
+        field("cycle_long_step_max_pct", float, minimum=1, maximum=50,
               note="most a trame's long run climbs from one build week to the next, in %"),
         # Optional, all six or none (`RPE_MODEL_PARAMETERS`): absent, no session has an
         # expected RPE and none is read against one.
@@ -193,21 +189,16 @@ RULEBOOK_SCHEMA = Schema("rulebook.toml", [
               maximum=100, note="slowest pace of a threshold session, in % of CS"),
         field("critical_speed_threshold_high_pct", float, required=False, minimum=50,
               maximum=100, note="fastest pace of a threshold session, in % of CS"),
-        # Optional: absent, no cycle trame is generated (`redline.analysis.cycle_inputs`).
-        field("cycle_held_weeks", int, required=False, minimum=4, maximum=104,
+        field("cycle_held_weeks", int, minimum=4, maximum=104,
               note="weeks back the highest weekly volume held is read"),
-        # Optional: absent, no cycle trame is generated (`redline.analysis.cycle_inputs`).
-        field("cycle_start_weeks", int, required=False, minimum=1, maximum=12,
+        field("cycle_start_weeks", int, minimum=1, maximum=12,
               note="closed weeks whose mean volume is a cycle's starting volume"),
-        # Optional: absent, a week's first revision may cut its draft on evidence alone.
-        field("cycle_floor_pct", int, required=False, minimum=50, maximum=100,
+        field("cycle_floor_pct", int, minimum=50, maximum=100,
               note="the share of a week's volume under which cutting its draft needs a "
                    "typed restriction, in %"),
-        # Optional: absent, the Plan screen marks no closed week off its trame.
-        field("cycle_week_tolerance_pct", int, required=False, minimum=1, maximum=50,
+        field("cycle_week_tolerance_pct", int, minimum=1, maximum=50,
               note="how far a closed week's km run may stand from its trame volume, in %"),
-        # Optional: absent, no preparation is proposed (`redline cycle propose`).
-        field("cycle_proposal_days", int, required=False, minimum=1, maximum=30,
+        field("cycle_proposal_days", int, minimum=1, maximum=30,
               note="days a proposed cycle version stays open to be taken"),
         # Optional, both or none (`CALIBRATION_PARAMETERS`): absent, no calibration is
         # adopted.
@@ -308,8 +299,6 @@ class Parameters:
     gate_effort_peak: float
     gate_trend_weeks: int
     hard_min_hours: float
-    stall_weeks: int
-    stall_tolerance_km: float
     wake_trace_until: dt.time
     missed_after_hours: float
     missed_cutoff: dt.time
@@ -317,6 +306,13 @@ class Parameters:
     low_desire_checkins: int
     missed_sessions_signal: int
     gear_alert_pct: int
+    cycle_ramp_max_pct: float
+    cycle_long_step_max_pct: float
+    cycle_held_weeks: int
+    cycle_start_weeks: int
+    cycle_proposal_days: int
+    cycle_floor_pct: int
+    cycle_week_tolerance_pct: int
     carbs_cap_g_h: int | None = None
     carbs_mix_above_g_h: int | None = None
     runs_per_day: int = 1
@@ -328,8 +324,6 @@ class Parameters:
     pain_cut_pct: int | None = None
     poor_nights_streak: int | None = None
     alarm_no_quality_days: int | None = None
-    skeleton_ramp_max_pct: float | None = None
-    skeleton_long_step_max_pct: float | None = None
     rpe_model_weeks: int | None = None
     rpe_model_min_sessions: int | None = None
     rpe_model_settled_sessions: int | None = None
@@ -349,11 +343,6 @@ class Parameters:
     critical_speed_first_threshold_pct: float | None = None
     critical_speed_threshold_low_pct: float | None = None
     critical_speed_threshold_high_pct: float | None = None
-    cycle_held_weeks: int | None = None
-    cycle_start_weeks: int | None = None
-    cycle_proposal_days: int | None = None
-    cycle_floor_pct: int | None = None
-    cycle_week_tolerance_pct: int | None = None
     calibration_band_sd: float | None = None
     calibration_fresh_weeks: int | None = None
     climb_hr_margin_bpm: int | None = None
@@ -468,12 +457,12 @@ def parse(text: str, source: Path) -> Rulebook:
         "wake_trace_until": dt.time.fromisoformat(raw["wake_trace_until"]),
         "missed_cutoff": dt.time.fromisoformat(raw["missed_cutoff"]),
         **{name: float(raw[name])
-           for name in ("gate_effort_peak", "hard_min_hours", "stall_tolerance_km",
+           for name in ("gate_effort_peak", "hard_min_hours",
                         "missed_after_hours", "split_fast_start_pct", "split_fade_pct",
                         "split_decoupling_pct", "permit_tolerance_pct", "permit_minor_pct",
                         "rpe_range_width", "rpe_range_width_unsettled",
-                        "rpe_intensity_exponent", "skeleton_ramp_max_pct",
-                        "skeleton_long_step_max_pct", "estimate_min_source_km",
+                        "rpe_intensity_exponent", "cycle_ramp_max_pct",
+                        "cycle_long_step_max_pct", "estimate_min_source_km",
                         "estimate_noise_vdot", "estimate_drift_vdot2_month",
                         "estimate_exponent_sd", "critical_speed_first_threshold_pct",
                         "critical_speed_threshold_low_pct", "critical_speed_threshold_high_pct",
@@ -491,8 +480,7 @@ def parse(text: str, source: Path) -> Rulebook:
                          (RPE_MODEL_PARAMETERS, "expected-RPE thresholds"),
                          (ESTIMATE_PARAMETERS, "goal-estimate thresholds"),
                          (CRITICAL_SPEED_PARAMETERS, "critical-speed thresholds"),
-                         (CALIBRATION_PARAMETERS, "calibration thresholds"),
-                         (SKELETON_PARAMETERS, "trame thresholds")):
+                         (CALIBRATION_PARAMETERS, "calibration thresholds")):
         declared = [name for name in group if name in raw]
         if declared and len(declared) != len(group):
             problems.append(f"parameters: the {label} go together, missing "

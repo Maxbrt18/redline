@@ -729,7 +729,7 @@ def test_weekly_uses_the_dossier_and_closes_every_due_prediction():
     assert "DOSSIER DU BILAN" in weekly and "ne le recalcule pas" in weekly
     assert "fact-read predictions --due" in weekly
     assert "--reason" in weekly and "decisions-index" not in weekly
-    assert "protocole d'instruction des baisses" in weekly
+    assert "protocole d'instruction des baisses" not in weekly
     assert "action prête à faire" in weekly and "repli daté" in weekly
     assert "BROUILLON DU MOTEUR" in weekly and "week-plan draft" in weekly
 
@@ -854,3 +854,11 @@ def test_every_turn_that_may_revise_learns_the_typed_prescription():
     for kind in prompts.REVISING_TRIGGERS:
         assert "CONSIGNE TYPÉE" in prompts.build_proactive_prompt(kind, "2026-W33")
     assert "CONSIGNE TYPÉE" not in prompts.build_proactive_prompt("morning", "")
+
+
+def test_a_week_is_repaired_from_the_engine_s_draft_never_from_memory():
+    repair = " ".join(PROACTIVE_TRIGGERS["weekly_repair"].split())
+    assert "week-plan draft --week {detail}" in repair
+    assert "au plus près de la dernière semaine valide" not in repair
+    canonical = prompts.canonical_plan_note(None)
+    assert "jamais un repli" not in canonical and "week-plan draft" in canonical

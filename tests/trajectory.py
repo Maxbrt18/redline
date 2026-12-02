@@ -112,9 +112,6 @@ class Store:
     def cycle_for_week(self, week: str) -> CycleVersion | None:
         return self.cycle if self.cycle is not None and self.cycle.week(week) else None
 
-    def first_cycle_week(self) -> str | None:
-        return self.cycle.trame.weeks[0].label if self.cycle is not None else None
-
     def load_plan(self, week: str) -> dict | None:
         return None
 

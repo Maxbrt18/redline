@@ -273,6 +273,15 @@ def cli_command(name: str) -> list[str]:
 ADMIN_URL = os.environ.get("TEST_ADMIN_DATABASE_URL") or os.environ.get("TEST_DATABASE_URL", "")
 
 
+@pytest.fixture
+def outside_the_cycle(monkeypatch):
+    """For a test about another check of a revision: its week is not held to a cycle
+    version. The cycle's own guard is covered by `test_postgres_cycles.py` and
+    `test_cycle_gate.py`."""
+    monkeypatch.setattr("redline.service.plan_revision.cycle_errors",
+                        lambda *_args, **_kwargs: [])
+
+
 def connect_device(client, link: str) -> int:
     """Connects a test client as the iOS app does: the link buys a device token, sent as a
     bearer token with every later request. Returns the connection's status code."""

@@ -47,9 +47,8 @@ EASY_TYPES = session_kinds.EASY_RUNS
 RUN_TYPES = session_kinds.RUN
 # Enjoyment is not a signal: the claim that it drops one or two runs before pain is
 # admitted has no source and is not verified in the ledger.
-# The longest run has NO jump signal: no fixed percentage judges its progression
-# (see `src/redline/model/rulebook.py`). It is displayed, and its STAGNATION is
-# reported (scenario 9).
+# The longest run has NO jump signal: the cycle's trame sets its progression, and the
+# hypothesis `long_run_held` reads it against the trame. It is displayed.
 
 # COMPUTED ALARM no. 4. "Abnormally high HR on an easy run" is a marker that can precede a
 # breakdown by one to two weeks. A flat easy run is
@@ -249,10 +248,6 @@ def render(rows: list, weeks: list, intentional_keys: frozenset[str],
     lines.append(text.LONGEST_ROW + " · ".join(
         f"{label[-3:]} {value:.1f}" if value else f"{label[-3:]} —"
         for label, value in longest_run(rows, weeks)))
-    # The slope: scenario 9 reads on weeks that no longer progress.
-    stall = gauge.long_run_stall(rows, today or dt.date.today())
-    if stall:
-        lines.append(f"  {stall}")
     drifts = [drift for drift in hr_at_pace(rows) if iso_week.of(drift.date) in weeks]
     lines.append(text.HR_AT_PACE_ROW + (" · ".join(
         f"{drift.date:%d/%m} {drift.delta:+.0f}" for drift in drifts)

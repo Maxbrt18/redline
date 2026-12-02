@@ -227,8 +227,8 @@ def today_note(moment) -> str:
 
 def canonical_plan_note(revision: dict | None) -> str:
     """The canonical plan, put in front of a turn allowed to prescribe."""
-    return fill(prompt("canonical-plan"), context=weekly_plan.revision_json(revision)
-                if revision else plan_text.CANONICAL_MISSING)
+    return agent_cli(fill(prompt("canonical-plan"), context=weekly_plan.revision_json(revision)
+                          if revision else plan_text.CANONICAL_MISSING))
 
 
 def active_revision_note(revision: dict | None) -> str:

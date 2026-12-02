@@ -22,11 +22,6 @@ gate_effort_peak = 2
 gate_trend_weeks = 2
 # Rule n7: a session at least this long (in hours) counts as a hard day.
 hard_min_hours = 1.25
-# A longest outing with no new record over this many CLOSED weeks opens the protocol that
-# investigates drops.
-stall_weeks = 3
-# Below this gap (km), two outings are "the same" longest one: GPS noise.
-stall_tolerance_km = 0.1
 # The waking trace is collected in the morning: after this local time the logbook stops
 # asking for it and the reminder is no longer sent.
 wake_trace_until = "14:00"
@@ -98,11 +93,11 @@ pain_cut_pct = 30
 poor_nights_streak = 3
 # ... as an abnormally high easy-run HR does, for this many days.
 alarm_no_quality_days = 7
-# A cycle's trame (`redline.model.plan_generator`), both or none: from one build week to the
-# next, the weekly volume climbs by at most this (%) ...
-skeleton_ramp_max_pct = 10.0
-# ... and the long run by at most this (%). The keys keep the names the instances declare.
-skeleton_long_step_max_pct = 10.0
+# A cycle's trame (`redline.model.plan_generator`): from one build week to the next, the
+# weekly volume climbs by at most this (%) ...
+cycle_ramp_max_pct = 10.0
+# ... and the long run by at most this (%).
+cycle_long_step_max_pct = 10.0
 # The expected RPE (`redline.analysis.expected_rpe`), six thresholds declared together or
 # not at all: a session's RPE is computed from its dose, never prescribed. Each kind is
 # calibrated on the declared RPE of this many weeks before the session ...
@@ -286,7 +281,7 @@ label = "reconnaissance du tracé"
 # coach are thus the same. `owner` names the vault file holding the reasoning;
 # `enforced_by`, what applies the rule.
 #
-# Rules n2, n3, n4, n7, n8, po and s9 are enforced by the engine: they are mandatory.
+# Rules n1, n2, n3, n4, n7, n8 and po are enforced by the engine: they are mandatory.
 # When the engine holds only part of a rule, `enforced_by` names that part and leaves
 # the rest, by name, to the coach.
 
@@ -301,7 +296,7 @@ enforced_by = "redline week-plan revise (nombre de qualités de la semaine) ; le
 [[rules]]
 id = "n2"
 title = "Assimilation"
-text = "-25 à -30 % toutes les 3-4 semaines, fréquence gardée ; on n'y ajoute rien."
+text = "les décharges de la trame, programmées en préparation, déclenchées en générale : fréquence gardée ; on n'y ajoute rien."
 grade = "règle de coaching"
 owner = "coaching/protocols.md"
 enforced_by = "code : les décharges de la trame (gabarit de cycle), où aucune hausse de lignée ne passe ; le coach"
@@ -352,7 +347,7 @@ title = "Transition"
 text = "séance dont la nature sort des {transition_lookback_days} derniers jours (1re qualité, 1er bloc descente, terrain neuf). {transitions_per_week} par semaine au plus, sous-dosée, plafond écrit avant."
 grade = "pari"
 owner = "coaching/protocols.md"
-enforced_by = "redline week-plan revise (champ transition) ; redline feasibility (à rebours)"
+enforced_by = "redline week-plan revise (champ transition) ; les premières fois d'une course, placées par la trame de sa préparation"
 
 [[rules]]
 id = "po"
@@ -361,14 +356,6 @@ text = "une hausse facile (palier de SL sans pourcentage fixe, EF allongée, sor
 grade = "règle de coaching"
 owner = "coaching/protocols.md § La porte"
 enforced_by = "le coach ; écart aux 30 jours affiché par redline week-plan et redline ledger"
-
-[[rules]]
-id = "s9"
-title = "Arrivée à vide"
-text = "plus longue sortie sans nouveau record sur {stall_weeks} semaines closes : le protocole d'instruction des baisses s'ouvre, sans attendre le jalon daté."
-grade = "règle de coaching"
-owner = "athlete/goals.md"
-enforced_by = "redline ledger --week (bloc Trajectoire)"
 
 [[rules]]
 id = "f1"

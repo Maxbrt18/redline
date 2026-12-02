@@ -29,7 +29,6 @@ RISK_TEXT = {
     "specific_short": "spécifique de {value:g} sem. pour {reference:g} demandées",
     "time_bound": "le temps disponible plafonne le pic à {value:g} km (la rampe "
                   "permettait {reference:g})",
-    "arrival_unreached": "{workout} ({phase}) finit à {value:g} cran(s) de son arrivée",
     "first_unplaced": "{workout} : aucune semaine de construction ne peut porter cette "
                       "première fois avant l'affûtage",
     "below_domain": "plus haut volume tenu {value:g} km, sous le domaine du gabarit "
@@ -147,7 +146,7 @@ GENERATIONS = {
        "le niveau ne monte pas ; la trame signale quand la rampe, et non le gabarit, plafonne "
        "le pic d'une préparation",
 }
-#: A key session whose dose can no longer progress towards its last planned dose.
+#: The vault's note of the version in force (`redline.storage.projector.project_cycle`).
 NOTE_HEADER = ("# Plan en cours\n\n"
                "Projection de la version du cycle en cours, régénérée depuis PostgreSQL : ne "
                "pas l'éditer. `redline cycle show` en donne les allures du jour.\n")

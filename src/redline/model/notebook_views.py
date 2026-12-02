@@ -1147,7 +1147,7 @@ class PlanWeek(TypedDict):
 class PlanRisk(TypedDict):
     #: Every `plan_generator.TrameRisk`, which `tests/test_notebook_contract.py` holds it to.
     kind: Literal["window_short", "specific_short", "time_bound", "ramp_bound",
-                  "arrival_unreached", "no_session_type", "first_unplaced", "below_domain",
+                  "no_session_type", "first_unplaced", "below_domain",
                   "few_runs", "runs_above_days"]
     value: float
     reference: float
