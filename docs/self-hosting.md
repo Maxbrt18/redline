@@ -10,13 +10,13 @@ Redline runs on one Linux host. Two ways to install it:
 Either way, the rule is the same: **the service never runs as the account that deploys
 it**. A coaching turn can write files, so everything the service can write is something
 a turn can write. The engine, its venv and the agent runtime belong to another account;
-the service owns only its state (the vault, the outbox, the agent's sessions).
+the service owns only its state (the vault, the agent's sessions).
 
 [Getting started](getting-started.md) covers the accounts and the first configuration.
 
 ## Docker Compose
 
-The image (`Dockerfile`) holds the engine, its venv, Chromium and Claude Code, owned by
+The image (`Dockerfile`) holds the engine, its venv and Claude Code, owned by
 root; the service runs as uid 10001. What the host provides:
 
 | On the host | Mounted as |
@@ -47,7 +47,7 @@ The reference layout, to adapt:
 | Account | Owns | Writes |
 |---|---|---|
 | `ubuntu` (deploy, sudo) | the checkout `/home/ubuntu/redline`, the venv, the Claude runtime | deployments |
-| `redline` (service, no sudo, no login) | `/var/lib/redline`: the vault, `state/`, `~/.claude` | notes, cards, sessions |
+| `redline` (service, no sudo, no login) | `/var/lib/redline`: the vault, `state/`, `~/.claude` | notes, sessions |
 
 ```bash
 sudo useradd --system --home-dir /var/lib/redline --shell /usr/sbin/nologin redline

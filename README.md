@@ -38,11 +38,6 @@ are computed by code, and the model has to read them before it speaks.**
 | **Keeps your week honest** | The plan is revisioned, never overwritten. A session you missed or a sore knee changes it, under rules you can read. |
 | **Watches what hurts** | Pain is tracked by zone, during the effort and on waking, and a limit you set is a limit it holds. |
 | **Lives on your phone** | Messenger for the conversation, and a private web app for today's session, your week and your race. |
-| **Sends real charts** | Weekly, monthly and workout cards, rendered from the ledger rather than described by a model. |
-
-<p align="center">
-  <img src="docs/assets/cards.webp" alt="A weekly card and a workout card, side by side" width="100%">
-</p>
 
 ## Why you can trust the numbers
 
@@ -62,16 +57,7 @@ to say, and the code decides what is true and what gets recorded.
 
 ## Get started
 
-Try the cards in a minute, with nothing else to set up:
-
-```bash
-python3.12 -m venv .venv && . .venv/bin/activate
-pip install -c requirements.txt -c requirements-dev.txt -e '.[cards,dev]'
-playwright install chromium
-redline chart-week -o /tmp/week.png < src/redline/cards/samples/week.json
-```
-
-To run the whole coach you need a server, a domain, a Meta app, a Strava API application,
+To run the coach you need a server, a domain, a Meta app, a Strava API application,
 a Claude (or OpenAI) account and a vault of your own.
 [`docs/getting-started.md`](docs/getting-started.md) walks through all of it; then:
 

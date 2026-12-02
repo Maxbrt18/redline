@@ -11,7 +11,7 @@ StartLimitIntervalSec=120
 Type=simple
 # --- Adapt these lines to your VPS ---
 # The service runs as `redline`, a system account without sudo that owns nothing but
-# its state (/var/lib/redline: the vault, the outbox, the Claude sessions). The engine
+# its state (/var/lib/redline: the vault, the Claude sessions). The engine
 # checkout, its venv and the agent runtime belong to the deploy account (`ubuntu` here):
 # the service reads them, a turn can never rewrite them.
 User=redline
@@ -26,8 +26,8 @@ Environment=REDLINE_STATE_DIR=/var/lib/redline/state
 # /var/lib/redline/vault: the only tree outside it that the service may write is none.
 # PATH must contain `node` and, when selected, `claude` (here a runtime installed under
 # ~/.claude-runtimes/current, ahead of a global npm install). The venv comes FIRST on
-# purpose: it holds the engine (installed editable from this checkout) and
-# playwright, and the coach's commands run with the `python` resolved here. The venv
+# purpose: it holds the engine (installed editable from this checkout), and the coach's
+# commands run with the `python` resolved here. The venv
 # lives OUTSIDE the repo -- the bot does `git add -A`, and a venv inside the working
 # tree would get committed.
 Environment=PATH=/home/ubuntu/.venvs/redline-current/bin:/home/ubuntu/.claude-runtimes/current/node_modules/.bin:/home/ubuntu/.local/bin:/usr/local/bin:/usr/bin:/bin

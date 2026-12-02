@@ -14,7 +14,6 @@ instructions are not here: they live in each instance's vault (template:
 | `src/redline/integrations/` | Strava and weather clients, speech-to-text providers (`speech/`) |
 | `src/redline/service/` | the Messenger service, agent runners, the notebook API the iOS app calls |
 | `src/redline/coach/fr/` | every athlete-facing text: prompts, messages, labels, scales |
-| `src/redline/cards/` | PNG cards and charts |
 | `src/redline/cli/` | one thin module per command (`redline week-plan` → `redline.cli.week_plan`) |
 | `src/redline/evaluation/` | offline coaching and conversation benches |
 | `migrations/` | Alembic revisions, frozen once merged |
@@ -119,8 +118,8 @@ xcodebuild -project ios/Redline.xcodeproj -scheme Redline -configuration Release
     -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 ```
 
-PostgreSQL tests need `TEST_DATABASE_URL`; the card tests need `playwright install
-chromium`. Run `git config core.hooksPath .githooks` once to enable the pre-commit hook.
+PostgreSQL tests need `TEST_DATABASE_URL`. Run `git config core.hooksPath .githooks` once
+to enable the pre-commit hook.
 
 ## Changes
 

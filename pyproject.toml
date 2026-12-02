@@ -5,10 +5,10 @@ build-backend = "setuptools.build_meta"
 # The ranges below are what the engine works with; requirements.txt and
 # requirements-dev.txt pin the exact versions tested, and serve as constraints:
 #
-#   pip install -c requirements.txt -c requirements-dev.txt -e '.[cards,dev]'
+#   pip install -c requirements.txt -c requirements-dev.txt -e '.[dev]'
 #
-# Extras: `codex` for the Codex provider, `cards` for the PNG cards and the notebook
-# tests (then `playwright install chromium`), `dev` for the checks.
+# Extras: `codex` for the Codex provider, `route` for the race route profile, `dev` for
+# the checks.
 [project]
 name = "redline"
 version = "0.4.0"
@@ -32,7 +32,6 @@ dependencies = [
 
 [project.optional-dependencies]
 codex = ["openai-codex>=0.156.1,<1.0.0"]
-cards = ["playwright>=1.60,<2"]
 # The race route profile: smoothing of elevation along a track.
 route = ["scipy>=1.15,<2"]
 dev = ["mypy", "pytest", "ruff", "scipy-stubs", "types-PyYAML", "types-requests", "vulture"]
@@ -48,7 +47,7 @@ redline = "redline.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"*" = ["*.md", "*.css", "*.js", "*.html", "*.json", "*.toml", "*.txt", "*.png", "*.woff2"]
+"*" = ["*.md", "*.css", "*.js", "*.html", "*.json", "*.toml", "*.txt"]
 
 [tool.ruff]
 line-length = 100
@@ -123,8 +122,8 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 
 [[tool.mypy.overrides]]
-# No stubs published, and the import is already guarded at the call site.
-module = ["waitress", "playwright.*"]
+# No stubs published.
+module = ["waitress"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
