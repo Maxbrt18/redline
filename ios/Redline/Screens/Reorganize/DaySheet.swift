@@ -15,7 +15,7 @@ struct DaySheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            PaperForm {
                 if !day.sessions.isEmpty {
                     Section("Prévu") {
                         ForEach(day.sessions, id: \.id) { planned in
@@ -52,7 +52,6 @@ struct DaySheet: View {
                     if let failure { RequestFailure(text: failure) }
                 }
             }
-            .paperForm()
             .navigationTitle(Day(day.date)?.weekdayAndNumber.capitalizedFirst ?? day.date)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

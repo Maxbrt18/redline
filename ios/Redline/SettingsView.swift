@@ -10,7 +10,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            PaperForm {
                 Section("À propos") {
                     LabeledContent("Version", value: Self.version)
                     LabeledContent("Serveur", value: session.server.baseURL.host() ?? "")
@@ -41,7 +41,6 @@ struct SettingsView: View {
                     Text("Pour revenir, envoie /carnet dans Messenger et colle le nouveau lien.")
                 }
             }
-            .paperForm()
             .navigationTitle("Réglages")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

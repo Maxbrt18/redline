@@ -17,7 +17,7 @@ struct HabitSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            PaperForm {
                 Section("Chaque semaine") {
                     Picker("Le jour", selection: $weekday) {
                         ForEach(1...7, id: \.self) { Text(Self.weekdays[$0 - 1]).tag($0) }
@@ -38,7 +38,6 @@ struct HabitSheet: View {
                     Section { RequestFailure(text: failure) }
                 }
             }
-            .paperForm()
             .navigationTitle("Nouvelle habitude")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

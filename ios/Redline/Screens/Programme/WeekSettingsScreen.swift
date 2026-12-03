@@ -6,10 +6,9 @@ struct WeekSettingsScreen: View {
     let session: NotebookSession
 
     var body: some View {
-        Form {
+        PaperForm {
             WeekSettingsSection(session: session)
         }
-        .paperForm()
         .navigationTitle("Mes jours et habitudes")
         .navigationBarTitleDisplayMode(.inline)
     }

@@ -45,11 +45,14 @@ struct PaperScreen<Hero: View, Content: View>: View {
     }
 }
 
-extension View {
-    /// A form on the paper: its rows on the card, like every other surface of the app,
-    /// rather than on the system's grouped grey.
-    func paperForm() -> some View {
-        listRowBackground(Palette.card)
+/// A form on the paper: its rows on the card, like every other surface of the app,
+/// rather than on the system's grouped grey. The row background is set on the content,
+/// since a Form does not hand it down to its rows.
+struct PaperForm<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        Form { content.listRowBackground(Palette.card) }
             .scrollContentBackground(.hidden)
             .background(Palette.bg)
     }

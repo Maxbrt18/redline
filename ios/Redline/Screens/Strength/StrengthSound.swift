@@ -138,7 +138,7 @@ struct StrengthSoundSettings: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            PaperForm {
                 Section {
                     Toggle("Signaux sonores", isOn: $enabled)
                     LabeledContent("Intensité") {
@@ -162,7 +162,6 @@ struct StrengthSoundSettings: View {
                     Text("Fin du travail : deux bips graves. Fin du repos : trois bips aigus. Changement de côté : deux notes montantes. Le volume suit celui du téléphone. Application en arrière-plan : une notification à la fin du repos.")
                 }
             }
-            .paperForm()
             .navigationTitle("Son")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
