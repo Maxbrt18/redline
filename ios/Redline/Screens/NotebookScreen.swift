@@ -75,10 +75,11 @@ struct NotebookScreen<Value: Decodable & Sendable, Hero: View, Content: View>: V
                     ContentUnavailableView {
                         Label("Carnet indisponible", systemImage: "exclamationmark.icloud")
                     } description: {
-                        Text(failure)
+                        Text(failure).foregroundStyle(Palette.muted)
                     } actions: {
                         Button("Réessayer") { Task { await model.load(with: session) } }
-                            .buttonStyle(.glass)
+                            .buttonStyle(.bordered)
+                            .tint(Palette.ink)
                     }
                 } else {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 40)

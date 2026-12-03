@@ -62,7 +62,8 @@ private struct ArchivesList: View {
                 } label: {
                     Text(loading ? "Chargement…" : "Voir plus d’archives").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.bordered)
+                .tint(Palette.ink)
                 .controlSize(.large)
                 .disabled(loading)
                 .padding(.top, Space.l)

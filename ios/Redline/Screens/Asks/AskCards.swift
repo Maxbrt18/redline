@@ -162,7 +162,7 @@ private struct AnswerButton: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .foregroundStyle(picked || on ? Palette.bg : Palette.ink)
                 .background(picked || on ? Palette.ink : Palette.bg, in: .rect(cornerRadius: Radius.surface))
-                .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Palette.grid, lineWidth: picked || on ? 0 : 1))
+                .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Palette.faint, lineWidth: picked || on ? 0 : 1))
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)

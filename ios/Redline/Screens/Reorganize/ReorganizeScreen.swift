@@ -52,9 +52,9 @@ struct ReorganizeScreen: View {
                     ContentUnavailableView {
                         Label("Réorganisation indisponible", systemImage: "exclamationmark.icloud")
                     } description: {
-                        Text(failure)
+                        Text(failure).foregroundStyle(Palette.muted)
                     } actions: {
-                        Button("Réessayer") { Task { await model.load(session) } }.buttonStyle(.glass)
+                        Button("Réessayer") { Task { await model.load(session) } }.buttonStyle(.bordered).tint(Palette.ink)
                     }
                 } else {
                     HStack(spacing: Space.xs) {
@@ -82,7 +82,7 @@ struct ReorganizeScreen: View {
             Button { Task { await saveDays(view) } } label: {
                 Text("Enregistrer pour le bilan").foregroundStyle(Palette.bg).frame(maxWidth: .infinity)
             }
-            .buttonStyle(.glassProminent)
+            .buttonStyle(.borderedProminent)
             .tint(Palette.accent)
             .controlSize(.large)
             .disabled(saving)

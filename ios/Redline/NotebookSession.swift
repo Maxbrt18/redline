@@ -110,7 +110,7 @@ final class NotebookSession {
         case .unreachable:
             "Pas de réponse du serveur. Vérifie ta connexion, puis réessaie."
         default:
-            "Le serveur a répondu de travers. Réessaie dans un instant."
+            "Réponse illisible du serveur. Réessaie dans un instant ; si ça dure, écris au coach."
         }
     }
 }

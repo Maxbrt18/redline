@@ -71,7 +71,7 @@ private struct TodoSection: View {
                 VStack(spacing: Space.s) {
                     if let proposal = todo.proposal {
                         Button { showingProposal = true } label: {
-                            TodoRow(symbol: "map", title: "Proposition du coach",
+                            TodoRow(title: "Proposition du coach",
                                     detail: (proposal.race.map { "Préparation, \($0.name)" } ?? "Préparation")
                                         + ", \(proposal.weeks) semaines à partir du \(PlanWords.day(proposal.startsOn))")
                         }
@@ -79,7 +79,7 @@ private struct TodoSection: View {
                     }
                     if let prepare {
                         NavigationLink(value: ReorganizeLink(week: prepare)) {
-                            TodoRow(symbol: "calendar.badge.plus", title: "Préparer la semaine \(Int(prepare.suffix(2)) ?? 0)",
+                            TodoRow(title: "Préparer la semaine \(Int(prepare.suffix(2)) ?? 0)",
                                     detail: "Dis au coach comment se présentent tes jours")
                         }
                         .buttonStyle(.plain)
@@ -87,7 +87,7 @@ private struct TodoSection: View {
                     if let review {
                         let title = "Bilan de la semaine \(Int(review.period.suffix(2)) ?? 0)"
                         NavigationLink(value: EntryLink(id: review.id, title: title)) {
-                            TodoRow(symbol: "doc.text", title: title, detail: "Ton coach a écrit le bilan")
+                            TodoRow(title: title, detail: "Ton coach a écrit le bilan")
                         }
                         .buttonStyle(.plain)
                         .simultaneousGesture(TapGesture().onEnded { readReview = review.id })
@@ -109,15 +109,13 @@ private struct TodoSection: View {
     }
 }
 
-/// One thing to do: its symbol, its words, a chevron.
+/// One thing to do: its words, a chevron.
 private struct TodoRow: View {
-    let symbol: String
     let title: String
     let detail: String
 
     var body: some View {
         HStack(spacing: Space.s) {
-            IconTile(symbol: symbol)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).textRole(.body).fontWeight(.semibold)
                 Text(detail).textRole(.secondary).foregroundStyle(Palette.muted)
@@ -284,8 +282,8 @@ private struct RunRow: View {
     }
 }
 
-/// A square that names what a row is about: its symbol on the panel, or a check on the ink
-/// once it is done.
+/// A square that names what a row is about: its symbol on the frame of what is planned, or
+/// a check on the ink once it is done.
 struct IconTile: View {
     let symbol: String
     var done = false
@@ -296,7 +294,7 @@ struct IconTile: View {
             .font(.body.weight(done ? .bold : .regular))
             .foregroundStyle(done ? Palette.bg : Palette.ink)
             .frame(width: side, height: side)
-            .background(done ? Palette.ink : Palette.panel, in: .rect(cornerRadius: Radius.surface))
+            .background(done ? Palette.ink : Palette.ghost, in: .rect(cornerRadius: Radius.surface))
             .accessibilityHidden(true)
     }
 }

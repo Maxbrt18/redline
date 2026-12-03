@@ -20,7 +20,7 @@ struct ProposalSheet: View {
                     content(proposal).padding(.horizontal, Space.gutter).padding(.bottom, Space.xl)
                 } else if let failure = model.failure {
                     ContentUnavailableView("Proposition indisponible", systemImage: "map",
-                                           description: Text(failure))
+                                           description: Text(failure).foregroundStyle(Palette.muted))
                 } else {
                     ProgressView().padding(.top, Space.xl)
                 }

@@ -65,7 +65,7 @@ private struct WeekHero: View {
                 Spacer(minLength: Space.s)
                 if let shown, let monday = Day(week.monday) {
                     let next = monday.adding(7).isoWeek
-                    HStack(spacing: Space.xs) {
+                    HStack(spacing: 0) {
                         StepButton(symbol: "chevron.left", label: "Semaine précédente") { shown.wrappedValue = monday.adding(-7).isoWeek }
                         StepButton(symbol: "chevron.right", label: "Semaine suivante") { shown.wrappedValue = next }
                             .disabled(next > Day(.now).adding(7).isoWeek)
@@ -190,6 +190,9 @@ private struct StepButton: View {
             Image(systemName: symbol).font(.footnote.weight(.bold))
                 .frame(width: 36, height: 36)
                 .background(Palette.panel, in: .circle)
+                // The disc stays 36 pt; the finger gets the platform's 44.
+                .frame(width: 44, height: 44)
+                .contentShape(.circle)
         }
         .buttonStyle(.plain)
         .foregroundStyle(Palette.ink)

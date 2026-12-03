@@ -97,7 +97,7 @@ final class StrengthModel {
         case .forbidden: .failed("Lien invalide", "Cette séance est inconnue. Redemande-la au coach.")
         case .unreachable: .failed("Réseau indisponible",
                                    "Cette séance n’a pas encore été ouverte sur ce téléphone. Reviens avec du réseau pour la charger une première fois.")
-        case .unreadable: .failed("Lien incomplet", "Le serveur a répondu de travers. Redemande la séance au coach.")
+        case .unreadable: .failed("Lien incomplet", "Réponse illisible du serveur. Redemande la séance au coach.")
         }
     }
 
