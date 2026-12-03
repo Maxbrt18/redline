@@ -9,6 +9,8 @@ protocol DebriefAsk {
     var total: Int { get }
     var durationMin: Int? { get }
     var painValues: [Double] { get }
+    /// A pain above it alerts the coach as soon as it is sent.
+    var painCap: Double { get }
 }
 
 extension Notebook.CellsAsk: DebriefAsk {}
@@ -90,12 +92,38 @@ extension EnvironmentValues {
 }
 
 /// Sends answers for one card, keeps its buttons still while one is on its way, and says
-/// why the server refused one.
+/// why the server refused one. An answer that alerts the coach waits for a second gesture:
+/// the ledger keeps a known answer as it is, so a slip on a scale could not be taken back.
 @Observable
 final class AnswerSender {
+    /// An answer held until it is confirmed: what it sends and what the card says of it.
+    struct Held {
+        let key: String
+        let value: JSONValue
+        let tag: String
+        let prompt: String
+    }
+
     private(set) var busy = false
     private(set) var picked: String?
     private(set) var failure: String?
+    private(set) var held: Held?
+
+    /// The answer the card shows as chosen: the one on its way, else the one held.
+    var shown: String? { picked ?? held?.tag }
+
+    func hold(_ held: Held) {
+        self.held = held
+        failure = nil
+    }
+
+    func release() { held = nil }
+
+    func sendHeld(session: NotebookSession?, then answered: AnswerAction) async {
+        guard let held else { return }
+        await send(held.key, value: held.value, tag: held.tag, session: session, then: answered)
+        if failure == nil { self.held = nil }
+    }
 
     func send(_ ask: String, value: JSONValue, tag: String, session: NotebookSession?,
               then answered: AnswerAction) async {
@@ -139,6 +167,35 @@ private struct AnswerFailure: View {
         Label(text, systemImage: "exclamationmark.circle")
             .textRole(.caption)
             .foregroundStyle(Palette.accent)
+    }
+}
+
+/// The second gesture an alerting answer waits for: what it will do, then send it or
+/// choose again.
+private struct HeldAnswer: View {
+    let held: AnswerSender.Held
+    let sender: AnswerSender
+    @Environment(\.notebook) private var session
+    @Environment(\.answered) private var answered
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Label(held.prompt, systemImage: "bell")
+                .textRole(.caption)
+                .foregroundStyle(Palette.ink)
+            HStack(spacing: Space.xs) {
+                Button { sender.release() } label: { Text("Changer").frame(maxWidth: .infinity) }
+                    .buttonStyle(.bordered)
+                    .tint(Palette.ink)
+                Button {
+                    Task { await sender.sendHeld(session: session, then: answered) }
+                } label: { Text("Envoyer").fontWeight(.semibold).foregroundStyle(Palette.bg).frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Palette.accent)
+            }
+            .controlSize(.large)
+        }
+        .transition(.opacity)
     }
 }
 
@@ -228,7 +285,8 @@ struct DebriefCard<Ask: DebriefAsk>: View {
                         question(field, spec)
                     }
                 }
-                answers(spec, key: key)
+                answers(field, spec, key: key)
+                if let held = sender.held { HeldAnswer(held: held, sender: sender) }
                 if let failure = sender.failure { AnswerFailure(text: failure) }
                 if let note = note(field, spec) {
                     Text(note).textRole(.caption).foregroundStyle(Palette.muted)
@@ -236,7 +294,8 @@ struct DebriefCard<Ask: DebriefAsk>: View {
             }
             .disabled(sender.busy)
             .sensoryFeedback(.success, trigger: ask.fields.count)
-            .onChange(of: field) { several = [] }
+            .animation(.snappy, value: sender.held?.tag)
+            .onChange(of: field) { several = []; sender.release() }
         }
     }
 
@@ -247,11 +306,18 @@ struct DebriefCard<Ask: DebriefAsk>: View {
         }
     }
 
-    @ViewBuilder private func answers(_ spec: AskSpec, key: String) -> some View {
+    @ViewBuilder private func answers(_ field: String, _ spec: AskSpec, key: String) -> some View {
         switch spec.answers {
         case .scale(let values, let unit):
-            AnswerGrid(answers: values.map { (Numbers.text($0), Numbers.text($0) + unit) }, picked: sender.picked) { tag in
-                if let value = values.first(where: { Numbers.text($0) == tag }) { send(key, .number(value), tag: tag) }
+            AnswerGrid(answers: values.map { (Numbers.text($0), Numbers.text($0) + unit) }, picked: sender.shown) { tag in
+                guard let value = values.first(where: { Numbers.text($0) == tag }) else { return }
+                if field.hasPrefix("pain:"), value > ask.painCap {
+                    sender.hold(.init(key: key, value: .number(value), tag: tag,
+                                      prompt: "Douleur \(tag), au-dessus de ton plafond de \(Numbers.text(ask.painCap)) : le coach est prévenu dès l’envoi."))
+                } else {
+                    sender.release()
+                    send(key, .number(value), tag: tag)
+                }
             }
         case .options(let options):
             AnswerGrid(answers: options.map { (Self.tag($0.0), $0.1) }, columns: options.count == 3 ? 1 : 2,
@@ -318,7 +384,11 @@ struct MorningCard: View {
         AskPanel {
             ForEach(wakes, id: \.id) { wake in
                 row("Trace, \(wake.label)", hint: wake.afterEffort ? "après la séance d’hier" : "sans séance hier",
-                    options: wake.levels.map { ($0.slug, $0.label.capitalizedFirst) }, key: wake.id)
+                    options: wake.levels.map { ($0.slug, $0.label.capitalizedFirst) }, key: wake.id) { slug in
+                    wake.levels.first { $0.slug == slug && $0.alerts }.map { level in
+                        "Trace \(level.label), \(wake.label.lowercased()) : le coach est prévenu dès l’envoi."
+                    }
+                }
             }
             if let daily {
                 ForEach(daily.fields, id: \.self) { field in
@@ -332,10 +402,14 @@ struct MorningCard: View {
                 .textRole(.caption).foregroundStyle(Palette.muted)
         }
         .disabled(sender.busy)
+        .animation(.snappy, value: sender.held?.tag)
         .sensoryFeedback(.success, trigger: wakes.count + (daily?.fields.count ?? 0))
     }
 
-    private func row(_ label: String, hint: String?, options: [(String, String)], key: String) -> some View {
+    /// One line of answers; `alert` says what an answer that alerts the coach will do, and
+    /// holds it for a second gesture under its line.
+    private func row(_ label: String, hint: String?, options: [(String, String)], key: String,
+                     alert: @escaping (String) -> String? = { _ in nil }) -> some View {
         // The hint follows the label in the same paragraph, so both wrap rather than truncate.
         let head = hint.map { hint in
             Text("\(Text(label).fontWeight(.semibold))  \(Text(hint).font(TextRole.caption.font).foregroundStyle(Palette.muted))")
@@ -343,10 +417,16 @@ struct MorningCard: View {
         return VStack(alignment: .leading, spacing: Space.xs) {
             head.textRole(.secondary).fixedSize(horizontal: false, vertical: true)
             AnswerGrid(answers: options.map { (key + "=" + $0.0, $0.1) }, columns: options.count == 4 ? 2 : options.count,
-                       words: true, picked: sender.picked) { tag in
+                       words: true, picked: sender.shown) { tag in
                 let slug = String(tag.dropFirst(key.count + 1))
-                Task { await sender.send(key, value: .string(slug), tag: tag, session: session, then: answered) }
+                if let prompt = alert(slug) {
+                    sender.hold(.init(key: key, value: .string(slug), tag: tag, prompt: prompt))
+                } else {
+                    sender.release()
+                    Task { await sender.send(key, value: .string(slug), tag: tag, session: session, then: answered) }
+                }
             }
+            if let held = sender.held, held.key == key { HeldAnswer(held: held, sender: sender) }
         }
     }
 
