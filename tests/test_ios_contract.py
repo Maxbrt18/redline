@@ -65,3 +65,21 @@ def test_the_accent_is_readable_on_the_paper_in_both_modes():
 def test_the_track_is_the_same_colour_in_both_modes():
     light, dark = ios_palette.resolved()["track"]
     assert light == dark
+
+
+@pytest.mark.parametrize("token", ["over", "muted"])
+def test_a_text_colour_is_readable_on_the_card_and_the_paper_in_both_modes(token):
+    colours = ios_palette.resolved()
+    for mode in (0, 1):
+        for surface in ("bg", "card"):
+            assert _contrast(colours[token][mode], colours[surface][mode]) >= 4.5, (token, surface, mode)
+
+
+def test_increase_contrast_raises_the_text_ranks_and_the_frame_of_a_control():
+    colours, high = ios_palette.resolved(), ios_palette.raised()
+    for mode in (0, 1):
+        card = colours["card"][mode]
+        assert _contrast(high["muted"][mode], card) >= 7
+        assert _contrast(high["faint"][mode], card) >= 4.5
+        assert _contrast(high["grid"][mode], card) >= 3
+        assert _contrast(colours["data"][mode], high["ghost"][mode]) >= 3

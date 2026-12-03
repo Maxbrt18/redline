@@ -1,7 +1,8 @@
 """The iOS app's palette, written from `ios/Config/tokens.css`.
 
 The app's colours are declared once, in `tokens.css`. This module turns its light and dark blocks into an asset catalogue under `ios/Redline/` (one
-colour set per token, light and dark), the app's accent colour (`--accent`), and
+colour set per token, light and dark, with its Increase Contrast pair from the
+`data-contrast="more"` blocks when it has one), the app's accent colour (`--accent`), and
 `Design/Palette.swift`, which names them. `--over`, a `color-mix` in the CSS, is mixed here
 the same way, in Oklab. tests/ios_contract.py writes these files with the rest of the iOS
 side, and tests/test_ios_contract.py fails while they are stale.
@@ -50,6 +51,7 @@ TOKENS = (
     Token("data", "Volume done: bars and rails."),
     Token("ghost", "What was planned, and the recoveries: the frame the data sits in."),
     Token("accent", "The red line: the app's one accent, the main action, today, a limit."),
+    Token("over", "A limit crossed, and the verdict that reports it; always beside a glyph."),
     Token("track", "The track: the one red surface, the same in both modes.",
           css="tartan", light_in_both=True),
     Token("on-track", "Text and lines on the track."),
@@ -82,6 +84,17 @@ def palettes(css: str | None = None) -> tuple[dict[str, str], dict[str, str]]:
     plain = {name: value.lower() for name, value in HEX.findall(light_block)}
     shaded = plain | {name: value.lower() for name, value in HEX.findall(dark_block)}
     return _derive(plain, light_block), _derive(shaded, light_block)
+
+
+def contrasted(css: str | None = None) -> tuple[dict[str, str], dict[str, str]]:
+    """The light and dark values under Increase Contrast, for the colours that change."""
+    css = css if css is not None else TOKENS_CSS.read_text(encoding="utf-8")
+    light = _block(css, ':root[data-contrast="more"]')
+    dark = _block(css, ':root[data-contrast="more"][data-theme="dark"]')
+    if [name for name, _ in HEX.findall(light)] != [name for name, _ in HEX.findall(dark)]:
+        raise ValueError("tokens.css: the two contrast blocks name different colours")
+    return ({name: value.lower() for name, value in HEX.findall(light)},
+            {name: value.lower() for name, value in HEX.findall(dark)})
 
 
 def _derive(values: dict[str, str], rules: str) -> dict[str, str]:
@@ -145,15 +158,21 @@ def _components(hex_colour: str) -> dict:
     }}
 
 
-def colour_set(light: str, dark: str) -> str:
-    contents = {
-        "colors": [
-            {"color": _components(light), "idiom": "universal"},
-            {"appearances": [{"appearance": "luminosity", "value": "dark"}],
-             "color": _components(dark), "idiom": "universal"},
-        ],
-        "info": {"author": "xcode", "version": 1},
-    }
+def colour_set(light: str, dark: str, high: tuple[str, str] | None = None) -> str:
+    """A colour set, light and dark, with its Increase Contrast pair when it has one."""
+    dark_look = {"appearance": "luminosity", "value": "dark"}
+    contrast = {"appearance": "contrast", "value": "high"}
+    colours = [
+        {"color": _components(light), "idiom": "universal"},
+        {"appearances": [dark_look], "color": _components(dark), "idiom": "universal"},
+    ]
+    if high is not None:
+        colours += [
+            {"appearances": [contrast], "color": _components(high[0]), "idiom": "universal"},
+            {"appearances": [dark_look, contrast], "color": _components(high[1]),
+             "idiom": "universal"},
+        ]
+    contents = {"colors": colours, "info": {"author": "xcode", "version": 1}}
     return json.dumps(contents, indent=2) + "\n"
 
 
@@ -180,15 +199,23 @@ def resolved() -> dict[str, tuple[str, str]]:
             for token in TOKENS}
 
 
+def raised() -> dict[str, tuple[str, str]]:
+    """The light and dark Increase Contrast value of the app tokens that have one."""
+    light, dark = contrasted()
+    return {token.name: (light[token.source], dark[token.source])
+            for token in TOKENS if token.source in light}
+
+
 def outputs() -> Iterator[tuple[Path, str]]:
     colours = resolved()
+    high = raised()
     yield ASSETS / "Contents.json", _folder()
     yield ASSETS / "Palette" / "Contents.json", json.dumps(
         {"info": {"author": "xcode", "version": 1}, "properties": {"provides-namespace": True}},
         indent=2) + "\n"
     for token in TOKENS:
         colour_file = ASSETS / "Palette" / f"{token.name}.colorset" / "Contents.json"
-        yield colour_file, colour_set(*colours[token.name])
+        yield colour_file, colour_set(*colours[token.name], high=high.get(token.name))
     yield ASSETS / "AccentColor.colorset" / "Contents.json", colour_set(*colours[ACCENT])
     yield PALETTE_SWIFT, palette_swift()
 
