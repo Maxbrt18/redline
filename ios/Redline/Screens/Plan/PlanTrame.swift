@@ -53,7 +53,9 @@ struct TrameBars: View {
                     .frame(height: bar)
             }
             if week.state == .done, let done = week.doneKm {
-                Circle().fill(week.onTrame == false ? Palette.accent : Palette.ink)
+                // Off the trame, the mark is a ring: its shape says it, not its colour alone.
+                Circle().fill(week.onTrame == false ? Palette.bg : Palette.ink)
+                    .overlay(Circle().strokeBorder(week.onTrame == false ? Palette.over : Palette.ink, lineWidth: 2.5))
                     .frame(width: 9, height: 9)
                     .background(Circle().fill(Palette.bg).padding(-2))
                     .offset(y: -(done * scale - 4.5))
@@ -109,7 +111,7 @@ struct TrameLegend: View {
                 item("couru") { Circle().fill(Palette.ink).frame(width: 9, height: 9) }
             }
             if weeks.contains(where: { $0.onTrame == false }) {
-                item("hors trame") { Circle().fill(Palette.accent).frame(width: 9, height: 9) }
+                item("hors trame") { Circle().strokeBorder(Palette.over, lineWidth: 2.5).frame(width: 9, height: 9) }
             }
             if weeks.contains(where: { $0.keys.contains { $0.role == .flagship } }) {
                 item("séance phare") {

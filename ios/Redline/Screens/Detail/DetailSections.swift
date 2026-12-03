@@ -123,7 +123,7 @@ struct DetailPlanSection: View {
                         ForEach(rows.rows.filter(\.crossed)) { row in
                             Label("\(row.label) au-delà de la limite", systemImage: "arrow.up.right")
                                 .font(TextRole.caption.font.weight(.semibold))
-                                .foregroundStyle(Palette.accent)
+                                .foregroundStyle(Palette.over)
                         }
                     }
                     ForEach(Array(steps.enumerated()), id: \.offset) { _, step in

@@ -164,13 +164,13 @@ private struct Objective: View {
     var body: some View {
         HStack(spacing: Space.s) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Objectif").font(.footnote.weight(.semibold)).foregroundStyle(Palette.accent)
+                Text("Objectif").font(.footnote.weight(.semibold)).foregroundStyle(Palette.muted)
                 Text(race.name).textRole(.heading)
                 if let when { Text(when).textRole(.secondary).foregroundStyle(Palette.muted) }
             }
             Spacer(minLength: Space.xs)
             if let days {
-                Text("J-\(days)").figure(.large).foregroundStyle(Palette.accent)
+                Text("J-\(days)").figure(.large).foregroundStyle(Countdown.colour(days: days))
             }
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.faint)
         }

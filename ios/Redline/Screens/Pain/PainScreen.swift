@@ -68,7 +68,7 @@ private struct PainHero: View {
     private func figure(_ peak: Double?, over: Bool) -> some View {
         Text(peak.map { Numbers.text($0) } ?? "—")
             .figure(.hero, peak == nil ? .planned : .done)
-            .foregroundStyle(peak == nil ? Palette.muted : over ? Palette.accent : Palette.ink)
+            .foregroundStyle(peak == nil ? Palette.muted : over ? Palette.over : Palette.ink)
     }
 
     private func words(over: Bool) -> some View {
@@ -78,7 +78,7 @@ private struct PainHero: View {
             if over {
                 Label("au-dessus du plafond", systemImage: "arrow.up.right")
                     .fontWeight(.semibold)
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Palette.over)
             }
         }
         .textRole(.secondary)
@@ -260,7 +260,7 @@ private struct PainScale: View {
                 HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                     Text(Numbers.text(step.value))
                         .figure(.inline)
-                        .foregroundStyle(step.value > cap ? Palette.accent : Palette.ink)
+                        .foregroundStyle(step.value > cap ? Palette.over : Palette.ink)
                         .frame(minWidth: column, alignment: .leading)
                     Text(step.text).textRole(.secondary).foregroundStyle(Palette.muted)
                 }
@@ -349,6 +349,6 @@ private struct PainWeeks: View {
             }
             Text(week.peak.map { Numbers.text($0) } ?? "—").figure(.inline)
         }
-        .foregroundStyle(over ? Palette.accent : Palette.ink)
+        .foregroundStyle(over ? Palette.over : Palette.ink)
     }
 }

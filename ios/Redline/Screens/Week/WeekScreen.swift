@@ -321,10 +321,11 @@ private struct WeekDayRow: View {
             Text(row.title).textRole(.secondary).fontWeight(.semibold)
                 .foregroundStyle(row.style == .rest ? Palette.muted : Palette.ink)
             if !row.tags.isEmpty {
-                // A limit crossed: the gap to it, in the red line, after a symbol that says so.
+                // A limit crossed: the gap to it, in the colour of a crossing, after a symbol
+                // that says so.
                 Label(row.tags.joined(separator: ", "), systemImage: "arrow.up.right")
                     .font(TextRole.caption.font.weight(.semibold))
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Palette.over)
             }
             if let alert = row.alert { Text(alert).textRole(.caption).foregroundStyle(Palette.muted) }
         }

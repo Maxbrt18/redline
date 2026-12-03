@@ -409,23 +409,26 @@ private struct LandmarkTiles: View {
         return Tile(label: zone.label,
                     figure: peak.map { Numbers.text($0) } ?? "–", unit: peak == nil ? nil : "/10 au pic",
                     words: peak == nil ? "rien noté cette semaine" : "plafond \(Numbers.text(today.pain.cap))",
-                    alert: over)
+                    crossed: over)
     }
 
     private func race(_ race: Notebook.Race) -> some View {
         let date = Day(race.date)?.spelled(weekday: false)
         let words = [race.distanceKm.map { "\(Numbers.text($0)) km" }, date.map { "le \($0)" }].compactMap { $0 }.joined(separator: ", ")
-        return Tile(label: race.name, figure: "J-\(race.days)", unit: nil, words: words, alert: true)
+        return Tile(label: race.name, figure: "J-\(race.days)", unit: nil, words: words,
+                    colour: Countdown.colour(days: race.days))
     }
 }
 
-/// One landmark: its name, its figure, a few words.
+/// One landmark: its name, its figure, a few words. A figure past its limit follows the
+/// symbol that says so, in the colour of a crossing.
 private struct Tile: View {
     let label: String
     let figure: String
     let unit: String?
     let words: String
-    var alert = false
+    var crossed = false
+    var colour = Palette.ink
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xxs) {
@@ -435,7 +438,11 @@ private struct Tile: View {
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.faint)
             }
             HStack(alignment: .lastTextBaseline, spacing: Space.xxs) {
-                Text(figure).figure(.large).foregroundStyle(alert ? Palette.accent : Palette.ink)
+                if crossed {
+                    Image(systemName: "arrow.up.right").font(.title3.weight(.bold)).foregroundStyle(Palette.over)
+                        .accessibilityLabel("au-dessus du plafond")
+                }
+                Text(figure).figure(.large).foregroundStyle(crossed ? Palette.over : colour)
                 if let unit { Text(unit).textRole(.caption).foregroundStyle(Palette.muted) }
             }
             Text(words).textRole(.caption).foregroundStyle(Palette.muted).lineLimit(2)

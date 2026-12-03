@@ -44,7 +44,7 @@ private struct RaceHero: View {
     }
 
     @ViewBuilder private func countdown(_ race: Notebook.Race) -> some View {
-        Text("J-\(race.days)").figure(.hero).foregroundStyle(Palette.accent)
+        Text("J-\(race.days)").figure(.hero).foregroundStyle(Countdown.colour(days: race.days))
         if let target = race.target {
             Text("cible \(target)").textRole(.secondary).fontWeight(.semibold)
         }
@@ -189,7 +189,7 @@ private struct Milestones: View {
                     }
                 }
             VStack(alignment: .leading, spacing: 2) {
-                Text(line.when).textRole(.caption).foregroundStyle(line.overdue ? Palette.accent : Palette.muted)
+                Text(line.when).textRole(.caption).foregroundStyle(line.overdue ? Palette.over : Palette.muted)
                 Text(line.what).textRole(.secondary).fontWeight(.medium)
             }
             .padding(.bottom, Space.s)

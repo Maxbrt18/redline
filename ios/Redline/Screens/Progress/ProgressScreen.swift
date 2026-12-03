@@ -78,9 +78,14 @@ private struct PainSummary: View {
     private func card(_ view: Notebook.InjuryView) -> some View {
         let peak = view.weeks.last?.peak
         return VStack(alignment: .leading, spacing: Space.s) {
+            let over = (peak ?? 0) > view.cap
             HStack(alignment: .lastTextBaseline, spacing: Space.xs) {
+                if over {
+                    Image(systemName: "arrow.up.right").font(.title3.weight(.bold)).foregroundStyle(Palette.over)
+                        .accessibilityLabel("au-dessus du plafond")
+                }
                 Text(peak.map { Numbers.text($0) } ?? "–").figure(.large)
-                    .foregroundStyle((peak ?? 0) > view.cap ? Palette.accent : Palette.ink)
+                    .foregroundStyle(over ? Palette.over : Palette.ink)
                 Text(peak == nil ? "rien noté cette semaine" : "/10 cette semaine, plafond \(Numbers.text(view.cap))")
                     .textRole(.secondary).foregroundStyle(Palette.muted)
                 Spacer(minLength: Space.xs)
@@ -94,7 +99,7 @@ private struct PainSummary: View {
                     LineMark(x: .value("Semaine", "S\(week.week.suffix(2))"), y: .value("Pic", week.peak ?? 0))
                         .foregroundStyle(Palette.data)
                     PointMark(x: .value("Semaine", "S\(week.week.suffix(2))"), y: .value("Pic", week.peak ?? 0))
-                        .foregroundStyle((week.peak ?? 0) > view.cap ? Palette.accent : Palette.data)
+                        .foregroundStyle((week.peak ?? 0) > view.cap ? Palette.over : Palette.data)
                 }
             }
             .chartYScale(domain: 0...max(view.cap * 2, view.weeks.compactMap(\.peak).max() ?? 0))
