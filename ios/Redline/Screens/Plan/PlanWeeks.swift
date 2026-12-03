@@ -85,9 +85,11 @@ private struct WeekRow: View {
     private var volume: some View {
         VStack(alignment: .trailing, spacing: 0) {
             if week.state == .done, let done = week.doneKm {
+                let off = week.onTrame == false
                 Text(Numbers.text(done)).figure(.medium)
-                    .foregroundStyle(week.onTrame == false ? Palette.accent : Palette.ink)
-                Text("sur \(Numbers.text(week.volumeKm))").textRole(.caption).foregroundStyle(Palette.muted)
+                    .foregroundStyle(off ? Palette.over : Palette.ink)
+                Text(off ? "hors trame, sur \(Numbers.text(week.volumeKm))" : "sur \(Numbers.text(week.volumeKm))")
+                    .textRole(.caption).foregroundStyle(off ? Palette.over : Palette.muted)
             } else {
                 Text(Numbers.text(week.volumeKm)).figure(.medium, .planned)
                 Text("km").textRole(.caption).foregroundStyle(Palette.muted)

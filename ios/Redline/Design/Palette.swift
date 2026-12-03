@@ -22,6 +22,8 @@ enum Palette {
     static let ghost = Color("Palette/ghost")
     /// The red line: the app's one accent, the main action, today, a limit.
     static let accent = Color("Palette/accent")
+    /// A limit crossed, and the verdict that reports it; always beside a glyph.
+    static let over = Color("Palette/over")
     /// The track: the one red surface, the same in both modes.
     static let track = Color("Palette/track")
     /// Text and lines on the track.

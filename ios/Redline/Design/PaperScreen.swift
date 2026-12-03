@@ -22,6 +22,8 @@ struct PaperScreen<Hero: View, Content: View>: View {
                         }
                         PageTitle(title: title)
                     }
+                    // One title at a time: the drawn one fades as the bar's takes over.
+                    .opacity(titleInView ? 1 : 0)
                     hero
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -36,9 +38,22 @@ struct PaperScreen<Hero: View, Content: View>: View {
         .toolbar {
             if settings, let openSettings {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Profil et réglages", systemImage: "person.crop.circle", action: openSettings).tint(Palette.ink)
+                    Button("Réglages", systemImage: "gearshape", action: openSettings).tint(Palette.ink)
                 }
             }
         }
+    }
+}
+
+/// A form on the paper: its rows on the card, like every other surface of the app,
+/// rather than on the system's grouped grey. The row background is set on the content,
+/// since a Form does not hand it down to its rows.
+struct PaperForm<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        Form { content.listRowBackground(Palette.card) }
+            .scrollContentBackground(.hidden)
+            .background(Palette.bg)
     }
 }

@@ -158,7 +158,7 @@ private struct PaceStepper: View {
             Image(systemName: symbol).font(.title3.weight(.semibold)).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(width: min(side, 60), height: min(side, 60))
         }
-        .buttonStyle(.glass)
+        .buttonStyle(.bordered)
         .buttonBorderShape(.circle)
         .tint(Palette.ink)
         .accessibilityLabel(label)

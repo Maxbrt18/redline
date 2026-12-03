@@ -87,7 +87,7 @@ struct LimitRows: View {
                 }
                 Text(row.value).figure(.medium)
             }
-            .foregroundStyle(row.crossed ? Palette.accent : Palette.ink)
+            .foregroundStyle(row.crossed ? Palette.over : Palette.ink)
             Text(row.sub).font(.caption2).foregroundStyle(Palette.muted).lineLimit(1)
         }
     }

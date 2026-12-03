@@ -251,7 +251,7 @@ struct AskCoachSection: View {
 }
 
 /// A full-width action in a card: filled in the red line when it is the screen's one
-/// prominent action, in glass otherwise.
+/// prominent action, bordered in ink otherwise. Glass stays on the bars, above the content.
 private struct TakeButton: View {
     let text: String
     let prominent: Bool
@@ -260,12 +260,13 @@ private struct TakeButton: View {
     var body: some View {
         if prominent {
             Button(action: action) { Text(text).foregroundStyle(Palette.bg).frame(maxWidth: .infinity) }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.borderedProminent)
                 .tint(Palette.accent)
                 .controlSize(.large)
         } else {
             Button(action: action) { Text(text).frame(maxWidth: .infinity) }
-                .buttonStyle(.glass)
+                .buttonStyle(.bordered)
+                .tint(Palette.ink)
                 .controlSize(.large)
         }
     }

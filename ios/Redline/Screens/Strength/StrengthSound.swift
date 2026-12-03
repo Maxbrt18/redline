@@ -138,7 +138,7 @@ struct StrengthSoundSettings: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            PaperForm {
                 Section {
                     Toggle("Signaux sonores", isOn: $enabled)
                     LabeledContent("Intensité") {
@@ -165,7 +165,7 @@ struct StrengthSoundSettings: View {
             .navigationTitle("Son")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } }
+                ToolbarItem(placement: .topBarTrailing) { Button(role: .close) { dismiss() } }
             }
         }
         .tint(Palette.accent)

@@ -212,6 +212,8 @@ class TraceLevel(TypedDict):
 
     slug: str
     label: str
+    #: Sending this level alerts the coach at once: the app asks to confirm it.
+    alerts: bool
 
 
 class WakeAsk(TypedDict):
@@ -238,6 +240,8 @@ class CellsAsk(TypedDict):
     duration_min: int | None
     #: The effort pains offered, from the scale's lowest level to its severe one.
     pain_values: list[float]
+    #: A pain above it alerts the coach at once: the app asks to confirm it.
+    pain_cap: float
 
 
 class DailyAsk(TypedDict):
@@ -805,6 +809,7 @@ class DetailAsk(TypedDict):
     total: int
     duration_min: int | None
     pain_values: list[float]
+    pain_cap: float
 
 
 class WakeZone(TypedDict):

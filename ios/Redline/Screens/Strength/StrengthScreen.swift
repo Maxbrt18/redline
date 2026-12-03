@@ -196,7 +196,7 @@ struct StrengthScreen: View {
         case .opening:
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed(let title, let text):
-            ContentUnavailableView(title, systemImage: "exclamationmark.triangle", description: Text(text))
+            ContentUnavailableView(title, systemImage: "exclamationmark.triangle", description: Text(text).foregroundStyle(Palette.muted))
         case .running:
             if let run = model.run {
                 let title = LocalizedStringKey(run.session.title)
@@ -204,7 +204,7 @@ struct StrengthScreen: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: Space.l) {
                             VStack(alignment: .leading, spacing: Space.xxs) {
-                                PageTitle(title: title)
+                                PageTitle(title: title).opacity(titleInView ? 1 : 0)
                                 SessionHead(session: run.session)
                             }
                             Preparation(preparation: StrengthPreparation(run: run, previous: model.previous))
@@ -217,7 +217,7 @@ struct StrengthScreen: View {
                 } else if run.progress.review {
                     ScrollView {
                         VStack(alignment: .leading, spacing: Space.xxs) {
-                            PageTitle(title: title)
+                            PageTitle(title: title).opacity(titleInView ? 1 : 0)
                             StrengthReview(model: model, run: run)
                         }
                         .padding(.horizontal, Space.gutter)
@@ -495,7 +495,7 @@ struct ScoreScale: View {
                         .frame(maxWidth: .infinity, minHeight: 38)
                         .foregroundStyle(on ? Palette.bg : Palette.ink)
                         .background(on ? Palette.ink : Palette.bg, in: .rect(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.grid, lineWidth: on ? 0 : 1))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.faint, lineWidth: on ? 0 : 1))
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)

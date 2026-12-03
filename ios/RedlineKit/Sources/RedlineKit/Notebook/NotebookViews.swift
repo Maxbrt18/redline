@@ -1058,27 +1058,32 @@ public extension Notebook {
     struct TraceLevel: Codable, Hashable, Sendable {
         public let slug: String
         public let label: String
+        public let alerts: Bool
 
-        public init(slug: String, label: String) {
+        public init(slug: String, label: String, alerts: Bool) {
             self.slug = slug
             self.label = label
+            self.alerts = alerts
         }
 
         enum CodingKeys: String, CodingKey {
             case slug = "slug"
             case label = "label"
+            case alerts = "alerts"
         }
 
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             slug = try container.decode(String.self, forKey: .slug)
             label = try container.decode(String.self, forKey: .label)
+            alerts = try container.decode(Bool.self, forKey: .alerts)
         }
 
         public func encode(to encoder: any Encoder) throws {
             var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode(slug, forKey: .slug)
             try container.encode(label, forKey: .label)
+            try container.encode(alerts, forKey: .alerts)
         }
     }
 
@@ -1174,6 +1179,7 @@ public extension Notebook {
         public let total: Int
         public let durationMin: Int?
         public let painValues: [Double]
+        public let painCap: Double
 
         public enum TypeValue: Codable, Hashable, Sendable {
             case cells
@@ -1204,7 +1210,7 @@ public extension Notebook {
             }
         }
 
-        public init(id: String, type: TypeValue, date: String, kind: String, km: Double? = nil, fields: [String], labels: [String: String], total: Int, durationMin: Int? = nil, painValues: [Double]) {
+        public init(id: String, type: TypeValue, date: String, kind: String, km: Double? = nil, fields: [String], labels: [String: String], total: Int, durationMin: Int? = nil, painValues: [Double], painCap: Double) {
             self.id = id
             self.type = type
             self.date = date
@@ -1215,6 +1221,7 @@ public extension Notebook {
             self.total = total
             self.durationMin = durationMin
             self.painValues = painValues
+            self.painCap = painCap
         }
 
         enum CodingKeys: String, CodingKey {
@@ -1228,6 +1235,7 @@ public extension Notebook {
             case total = "total"
             case durationMin = "duration_min"
             case painValues = "pain_values"
+            case painCap = "pain_cap"
         }
 
         public init(from decoder: any Decoder) throws {
@@ -1242,6 +1250,7 @@ public extension Notebook {
             total = try container.decode(Int.self, forKey: .total)
             durationMin = try container.decode(Int?.self, forKey: .durationMin)
             painValues = try container.decode([Double].self, forKey: .painValues)
+            painCap = try container.decode(Double.self, forKey: .painCap)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -1256,6 +1265,7 @@ public extension Notebook {
             try container.encode(total, forKey: .total)
             try container.encode(durationMin, forKey: .durationMin)
             try container.encode(painValues, forKey: .painValues)
+            try container.encode(painCap, forKey: .painCap)
         }
     }
 
@@ -4311,14 +4321,16 @@ public extension Notebook {
         public let total: Int
         public let durationMin: Int?
         public let painValues: [Double]
+        public let painCap: Double
 
-        public init(id: String, fields: [String], labels: [String: String], total: Int, durationMin: Int? = nil, painValues: [Double]) {
+        public init(id: String, fields: [String], labels: [String: String], total: Int, durationMin: Int? = nil, painValues: [Double], painCap: Double) {
             self.id = id
             self.fields = fields
             self.labels = labels
             self.total = total
             self.durationMin = durationMin
             self.painValues = painValues
+            self.painCap = painCap
         }
 
         enum CodingKeys: String, CodingKey {
@@ -4328,6 +4340,7 @@ public extension Notebook {
             case total = "total"
             case durationMin = "duration_min"
             case painValues = "pain_values"
+            case painCap = "pain_cap"
         }
 
         public init(from decoder: any Decoder) throws {
@@ -4338,6 +4351,7 @@ public extension Notebook {
             total = try container.decode(Int.self, forKey: .total)
             durationMin = try container.decode(Int?.self, forKey: .durationMin)
             painValues = try container.decode([Double].self, forKey: .painValues)
+            painCap = try container.decode(Double.self, forKey: .painCap)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -4348,6 +4362,7 @@ public extension Notebook {
             try container.encode(total, forKey: .total)
             try container.encode(durationMin, forKey: .durationMin)
             try container.encode(painValues, forKey: .painValues)
+            try container.encode(painCap, forKey: .painCap)
         }
     }
 

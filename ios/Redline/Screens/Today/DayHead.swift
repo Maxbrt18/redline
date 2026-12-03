@@ -125,7 +125,7 @@ struct DayHead: View {
         return VStack(alignment: .leading, spacing: Space.xxs) {
             Text(kicker.isEmpty ? item.key.map(PlanWords.place) ?? "Au programme" : kicker)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.muted)
             Text(item.title).textRole(.title)
             HeroFigure(figure: plannedFigure(item), lines: plannedLines(item), color: Palette.accent)
             if let key = item.key?.key, !key.bars.isEmpty {
@@ -253,7 +253,7 @@ private struct NextSession: View {
         let kicker = [day, item.startTime.flatMap(Numbers.figureClock).map { "départ \($0)" }].compactMap { $0 }.joined(separator: ", ")
         HStack(alignment: .lastTextBaseline, spacing: Space.s) {
             VStack(alignment: .leading, spacing: Space.xxs) {
-                Text(kicker).font(.footnote.weight(.semibold)).foregroundStyle(Palette.accent)
+                Text(kicker).font(.footnote.weight(.semibold)).foregroundStyle(Palette.muted)
                 Text(item.title).font(.title3.bold())
                 if let cap = item.targets.hrCapBpm { Text("FC ≤ \(cap)").textRole(.secondary).foregroundStyle(Palette.muted) }
             }
@@ -276,7 +276,7 @@ struct AskSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
             HStack(alignment: .firstTextBaseline) {
-                Text(kicker).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.accent)
+                Text(kicker).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: Space.xs)
                 if let aside { Text(aside).font(.footnote).foregroundStyle(Palette.muted) }

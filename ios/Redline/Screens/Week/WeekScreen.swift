@@ -65,7 +65,7 @@ private struct WeekHero: View {
                 Spacer(minLength: Space.s)
                 if let shown, let monday = Day(week.monday) {
                     let next = monday.adding(7).isoWeek
-                    HStack(spacing: Space.xs) {
+                    HStack(spacing: 0) {
                         StepButton(symbol: "chevron.left", label: "Semaine précédente") { shown.wrappedValue = monday.adding(-7).isoWeek }
                         StepButton(symbol: "chevron.right", label: "Semaine suivante") { shown.wrappedValue = next }
                             .disabled(next > Day(.now).adding(7).isoWeek)
@@ -190,6 +190,9 @@ private struct StepButton: View {
             Image(systemName: symbol).font(.footnote.weight(.bold))
                 .frame(width: 36, height: 36)
                 .background(Palette.panel, in: .circle)
+                // The disc stays 36 pt; the finger gets the platform's 44.
+                .frame(width: 44, height: 44)
+                .contentShape(.circle)
         }
         .buttonStyle(.plain)
         .foregroundStyle(Palette.ink)
@@ -321,10 +324,11 @@ private struct WeekDayRow: View {
             Text(row.title).textRole(.secondary).fontWeight(.semibold)
                 .foregroundStyle(row.style == .rest ? Palette.muted : Palette.ink)
             if !row.tags.isEmpty {
-                // A limit crossed: the gap to it, in the red line, after a symbol that says so.
+                // A limit crossed: the gap to it, in the colour of a crossing, after a symbol
+                // that says so.
                 Label(row.tags.joined(separator: ", "), systemImage: "arrow.up.right")
                     .font(TextRole.caption.font.weight(.semibold))
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Palette.over)
             }
             if let alert = row.alert { Text(alert).textRole(.caption).foregroundStyle(Palette.muted) }
         }
@@ -339,10 +343,14 @@ private struct WeekDayRow: View {
         }
     }
 
+    /// A row that opens a screen points right; a row that unfolds in place points down,
+    /// and up once open.
     @ViewBuilder private func chevron(_ row: Row) -> some View {
-        if !row.detail.isEmpty || row.link != nil {
+        if row.link != nil {
             Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.faint)
-                .rotationEffect(.degrees(open ? 90 : 0))
+        } else if !row.detail.isEmpty {
+            Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Palette.faint)
+                .rotationEffect(.degrees(open ? 180 : 0))
         }
     }
 

@@ -140,3 +140,22 @@
     color-scheme: dark;
   }
 }
+
+/* INCREASE CONTRAST: the colours that change when the phone asks for more contrast,
+ * light then dark. Text ranks hold 7:1 or more, the frame of a control (grid) 3:1 on
+ * the card, and the planned frame (ghost) stays lighter than the data it holds. */
+:root[data-contrast="more"] {
+  --panel:  #ddd5cc;
+  --grid:   #958b83;
+  --muted:  #4a423d;
+  --faint:  #6b625b;
+  --ghost:  #bdb2a8;
+}
+
+:root[data-contrast="more"][data-theme="dark"] {
+  --panel:  #332c29;
+  --grid:   #70665f;
+  --muted:  #cbc2ba;
+  --faint:  #a0968e;
+  --ghost:  #5a504b;
+}

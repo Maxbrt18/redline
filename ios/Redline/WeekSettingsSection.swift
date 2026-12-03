@@ -1,7 +1,7 @@
 import RedlineKit
 import SwiftUI
 
-/// The week the athlete declares, in the settings: the runs a week and the long run's days,
+/// The week the athlete declares, in Programme: the runs a week and the long run's days,
 /// and the habits that close or shape a day. The next cycle starts from them; changed while
 /// a cycle runs, they call for a new version.
 struct WeekSettingsSection: View {

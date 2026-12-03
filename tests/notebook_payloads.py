@@ -13,10 +13,13 @@ CURRENT_WEEK = "2026-W41"
 PREVIOUS_WEEK = "2026-W40"
 KNEE = {"zone": "knee", "label": "Genou"}
 #: The fixture's morning-trace scale, as the wake question offers it.
-TRACE_LEVELS = [{"slug": "none", "label": "aucune"}, {"slug": "very-light", "label": "très légère"},
-                {"slug": "light", "label": "légère"}, {"slug": "clear", "label": "nette"}]
-#: The fixture's effort pains, from its lowest level to its severe one.
+TRACE_LEVELS = [{"slug": "none", "label": "aucune", "alerts": False},
+                {"slug": "very-light", "label": "très légère", "alerts": False},
+                {"slug": "light", "label": "légère", "alerts": False},
+                {"slug": "clear", "label": "nette", "alerts": True}]
+#: The fixture's effort pains, from its lowest level to its severe one, and its cap.
 PAIN_VALUES = [0, 0.5, 1, 1.5, 2, 2.5, 3]
+PAIN_CAP = 2
 
 
 def ef(identifier, date, status="planned", fact=None):
@@ -241,6 +244,7 @@ TODAY = {
         "total": 3,
         "duration_min": None,
         "pain_values": PAIN_VALUES,
+        "pain_cap": PAIN_CAP,
     }],
     "pain": {"cap": 2.0, "zones": [{**KNEE, "weeks": [
         {"week": PREVIOUS_WEEK, "peak": 1.5},

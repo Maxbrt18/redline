@@ -20,7 +20,7 @@ struct ProposalSheet: View {
                     content(proposal).padding(.horizontal, Space.gutter).padding(.bottom, Space.xl)
                 } else if let failure = model.failure {
                     ContentUnavailableView("Proposition indisponible", systemImage: "map",
-                                           description: Text(failure))
+                                           description: Text(failure).foregroundStyle(Palette.muted))
                 } else {
                     ProgressView().padding(.top, Space.xl)
                 }
@@ -29,9 +29,7 @@ struct ProposalSheet: View {
             .navigationTitle("Proposition")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Fermer", systemImage: "xmark") { dismiss() }
-                }
+                ToolbarItem(placement: .topBarTrailing) { Button(role: .close) { dismiss() } }
             }
         }
         .task { await model.load(with: session) }
@@ -52,7 +50,7 @@ struct ProposalSheet: View {
                 HStack(alignment: .top) {
                     figure(proposal.weeks.count, "semaines")
                     figure(proposal.peakKm, "km au pic")
-                    figure(proposal.longRunKm, "km de SL au plus")
+                    figure(proposal.longRunKm, "km de sortie longue au plus")
                 }
                 TrameBars(weeks: proposal.weeks, height: 84)
             }

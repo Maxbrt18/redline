@@ -132,9 +132,12 @@ def _pain_values() -> list[float]:
 
 
 def _trace_levels() -> list[views.TraceLevel]:
-    """The levels of the morning-trace scale, as the wake question offers them."""
-    return [{"slug": level.slug or "", "label": level.label}
-            for level in rulebook.current().scales.morning_trace.levels]
+    """The levels of the morning-trace scale, as the wake question offers them, each
+    saying whether it alerts the coach."""
+    scale = rulebook.current().scales.morning_trace
+    return [{"slug": level.slug or "", "label": level.label,
+             "alerts": scale.above_base(level.value)}
+            for level in scale.levels]
 
 
 #: The notebook's answer when the athlete does not know the sugars they took.
@@ -577,7 +580,8 @@ class Board:
                              "labels": {f"pain:{zone}": label for zone, label in labels.items()},
                              "total": len(labels) + 2 + quality + len(fuelled),
                              "duration_min": round(seconds / 60) if seconds else None,
-                             "pain_values": _pain_values()})
+                             "pain_values": _pain_values(),
+                             "pain_cap": rulebook.current().scales.effort_pain.cap})
         # Which session an activity was comes before its debrief: the debrief needs it.
         asks.extend(self.match_asks())
         daily = self.daily(self.today)
@@ -898,7 +902,7 @@ class Board:
             "ask": None if ask is None else {
                 "id": ask["id"], "fields": ask["fields"], "labels": ask["labels"],
                 "total": ask["total"], "duration_min": ask["duration_min"],
-                "pain_values": ask["pain_values"]},
+                "pain_values": ask["pain_values"], "pain_cap": ask["pain_cap"]},
             "wake": self._wake(day),
             "phases": reading["phases"] if reading else None,
             "reps": reading["reps"] if reading else None,

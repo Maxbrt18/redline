@@ -25,13 +25,8 @@ struct RootView: View {
     @State private var programmeScale = ProgrammeScale.week
     /// Each tab's stack, so that a card received in Messenger can open on top of Today.
     @State private var paths: [NotebookTab: NavigationPath] = [:]
-    @AppStorage(Theme.storageKey) private var theme = Theme.auto
 
     var body: some View {
-        content.onChange(of: theme, initial: true) { _, theme in theme.apply() }
-    }
-
-    @ViewBuilder private var content: some View {
         #if DEBUG
         // `-RedlineCatalogue all` at launch opens the components, connected or not.
         switch UserDefaults.standard.string(forKey: "RedlineCatalogue") {
@@ -117,7 +112,8 @@ struct RootView: View {
         Tab(NotebookTab.today.title, image: selection == .today ? "Tabs/today.fill" : "Tabs/today", value: NotebookTab.today) {
             stack(.today, session) { TodayScreen(session: session) { selection = $0 } }
         }
-        Tab(NotebookTab.programme.title, systemImage: "calendar", value: NotebookTab.programme) {
+        Tab(NotebookTab.programme.title, image: selection == .programme ? "Tabs/programme.fill" : "Tabs/programme",
+            value: NotebookTab.programme) {
             stack(.programme, session) { ProgrammeScreen(session: session, scale: $programmeScale) }
         }
         Tab(NotebookTab.progress.title, image: "Tabs/week", value: NotebookTab.progress) {
