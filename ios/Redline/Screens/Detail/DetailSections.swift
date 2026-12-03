@@ -317,6 +317,11 @@ func shortDate(_ text: String) -> String {
     Day(text).map { String(format: "%02d/%02d", $0.day, $0.month) } ?? text
 }
 
+/// `S01` from an ISO week (`2030-W01`): a week on a chart's axis, the French « semaine ».
+func weekLabel(_ week: String) -> String {
+    "S\(week.suffix(2))"
+}
+
 /// The weather at the start and the shoes worn, side by side or one under the other at the
 /// accessibility sizes.
 struct DetailConditions: View {

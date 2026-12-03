@@ -23,12 +23,12 @@ struct PastWeeksChart: View {
     var body: some View {
         Chart(weeks, id: \.week) { week in
             if let target = week.kmTarget {
-                BarMark(x: .value("Semaine", "W\(week.week.suffix(2))"), y: .value("Visé", target), width: 32,
+                BarMark(x: .value("Semaine", weekLabel(week.week)), y: .value("Visé", target), width: 32,
                         stacking: .unstacked)
                     .foregroundStyle(Palette.ghost)
                     .cornerRadius(Radius.mark)
             }
-            BarMark(x: .value("Semaine", "W\(week.week.suffix(2))"), y: .value("Fait", week.kmDone), width: 14,
+            BarMark(x: .value("Semaine", weekLabel(week.week)), y: .value("Fait", week.kmDone), width: 14,
                     stacking: .unstacked)
                 .foregroundStyle(Palette.data)
                 .cornerRadius(Radius.mark / 2)
@@ -41,7 +41,7 @@ struct PastWeeksChart: View {
             AxisMarks { value in
                 AxisValueLabel {
                     if let name = value.as(String.self) {
-                        let target = weeks.first { "W\($0.week.suffix(2))" == name }?.kmTarget
+                        let target = weeks.first { weekLabel($0.week) == name }?.kmTarget
                         VStack(spacing: 2) {
                             Text(target.map { "~\(Numbers.text($0))" } ?? " ").font(.caption2).foregroundStyle(Palette.muted)
                             Text(name).font(.caption2.weight(.semibold)).foregroundStyle(Palette.muted)

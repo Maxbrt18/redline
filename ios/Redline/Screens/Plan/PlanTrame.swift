@@ -62,7 +62,7 @@ struct TrameBars: View {
             }
             if week.keys.contains(where: { $0.role == .flagship }) {
                 Image(systemName: "star.fill")
-                    .font(.system(size: 10))
+                    .font(.caption2)
                     .foregroundStyle(Palette.accent)
                     .offset(y: -(max(bar, (allowed ?? 0) * scale) + 4))
             }
@@ -115,7 +115,7 @@ struct TrameLegend: View {
             }
             if weeks.contains(where: { $0.keys.contains { $0.role == .flagship } }) {
                 item("séance phare") {
-                    Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(Palette.accent)
+                    Image(systemName: "star.fill").font(.caption2).foregroundStyle(Palette.accent)
                 }
             }
         }

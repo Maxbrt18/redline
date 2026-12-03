@@ -101,9 +101,9 @@ private struct PainSummary: View {
                     .foregroundStyle(Palette.accent)
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
                 ForEach(view.weeks.filter { $0.peak != nil }, id: \.week) { week in
-                    LineMark(x: .value("Semaine", "S\(week.week.suffix(2))"), y: .value("Pic", week.peak ?? 0))
+                    LineMark(x: .value("Semaine", weekLabel(week.week)), y: .value("Pic", week.peak ?? 0))
                         .foregroundStyle(Palette.data)
-                    PointMark(x: .value("Semaine", "S\(week.week.suffix(2))"), y: .value("Pic", week.peak ?? 0))
+                    PointMark(x: .value("Semaine", weekLabel(week.week)), y: .value("Pic", week.peak ?? 0))
                         .foregroundStyle((week.peak ?? 0) > view.cap ? Palette.over : Palette.data)
                 }
             }

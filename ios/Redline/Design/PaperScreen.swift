@@ -22,6 +22,8 @@ struct PaperScreen<Hero: View, Content: View>: View {
                         }
                         PageTitle(title: title)
                     }
+                    // One title at a time: the drawn one fades as the bar's takes over.
+                    .opacity(titleInView ? 1 : 0)
                     hero
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

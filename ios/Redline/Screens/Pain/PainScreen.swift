@@ -205,7 +205,7 @@ private struct PainChart: View {
             AxisMarks(values: view.weeks.indices.map { Double(7 * $0) + 3 }) { value in
                 AxisValueLabel {
                     if let middle = value.as(Double.self) {
-                        Text("W\(view.weeks[Int(middle) / 7].week.suffix(2))").foregroundStyle(Palette.muted)
+                        Text(weekLabel(view.weeks[Int(middle) / 7].week)).foregroundStyle(Palette.muted)
                     }
                 }
             }

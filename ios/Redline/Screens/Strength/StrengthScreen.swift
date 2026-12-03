@@ -204,7 +204,7 @@ struct StrengthScreen: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: Space.l) {
                             VStack(alignment: .leading, spacing: Space.xxs) {
-                                PageTitle(title: title)
+                                PageTitle(title: title).opacity(titleInView ? 1 : 0)
                                 SessionHead(session: run.session)
                             }
                             Preparation(preparation: StrengthPreparation(run: run, previous: model.previous))
@@ -217,7 +217,7 @@ struct StrengthScreen: View {
                 } else if run.progress.review {
                     ScrollView {
                         VStack(alignment: .leading, spacing: Space.xxs) {
-                            PageTitle(title: title)
+                            PageTitle(title: title).opacity(titleInView ? 1 : 0)
                             StrengthReview(model: model, run: run)
                         }
                         .padding(.horizontal, Space.gutter)

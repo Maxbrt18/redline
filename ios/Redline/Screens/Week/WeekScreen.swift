@@ -343,10 +343,14 @@ private struct WeekDayRow: View {
         }
     }
 
+    /// A row that opens a screen points right; a row that unfolds in place points down,
+    /// and up once open.
     @ViewBuilder private func chevron(_ row: Row) -> some View {
-        if !row.detail.isEmpty || row.link != nil {
+        if row.link != nil {
             Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.faint)
-                .rotationEffect(.degrees(open ? 90 : 0))
+        } else if !row.detail.isEmpty {
+            Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Palette.faint)
+                .rotationEffect(.degrees(open ? 180 : 0))
         }
     }
 
