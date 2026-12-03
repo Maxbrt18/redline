@@ -50,7 +50,7 @@ struct ProposalSheet: View {
                 HStack(alignment: .top) {
                     figure(proposal.weeks.count, "semaines")
                     figure(proposal.peakKm, "km au pic")
-                    figure(proposal.longRunKm, "km de SL au plus")
+                    figure(proposal.longRunKm, "km de sortie longue au plus")
                 }
                 TrameBars(weeks: proposal.weeks, height: 84)
             }

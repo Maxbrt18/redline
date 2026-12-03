@@ -33,7 +33,7 @@ struct AskSpec {
     init(field: String, ask: some DebriefAsk) {
         if field.hasPrefix("pain:") {
             let zone = ask.labels[field] ?? String(field.dropFirst(5))
-            self.init(label: "Douleur \(zone), au pic", name: "la douleur (\(zone))", answers: .scale(ask.painValues, unit: ""))
+            self.init(label: "\(zone) : douleur au pic", name: "la douleur (\(zone))", answers: .scale(ask.painValues, unit: ""))
             return
         }
         let tenth = (0...10).map(Double.init)

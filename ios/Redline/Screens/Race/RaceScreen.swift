@@ -82,7 +82,7 @@ private struct RaceSummary: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            SectionTitle(text: "Plan de course", meta: plan.paceSPerKm.map { "à \(Numbers.pace($0))/km à plat éq." })
+            SectionTitle(text: "Plan de course", meta: plan.paceSPerKm.map { "à \(Numbers.pace($0))/km à plat équivalent" })
             if let pace = plan.paceSPerKm, let finish = plan.passages(pace: pace).last {
                 // The time aimed at is a target, not a limit: an ink mark on its band.
                 let spread = finish.likely.upperBound - finish.likely.lowerBound
@@ -163,7 +163,7 @@ private struct Milestones: View {
     private static func line(_ item: Notebook.Milestone) -> Line? {
         switch item {
         case .deadline(let deadline):
-            Line(when: deadline.overdue ? "en retard, \(shortDate(deadline.date))" : "avant le \(shortDate(deadline.date))",
+            Line(when: deadline.overdue ? "en retard, \(shortDay(deadline.date, weekday: false))" : "avant le \(shortDay(deadline.date, weekday: false))",
                  what: deadline.label, overdue: deadline.overdue, race: false)
         case .session(let session):
             Line(when: shortDay(session.date), what: "\(session.label), \(Numbers.text(session.km)) km", overdue: false, race: false)
@@ -199,11 +199,13 @@ private struct Milestones: View {
     }
 }
 
-/// « jeu 26/11 »: a weekday and a date, for a thread of milestones.
-func shortDay(_ text: String) -> String {
+/// « jeu. 26 nov. », or « 4 oct. » without the weekday: a day in a thread of milestones,
+/// in words rather than digits.
+func shortDay(_ text: String, weekday: Bool = true) -> String {
     guard let day = Day(text) else { return text }
-    let weekday = day.date.formatted(Date.FormatStyle(timeZone: .gmt).locale(Locale(identifier: "fr_FR")).weekday(.abbreviated))
-    return weekday.replacingOccurrences(of: ".", with: "") + " " + shortDate(text)
+    var style = Date.FormatStyle(timeZone: .gmt).locale(Locale(identifier: "fr_FR")).day().month(.abbreviated)
+    if weekday { style = style.weekday(.abbreviated) }
+    return day.date.formatted(style)
 }
 
 /// The race capabilities, scored at the review: one row each, its pips against its scale.
