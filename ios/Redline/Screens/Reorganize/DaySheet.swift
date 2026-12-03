@@ -52,12 +52,11 @@ struct DaySheet: View {
                     if let failure { RequestFailure(text: failure) }
                 }
             }
+            .paperForm()
             .navigationTitle(Day(day.date)?.weekdayAndNumber.capitalizedFirst ?? day.date)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Fermer", systemImage: "checkmark") { dismiss() }
-                }
+                ToolbarItem(placement: .topBarTrailing) { Button(role: .close) { dismiss() } }
             }
         }
         .presentationDetents([.medium, .large])

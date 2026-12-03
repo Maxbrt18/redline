@@ -29,9 +29,7 @@ struct ProposalSheet: View {
             .navigationTitle("Proposition")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Fermer", systemImage: "xmark") { dismiss() }
-                }
+                ToolbarItem(placement: .topBarTrailing) { Button(role: .close) { dismiss() } }
             }
         }
         .task { await model.load(with: session) }

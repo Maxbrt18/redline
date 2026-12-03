@@ -42,3 +42,13 @@ struct PaperScreen<Hero: View, Content: View>: View {
         }
     }
 }
+
+extension View {
+    /// A form on the paper: its rows on the card, like every other surface of the app,
+    /// rather than on the system's grouped grey.
+    func paperForm() -> some View {
+        listRowBackground(Palette.card)
+            .scrollContentBackground(.hidden)
+            .background(Palette.bg)
+    }
+}

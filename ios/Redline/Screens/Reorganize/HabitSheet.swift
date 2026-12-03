@@ -38,6 +38,7 @@ struct HabitSheet: View {
                     Section { RequestFailure(text: failure) }
                 }
             }
+            .paperForm()
             .navigationTitle("Nouvelle habitude")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

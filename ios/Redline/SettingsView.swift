@@ -66,12 +66,11 @@ struct SettingsView: View {
             .navigationDestination(for: EntryLink.self) { link in
                 EntryScreen(session: session, link: link)
             }
+            .paperForm()
             .navigationTitle("Réglages")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Fermer", systemImage: "xmark") { dismiss() }
-                }
+                ToolbarItem(placement: .topBarTrailing) { Button(role: .close) { dismiss() } }
             }
         }
     }

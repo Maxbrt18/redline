@@ -221,9 +221,7 @@ struct CoachNoteSheet: View {
             .navigationTitle("Le mot du coach")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("OK") { dismiss() }
-                }
+                ToolbarItem(placement: .topBarTrailing) { Button(role: .close) { dismiss() } }
             }
         }
         .presentationDetents([.medium, .large])
