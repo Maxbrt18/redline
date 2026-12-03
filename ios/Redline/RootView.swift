@@ -25,13 +25,8 @@ struct RootView: View {
     @State private var programmeScale = ProgrammeScale.week
     /// Each tab's stack, so that a card received in Messenger can open on top of Today.
     @State private var paths: [NotebookTab: NavigationPath] = [:]
-    @AppStorage(Theme.storageKey) private var theme = Theme.auto
 
     var body: some View {
-        content.onChange(of: theme, initial: true) { _, theme in theme.apply() }
-    }
-
-    @ViewBuilder private var content: some View {
         #if DEBUG
         // `-RedlineCatalogue all` at launch opens the components, connected or not.
         switch UserDefaults.standard.string(forKey: "RedlineCatalogue") {

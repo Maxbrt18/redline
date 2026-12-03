@@ -6,7 +6,6 @@ import SwiftUI
 /// before they reach a real screen. Debug builds only, from the settings.
 struct DesignCatalogue: View {
     @State private var pain = 1.0
-    @State private var theme = 0
     /// The demo notebook the screens opened from here read.
     @State private var demo = DemoNotebook.session()
     @ScaledMetric(relativeTo: .footnote) private var swatchWidth: CGFloat = 48
@@ -86,11 +85,6 @@ struct DesignCatalogue: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    Picker("Thème", selection: $theme) {
-                        Text("Auto").tag(0)
-                        Text("Clair").tag(1)
-                        Text("Sombre").tag(2)
-                    }
                     Button {} label: { Text("Commencer la séance").foregroundStyle(Palette.bg) }
                         .buttonStyle(.glassProminent)
                         .controlSize(.large)

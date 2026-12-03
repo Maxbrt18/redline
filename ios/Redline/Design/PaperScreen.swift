@@ -36,7 +36,7 @@ struct PaperScreen<Hero: View, Content: View>: View {
         .toolbar {
             if settings, let openSettings {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Profil et réglages", systemImage: "person.crop.circle", action: openSettings).tint(Palette.ink)
+                    Button("Réglages", systemImage: "gearshape", action: openSettings).tint(Palette.ink)
                 }
             }
         }

@@ -16,7 +16,7 @@ struct ProgrammeScreen: View {
     /// The views already loaded: a switch of scale or a step back to a week shows them at
     /// once, and they refresh behind.
     @State private var models = ProgrammeModels()
-    @Environment(\.openSettings) private var openSettings
+    @State private var declaring = false
 
     var body: some View {
         Group {
@@ -38,10 +38,8 @@ struct ProgrammeScreen: View {
                     Button("Préparer la semaine \(Int(coming.suffix(2)) ?? 0)", systemImage: "calendar.badge.plus") {
                         reorganizing = ReorganizeLink(week: coming)
                     }
-                    if let openSettings {
-                        Divider()
-                        Button("Mes jours et habitudes", systemImage: "clock", action: openSettings)
-                    }
+                    Divider()
+                    Button("Mes jours et habitudes", systemImage: "clock") { declaring = true }
                 } label: {
                     Label("Ajuster", systemImage: "slider.horizontal.3").labelStyle(.titleAndIcon)
                 }
@@ -50,6 +48,9 @@ struct ProgrammeScreen: View {
         }
         .navigationDestination(item: $reorganizing) { link in
             ReorganizeScreen(session: session, week: link.week)
+        }
+        .navigationDestination(isPresented: $declaring) {
+            WeekSettingsScreen(session: session)
         }
     }
 }

@@ -3,7 +3,7 @@ import RedlineKit
 import SwiftUI
 
 /// Progress: what is behind. The volume of the last closed weeks, the pain of the watched
-/// zones week by week, the race capabilities scored at the review.
+/// zones week by week, the race capabilities scored at the review, then the archives.
 struct ProgressScreen: View {
     let session: NotebookSession
 
@@ -15,6 +15,11 @@ struct ProgressScreen: View {
                 Volume(weeks: weeks.weeks)
                 PainSummary(session: session)
                 RaceCapabilities(session: session)
+                VStack(alignment: .leading, spacing: 0) {
+                    SectionTitle(text: "Archives")
+                    NavigationLink(value: ArchivesLink()) { ChevronRow(text: "Bilans et cartes mensuelles") }
+                        .buttonStyle(.plain)
+                }
             }
             .padding(.bottom, Space.l)
         }

@@ -1,35 +1,16 @@
 import SwiftUI
 
-/// The notebook's settings, in a sheet from Today: the declared week, the theme, the
-/// archives tucked away, what the phone runs, and signing out last.
+/// The notebook's settings, in a sheet from Today: what the phone runs, and signing out.
+/// What shapes the program lives in Programme, the archives in Progress, and the
+/// appearance follows the phone.
 struct SettingsView: View {
     let session: NotebookSession
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingSignOut = false
-    @AppStorage(Theme.storageKey) private var theme = Theme.auto
 
     var body: some View {
         NavigationStack {
             Form {
-                WeekSettingsSection(session: session)
-
-                Section("Apparence") {
-                    // A menu keeps the choice's words whole at every text size.
-                    Picker("Thème", selection: $theme) {
-                        ForEach(Theme.allCases, id: \.self) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.menu)
-                }
-
-                Section("Historique") {
-                    NavigationLink(value: ArchivesLink()) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Archives")
-                            Text("Bilans et cartes mensuelles").font(.footnote).foregroundStyle(Palette.muted)
-                        }
-                    }
-                }
-
                 Section("À propos") {
                     LabeledContent("Version", value: Self.version)
                     LabeledContent("Serveur", value: session.server.baseURL.host() ?? "")
@@ -59,12 +40,6 @@ struct SettingsView: View {
                 } footer: {
                     Text("Pour revenir, envoie /carnet dans Messenger et colle le nouveau lien.")
                 }
-            }
-            .navigationDestination(for: ArchivesLink.self) { _ in
-                ArchivesScreen(session: session)
-            }
-            .navigationDestination(for: EntryLink.self) { link in
-                EntryScreen(session: session, link: link)
             }
             .paperForm()
             .navigationTitle("Réglages")
