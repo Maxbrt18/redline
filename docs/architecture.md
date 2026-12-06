@@ -232,8 +232,13 @@ memory.
   over an instance without one, applies the transition due (general preparation,
   recovery, rebuild, the next block), and writes anew a version older than the engine
   holds (`OLDEST_GENERATION`), and a recovery or a rebuild an older engine wrote, from
-  its own first week and frozen inputs so each week keeps its place
-  (`cycle_choice.stale`). A preparation is proposed by the coach
+  its own first week and frozen inputs so each week keeps its place, however many weeks
+  it now holds (`cycle_choice.stale`); one the running engine would already have closed
+  gives way to the general preparation (`cycle_choice.ended`). A recovery lies between
+  two anchors of `[[recovery]]` by the race's effort distance (its km, plus its climb),
+  has easy runs only, none past its anchor's minutes, and ends early on the last day of a
+  week when every signal is clean (`cycle_transitions`, cause `recovered`). A preparation
+  is proposed by the coach
   (`redline cycle propose`) among the engine's candidates and taken by the athlete.
 - **Hypotheses.** A preparation's version holds while its hypotheses do
   (`model/hypotheses.py`): volume and long run held, lineage levels, first times, time
