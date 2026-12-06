@@ -231,7 +231,9 @@ memory.
   force. The planner's pass (`service/postgres_state.py`) keeps one in force: it takes
   over an instance without one, applies the transition due (general preparation,
   recovery, rebuild, the next block), and writes anew a version older than the engine
-  holds (`OLDEST_GENERATION`). A preparation is proposed by the coach
+  holds (`OLDEST_GENERATION`), and a recovery or a rebuild an older engine wrote, from
+  its own first week and frozen inputs so each week keeps its place
+  (`cycle_choice.stale`). A preparation is proposed by the coach
   (`redline cycle propose`) among the engine's candidates and taken by the athlete.
 - **Hypotheses.** A preparation's version holds while its hypotheses do
   (`model/hypotheses.py`): volume and long run held, lineage levels, first times, time
