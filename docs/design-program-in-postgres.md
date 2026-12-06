@@ -5,8 +5,11 @@ Status: proposal, not implemented. Nothing in this note changes the engine yet.
 Partly superseded: the RPE targets it builds on are gone (a session's RPE is expected from
 its dose, `redline.analysis.expected_rpe`, and `program.rpe_targets` no longer exists),
 and the running sessions are planned from the cycle versions and the session-type
-catalogue (`redline.model.plan_generator`). What stays open is the strength program: the
-exercise doses and routines still live in vault frontmatter.
+catalogue (`redline.model.plan_generator`). The strength program left the vault
+frontmatter for one typed file, `strength.toml` (`redline.model.program`), and the cycle
+templates now say each phase's strength. What stays open is the history: the file is the
+program of now, and the dose a past week prescribed is still read from the session the
+app was given (`strength_sessions.prescription`).
 
 ## Summary
 

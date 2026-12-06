@@ -238,8 +238,9 @@ memory.
   and runs a week, race, goal, calibration, engine generation. A fallen hypothesis asks
   the coach for a plan review.
 - **Draft.** `analysis/weekly_draft.py` writes each week's draft from its version: key
-  sessions, long run, easy runs to the week's volume, strength, every session placed on
-  the athlete's days. The coach's first revision of a week amends the draft, each
+  sessions, long run, easy runs to the week's volume, the strength its trame gives it
+  (sessions, dose class, traits dropped; served with the routines of `[serve]` in the
+  strength program), every session placed on the athlete's days. The coach's first revision of a week amends the draft, each
   difference with its evidence. A week that starts without a revision gets the draft
   itself, decided `by: engine`.
 - **Gate.** Every revision is held to the version that holds its week
@@ -342,9 +343,14 @@ the app's routes are under `/notebook-api/`, without HTTP cache or CORS.
 
 ## The strength session
 
-A strength session in the plan is validated against the vault's exercise and routine
-notes when the revision is written: an unknown exercise blocks the revision, not the
-morning. Its announcement (`/renfo`, or the morning's `strength_card` job) is a text
+The strength program is one typed file, `strength.toml` at the vault root, which
+replaces the engine's `strength.default.toml` (`model/program.py`): exercises with their
+dose, traits and lineage, routines, where a session may go (`[placement]`, read by the
+gate and the reorganisation through `Placement.breaches`), the routine of each dose class
+(`[serve]`) and how a week spreads them (`[habits]`). How many sessions a week serves,
+and at which dose, is a phase's `strength` in the cycle templates, frozen in the trame.
+A strength session in the plan is validated against the program when the revision is
+written: an unknown exercise blocks the revision, not the morning. Its announcement (`/renfo`, or the morning's `strength_card` job) is a text
 written from the typed plan, without the model, and files the resolved session in the
 notebook. The iOS app opens it from Today and guides the session
 set by set, offline if need be: the link is an opaque token of 192 bits, of which

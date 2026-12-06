@@ -38,8 +38,9 @@ _Tendance douleur : lire les 3-4 dernières lignes du registre, pas la mémoire 
 
 ## Renfo de la semaine qui vient ([[strength]])
 
-_Le brouillon du moteur place les séances sur les jours de l'athlète, avec les écarts que chaque
-routine déclare ; le coach ne les déplace qu'avec sa preuve._
+_Le brouillon du moteur écrit le renfo que la trame donne à la semaine (nombre de séances, dose,
+exercices retirés) et le place sur les jours de l'athlète selon `[placement]` de `strength.toml` ;
+le coach l'amende, le déplace ou le retire seulement avec sa preuve._
 
 - Séances réalisées la semaine écoulée : _n/2_ (traçable au registre)
 - Suivi mollet : tendance des comptes des séances A réellement faites ; aucun test dédié tant qu'il est en pause
