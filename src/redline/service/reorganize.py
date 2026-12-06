@@ -21,7 +21,6 @@ from redline.model import iso_week, paths, rulebook, week_days, week_settings, w
 from redline.model import notebook_views as views
 from redline.model import program as strength_program
 from redline.model.errors import InputError
-from redline.model.notes import NoteError
 from redline.model.vocabulary import SETTLED_STATUSES, SessionStatus
 from redline.model.weekly_plan import active, blocking_gates, validate
 
@@ -65,7 +64,7 @@ def pain_signal(store, today: dt.date) -> bool:
 def _program() -> strength_program.Program | None:
     try:
         return strength_program.load(paths.vault_root())
-    except NoteError:
+    except strength_program.ProgramError:
         return None
 
 
@@ -92,7 +91,8 @@ def compute(store, plan: dict, week: str, request: week_days.Request, today: dt.
                          long_run_weekdays=week_settings.long_run_weekdays(
                              week_settings.in_force(store.week_settings(), today),
                              parameters.long_run_weekdays),
-                         pain_signal=signal),
+                         pain_signal=signal,
+                         placement=program.placement if program else strength_program.FREE),
         rest_days=frozenset(dt.date.fromisoformat(session["date"]) for session in sessions
                             if session["workout"] == "rest"),
         settled=frozenset(session["id"] for session in sessions

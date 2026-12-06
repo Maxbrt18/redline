@@ -13,10 +13,13 @@ Filters (a variant breaking one is never shown):
   - per day, at most `runs_per_day` runs and `sessions_per_day` sessions;
   - the athlete's days: closed, short (minutes), easy only, a group to run with;
   - never two hard days in a row, a demanding other sport included;
-  - the gaps each strength routine declares (`min_gap_h`);
+  - where the strength program lets a strength session go (`program.Placement`): its
+    gaps by kind, never on the eve of a demanding day, only beside the sessions it may
+    share a day with;
   - a session held by a dated precondition does not go before its due date;
   - with a pain signal, a demanding session may move later, never earlier;
-  - a key session is never dropped.
+  - a key session is never dropped; an easy run goes before a strength session, and the
+    week's last strength session before an earlier one.
 Preferences (bent, the variant stays, ranked after, and says so):
   - an impact strength routine on the eve or the day of a demanding run;
   - a 3-day load above the plan's own peak by more than the rulebook's margin;
@@ -45,7 +48,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from redline.model import session_kinds
-from redline.model.program import Program
+from redline.model.program import FREE, Placed, Placement, Program
 from redline.model.vocabulary import DayKind, GroupPace, SessionPriority, SlotRole
 from redline.model.week_days import Request
 
@@ -81,10 +84,11 @@ class Item:
     load: float
     strength: bool
     impact: bool
-    gaps: tuple[tuple[str, int], ...]
     held_until: dt.date | None
     #: What the session is to its week's shape; None: the shape does not read it.
     role: SlotRole | None = None
+    #: The last day the session may go; None: any day of the week.
+    latest: dt.date | None = None
 
     @property
     def long(self) -> bool:
@@ -107,6 +111,8 @@ class Rules:
     rest_before_long: bool = False
     #: The hard session goes as far before the long run as the days allow.
     hard_before_long: bool = False
+    #: Where a strength session may go, as the strength program declares it.
+    placement: Placement = FREE
 
 
 @dataclass(frozen=True)
@@ -191,7 +197,6 @@ def items(sessions: list[dict], gates: list[dict], program: Program | None,
             load=(minutes or 0) * ((effort(session) if effort else None) or 0.0),
             strength=session["kind"] == session_kinds.STRENGTH,
             impact=bool(note and program and routine and program.impact(routine, drop)),
-            gaps=tuple(sorted((note.get("min_gap_h") or {}).items())) if note else (),
             held_until=held.get(session["id"]), role=(roles or {}).get(session["id"])))
     return out
 
@@ -218,6 +223,8 @@ def _fits_day(item: Item, date: dt.date, week: _Week, pinned: dt.date | None) ->
         return False
     if item.held_until and date < item.held_until:
         return False
+    if item.latest and date > item.latest:
+        return False
     if week.no_earlier and item.demanding and date < item.home:
         return False
     if day.kind is DayKind.EASY and item.demanding:
@@ -237,17 +244,13 @@ def _consecutive(days: list[dt.date]) -> bool:
     return any((b - a).days == 1 for a, b in itertools.pairwise(days))
 
 
-def _gaps_ok(placed: dict[str, dt.date], by_id: dict[str, Item]) -> bool:
-    """The routines' declared gaps, read the way the plan's own check reads them."""
-    entries = list(placed.items())
-    for (a_id, a_date), (b_id, b_date) in itertools.combinations(entries, 2):
-        a, b = by_id[a_id], by_id[b_id]
-        hours = abs((a_date - b_date).days) * 24
-        for one, other in ((a, b), (b, a)):
-            gap = dict(one.gaps).get(other.workout)
-            if gap is not None and hours < gap:
-                return False
-    return True
+def _placement_ok(placed: dict[str, dt.date], by_id: dict[str, Item], week: _Week) -> bool:
+    """The strength program's placement, read the way the plan's own check reads it."""
+    sessions = [Placed(item_id, date, by_id[item_id].workout, by_id[item_id].demanding)
+                for item_id, date in placed.items()]
+    sessions += [Placed(item.id, item.home, item.workout, item.demanding) for item in week.fixed]
+    hard = [date for date, day in week.request.days.items() if day.hard]
+    return not week.rules.placement.breaches(sessions, hard, judged=frozenset(placed))
 
 
 def _runs(items_: list[Item], week: _Week, pins: dict[str, dt.date]) -> Iterator[dict[str, dt.date]]:
@@ -304,7 +307,7 @@ def _strength(items_: list[Item], runs: dict[str, dt.date], all_items: dict[str,
         if not ok:
             continue
         placed = {**runs, **{item.id: date for item, date in zip(items_, dates, strict=True)}}
-        if not _gaps_ok(placed, all_items):
+        if not _placement_ok(placed, all_items, week):
             continue
         if not _short_days_ok(placed, all_items, week):
             continue
@@ -431,7 +434,11 @@ def _assess(placed: dict[str, dt.date], dropped: tuple[Item, ...], by_id: dict[s
                       if by_id[i].priority is SessionPriority.KEY)
     moves = tuple(Move(i, by_id[i].home, date) for i, date in sorted(placed.items(), key=lambda p: (p[1], p[0]))
                   if date != by_id[i].home)
-    rank = (len(dropped), tuple(sorted((_WEIGHT[item.priority] for item in dropped), reverse=True)),
+    # An easy run goes before a strength session, and the week's last strength session
+    # before an earlier one.
+    rank = (len(dropped), sum(item.strength for item in dropped),
+            tuple(sorted(-item.home.toordinal() for item in dropped if item.strength)),
+            tuple(sorted((_WEIGHT[item.priority] for item in dropped), reverse=True)),
             sum(item.load for item in dropped), long_off, uncarried,
             _shape(placed, by_id, week), key_moved, bent, -key_on_more, len(moves),
             tuple(sorted((date, i) for i, date in placed.items())))
@@ -450,15 +457,17 @@ def _search(items_: list[Item], week: _Week, pins: dict[str, dt.date]) -> list[t
     plan_peak = _load_peak({item.id: item.home for item in items_}, by_id, week)
     runs = [item for item in items_ if not item.strength]
     strength = [item for item in items_ if item.strength]
-    droppable = sorted((item for item in runs if item.priority is not SessionPriority.KEY
+    droppable = sorted((item for item in items_ if item.priority is not SessionPriority.KEY
                         and item.id not in pins),
-                       key=lambda item: (_WEIGHT[item.priority], item.load, item.id))
+                       key=lambda item: (item.strength, _WEIGHT[item.priority], item.load,
+                                         item.id))
     for count in range(len(droppable) + 1):
         found: list[tuple[tuple, Variant]] = []
         for dropped in itertools.combinations(droppable, count):
             kept = [item for item in runs if item not in dropped]
             for placed_runs in _runs(kept, week, pins):
-                placed_strength = _strength(strength, placed_runs, by_id, week, pins)
+                placed_strength = _strength([item for item in strength if item not in dropped],
+                                            placed_runs, by_id, week, pins)
                 if placed_strength is None:
                     continue
                 assessed = _assess({**placed_runs, **placed_strength}, dropped, by_id,

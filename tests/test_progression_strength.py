@@ -1,6 +1,7 @@
-"""The strength lineages: declared in the rulebook, read from the ledger, proposed only.
+"""The strength lineages: declared on their exercises, read from the ledger, proposed only.
 
-The fictional instance of `tests/fixtures/vault/` declares four lineages. The reports are
+The fictional instance of `tests/fixtures/vault/` declares four lineages in its strength
+program. The reports are
 built as `OperationalStore.strength_history()` returns them.
 """
 
@@ -24,6 +25,7 @@ from redline.model.plan_generator import Week
 from redline.model.progression import (
     STRENGTH_FAMILIES,
     Bound,
+    DeclarationError,
     Dose,
     Lineages,
     Move,
@@ -87,8 +89,8 @@ def by_lineage(found):
 
 # ------------------------------------------------------------------ declaration
 
-def test_the_fixture_declares_its_lineages_in_the_rulebook():
-    declared = rulebook.load(TEST_VAULT).progression
+def test_the_fixture_declares_its_lineages_on_its_exercises():
+    declared, _ = progression_strength.declared(TEST_VAULT)
     calf = declared.of("calf-raise-bent")
     assert calf is not None and calf.family == "strength-reps" and calf.group == "calves"
     assert calf.bound("reps") == Bound(12, 15, 1) and calf.bound("load_kg") == Bound(6, 16, 2)
@@ -140,25 +142,23 @@ def test_the_difficulty_bands_must_be_ordered():
 
 # ------------------------------------------------------------------ the sheets
 
-def test_a_lineage_names_an_existing_sheet_of_its_measure():
-    sheets = program.load(TEST_VAULT).exercises
-    entries = "".join(
-        f'\n[[progression.lineages]]\nslug = "{slug}"\nfamily = "strength-time"\n'
-        'seconds = { minimum = 15, maximum = 30, step = 5 }\n'
-        for slug in ("no-such-sheet", "step-up"))
-    declared = book_with(PROGRESSION + entries).progression
-    found = progression_strength.coverage(declared, sheets)
-    assert found.missing == ("no-such-sheet",)
-    assert found.mismatched == (("step-up", "strength-time", "reps"),)
-    assert any("coaching/exercises/no-such-sheet.md" in line for line in found.refused)
+def test_the_rulebook_refuses_an_exercise_lineage():
+    entry = ('[[progression.lineages]]\nslug = "calf"\nfamily = "strength-time"\n'
+             'seconds = { minimum = 15, maximum = 30, step = 5 }\n')
+    with pytest.raises(rulebook.RulebookError, match="declared on its exercise"):
+        book_with(PROGRESSION + "\n" + entry)
 
 
-def test_an_active_sheet_without_lineage_is_reported_and_a_retired_one_is_not():
-    found = progression_strength.coverage(rulebook.load(TEST_VAULT).progression,
-                                          program.load(TEST_VAULT).exercises)
-    assert not found.refused
-    assert "step-up" in found.unlisted and "calf-raise-bent" not in found.unlisted
-    assert "soleus-lunge-iso" not in found.unlisted
+def test_exercise_lineages_need_the_parameters_of_the_rulebook():
+    entry = {"family": "strength-time", "seconds": {"minimum": 15, "maximum": 30, "step": 5}}
+    with pytest.raises(DeclarationError, match="needs the \\[progression\\]"):
+        Lineages().with_exercises({"calf": entry})
+
+
+def test_an_active_exercise_without_lineage_is_reported_and_a_retired_one_is_not():
+    found = progression_strength.unlisted(program.load(TEST_VAULT).exercises)
+    assert "step-up" in found and "calf-raise-bent" not in found
+    assert "soleus-lunge-iso" not in found
 
 
 def test_the_current_dose_is_the_sheets():
@@ -229,11 +229,18 @@ def test_a_rise_never_passes_the_taper(no_ledger):
     assert [veto.kind for veto in calf.vetoes] == [VetoKind.TAPER]
 
 
-def test_a_sheet_the_rulebook_names_but_the_vault_lacks_refuses_the_command(tmp_path):
+def broken_program(tmp_path):
+    """A copy of the fixture vault whose plyometrics follow the family of another measure."""
     shutil.copytree(TEST_VAULT, tmp_path / "vault")
-    (tmp_path / "vault" / "coaching" / "exercises" / "plyometrics.md").unlink()
-    with pytest.raises(progression_strength.ConfigError, match="no sheet"):
-        progression_strength.proposals(Store([]), tmp_path / "vault", TODAY)
+    declaration = tmp_path / "vault" / "strength.toml"
+    declaration.write_text(declaration.read_text(encoding="utf-8").replace(
+        'family = "strength-contacts"', 'family = "strength-time"'), encoding="utf-8")
+    return tmp_path / "vault"
+
+
+def test_a_lineage_of_another_measure_refuses_the_command(tmp_path):
+    with pytest.raises(program.ProgramError, match="plyometrics: family strength-time"):
+        progression_strength.proposals(Store([]), broken_program(tmp_path), TODAY)
 
 
 # ------------------------------------------------------------------ what the coach reads
@@ -277,9 +284,7 @@ def test_every_label_the_render_may_need_exists():
 
 
 def test_the_review_dossier_reports_a_refusal_instead_of_failing(tmp_path, monkeypatch):
-    shutil.copytree(TEST_VAULT, tmp_path / "vault")
-    (tmp_path / "vault" / "coaching" / "exercises" / "plyometrics.md").unlink()
-    [line] = weekly_dossier._progression(Store([]), tmp_path / "vault", "2030-W11", TODAY)
+    [line] = weekly_dossier._progression(Store([]), broken_program(tmp_path), "2030-W11", TODAY)
     assert line.startswith(text.UNAVAILABLE.split("{")[0]) and "plyometrics" in line
 
 
@@ -297,10 +302,8 @@ def test_vault_check_reports_the_active_sheets_no_lineage_follows():
     assert report.failed == 0 and report.warned == 1
 
 
-def test_vault_check_refuses_a_lineage_without_its_sheet(tmp_path):
-    shutil.copytree(TEST_VAULT, tmp_path / "vault")
-    (tmp_path / "vault" / "coaching" / "exercises" / "plyometrics.md").unlink()
-    assert _checked(tmp_path / "vault").failed == 1
+def test_vault_check_refuses_a_broken_program(tmp_path):
+    assert _checked(broken_program(tmp_path)).failed == 1
 
 
 def test_vault_check_skips_an_instance_without_lineage():
@@ -386,7 +389,7 @@ def test_each_report_is_read_against_the_dose_its_session_served():
 def test_the_tally_reads_the_rises_of_an_exercise():
     from redline.analysis import progression_runs
 
-    calf = rulebook.load(TEST_VAULT).progression.of("calf-raise-bent")
+    calf = progression_strength.declared(TEST_VAULT)[0].of("calf-raise-bent")
     history = [served(TODAY - dt.timedelta(days=21), "calf-raise-bent", (12, 12), reps=12),
                served(TODAY - dt.timedelta(days=14), "calf-raise-bent", (13, 13), reps=13),
                served(TODAY - dt.timedelta(days=7), "calf-raise-bent", (14, 13), reps=14)]
@@ -411,3 +414,19 @@ def test_a_week_its_cycle_plans_low_vetoes_a_rise():
                                      progression_strength.vetoes(store, book, deload, today)}
     assert VetoKind.ASSIMILATION not in {veto.kind for veto in
                                          progression_strength.vetoes(store, book, build, today)}
+
+
+def test_a_week_serving_its_strength_below_full_vetoes_a_rise():
+    from redline.model.plan_generator import StrengthWeek
+    from redline.model.vocabulary import StrengthDose
+
+    def store(dose):
+        week = Week("2031-W10", PlanPhase.DEVELOPMENT, False, 40.0, 12.0, 3,
+                    strength=StrengthWeek(1, dose))
+        return SimpleNamespace(cycle_for_week=lambda label: SimpleNamespace(
+            kind=CycleKind.PREPARATION, week=lambda label: week))
+
+    book, today = rulebook.current(), dt.date(2031, 3, 1)
+    [veto] = progression_strength.vetoes(store(StrengthDose.REDUCED), book, "2031-W10", today)
+    assert veto.kind == VetoKind.ASSIMILATION and veto.rule == "strength"
+    assert progression_strength.vetoes(store(StrengthDose.FULL), book, "2031-W10", today) == ()

@@ -1,6 +1,6 @@
-# The test vault's cycle templates, version 7: every sort and field of the format, with
+# The test vault's cycle templates, version 9: every sort and field of the format, with
 # fictional values. They test the format; the engine's own values are sourced apart.
-version = 8
+version = 9
 default_level = "maintain"
 
 [week]
@@ -54,6 +54,7 @@ long_run_minutes_by_runs = [[3, 60], [5, 80]]
 goal_pace_pct_by_weeks = [[3, 100], [7, 95]]
 
 [preparation.development]
+strength = { sessions = 2, dose = "full", deload_dose = "reduced" }
 weeks = [4, 6]
 long_run_share_max = 0.30
 climbs = "volume"
@@ -73,6 +74,7 @@ climbs = "volume"
     intensity = { ref = "first_threshold", band = [95, 100] }
 
 [preparation.specific]
+strength = { sessions = 1, dose = "full", deload_dose = "reduced" }
 weeks = [4, 6]
 long_run_share_max = 0.35
 climbs = "quality"
@@ -92,6 +94,7 @@ long_run_turns = ["goal-pace", "progressive"]
     intensity = { ref = "critical_speed", band = [90, 95] }
 
 [preparation.taper]
+strength = { sessions = 1, dose = "reduced", drop_traits = ["eccentric"], last_days_before_race = 4 }
 
   [[preparation.taper.slot]]
   role = "hard"
@@ -102,6 +105,7 @@ long_run_turns = ["goal-pace", "progressive"]
 
 [[general]]
 level = "maintain"
+strength = { sessions = 2, dose = "full" }
 deload_mode = "triggered"
 deload_days = [2, 4]
 deload_cut_pct = 25
@@ -129,6 +133,7 @@ long_run_from_cap = true
 
 [[general]]
 level = "progress"
+strength = { sessions = 2, dose = "full" }
 deload_mode = "triggered"
 deload_days = [2, 4]
 deload_cut_pct = 25
@@ -149,6 +154,7 @@ ramp_max_pct = 8
 
 [[general]]
 level = "light"
+strength = { sessions = 2, dose = "full" }
 deload_mode = "triggered"
 deload_days = [2, 4]
 deload_cut_pct = 25
@@ -164,14 +170,17 @@ distance_km_max = 25
 weeks = [1, 2]
 volume_pct = [40, 60]
 long_run_share_max = 0.25
+strength = [{ sessions = 1, dose = "minimal" }, { sessions = 1, dose = "reduced" }]
 
 [[recovery]]
 distance_km_max = 400
 weeks = [2, 4]
 volume_pct = [30, 50]
 long_run_share_max = 0.25
+strength = [{ sessions = 1, dose = "minimal" }, { sessions = 1, dose = "reduced" }]
 
 [[rebuild]]
 floor_pct = 50
 ramp_max_pct = 10
 long_run_share_max = 0.25
+strength = { sessions = 2, dose = "reduced" }

@@ -26,7 +26,6 @@ from . import (
     typography,
 )
 from . import program as strength_program
-from .notes import NoteError
 from .program import GATE_SCHEMA as STRENGTH_GATE_SCHEMA
 from .schema import Schema, SchemaError, field
 from .vocabulary import (
@@ -688,26 +687,16 @@ def _quality_count_errors(sessions: list[dict], prefix: str) -> list[str]:
 
 
 def _spacing_errors(sessions: list[dict], prefix: str) -> list[str]:
-    """The gaps each strength routine declares (`min_gap_h`), checked day by day."""
+    """Where the strength program lets a strength session go (`program.Placement`), read
+    the way the reorganisation's search reads it."""
     try:
-        routines = strength_program.load(paths.vault_root()).sessions
-    except NoteError:
+        placement = strength_program.load(paths.vault_root()).placement
+    except strength_program.ProgramError:
         return []   # the program error itself is reported by _strength_program_errors
-    active = [s for s in sessions if s["status"] != SessionStatus.CANCELLED]
-    problems, seen = [], set()
-    for session in active:
-        gaps = (routines.get(session.get("routine") or "") or {}).get("min_gap_h") or {}
-        day = dt.date.fromisoformat(session["date"])
-        for other in active:
-            hours = gaps.get(other["workout"])
-            pair = frozenset((session["id"], other["id"]))
-            if other is session or hours is None or pair in seen:
-                continue
-            if abs((dt.date.fromisoformat(other["date"]) - day).days) * 24 < hours:
-                seen.add(pair)
-                problems.append(f"{prefix}: routine {session['routine']} less than "
-                                f"{hours} h from a {other['workout']} session ({other['date']})")
-    return problems
+    active = [strength_program.Placed(session["id"], dt.date.fromisoformat(session["date"]),
+                                      session["workout"], session["demanding"])
+              for session in sessions if session["status"] != SessionStatus.CANCELLED]
+    return [f"{prefix}: {problem}" for problem in placement.breaches(active)]
 
 
 def validate(plan: dict, where: str = "weekly_plan",

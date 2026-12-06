@@ -82,7 +82,7 @@ savoir et les raisons.
 | Plan en cours (projection de la version du cycle, jamais éditée) | `coaching/current-plan.md` · `redline cycle show` |
 | Décisions de coaching · échéances datées | `coaching/decisions.md` · PostgreSQL via `redline fact-write deadline` |
 | Méthodes (douleur, calibration, jauge) | `coaching/protocols.md` |
-| Renfo : exercices et séances | `coaching/exercises/` + `coaching/workouts/` |
+| Renfo : exercices, routines, lignées, placement, routine de chaque dose | `strength.toml` (données) ; leur pourquoi en prose dans `coaching/exercises.md`, une section par slug ; les règles dans `coaching/strength.md` · nombre de séances et dose de chaque phase : `cycle_templates.toml` |
 | Erreurs du coach corrigées par l'athlète | `coaching/corrections.md` |
 | État du jour (sommeil, charge de vie, envie) | PostgreSQL via `redline fact-write daily` |
 | Fils ouverts + date de relance | PostgreSQL via `redline fact-write thread` |

@@ -31,6 +31,8 @@ Fais le bilan du dimanche et prépare la semaine suivante.
    Si la semaine porte déjà la révision du moteur (`by` engine), amende-la en révision
    suivante.
    Une condition du jour va dans la `note` de sa séance, jamais en `gate`.
+   Le renfo du brouillon vient de la trame : n'en ajoute ni n'en retire sans preuve ;
+   une douleur se traite par `drop`, `half_dose` ou une variante déclarée.
    Chaque SL et chaque hausse de la porte reçoit sa prédiction `corps`, probabilité
    explicite : `redline fact-write prediction --domain corps --resolves wake-trace
    --resolves-on <lendemain> --success-if '<=1'`. Elle se solde seule.

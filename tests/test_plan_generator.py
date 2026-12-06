@@ -22,6 +22,8 @@ from redline.model.vocabulary import (
     RaceTerrain,
     SessionIntent,
     SlotRole,
+    StrengthDose,
+    StrengthTrait,
 )
 
 TEMPLATES = cycle_templates.parse(cycle_templates.DEFAULT.read_text(encoding="utf-8"),
@@ -680,3 +682,44 @@ def test_a_peak_the_ramp_holds_under_the_template_s_share_is_a_risk():
     timed = kinds(start_km=38, held_km=45, minutes_per_week=200, easy_pace_s=330)
     assert TrameRisk.TIME_BOUND in timed and TrameRisk.RAMP_BOUND not in timed, \
         "the time holds it first"
+
+
+# ------------------------------------------------------------------ strength
+
+def test_every_week_of_a_preparation_says_its_strength_by_phase(generated):
+    template, trame = generated
+    for week in trame.weeks:
+        plan = template.phase(week.phase).strength
+        assert week.strength == generator.strength_week(plan, week.deload)
+    development = [week for week in trame.weeks
+                   if week.phase == PlanPhase.DEVELOPMENT and not week.deload]
+    assert all(week.strength.sessions == 2 and week.strength.dose == StrengthDose.FULL
+               for week in development)
+
+
+def test_a_deload_week_keeps_its_sessions_one_set_fewer():
+    trame = generator.candidates(HALF, Goal(RACE, 21.1), INPUTS, CATALOGUE)[0]
+    deload = next(week for week in trame.weeks if week.deload)
+    assert deload.strength.dose == StrengthDose.REDUCED
+    assert deload.strength.sessions == HALF.phase(deload.phase).strength.sessions
+
+
+def test_the_taper_serves_one_reduced_session_without_eccentrics_far_from_the_race():
+    trame = generator.candidates(HALF, Goal(RACE, 21.1), INPUTS, CATALOGUE)[0]
+    race_week = trame.weeks[-1].strength
+    assert (race_week.sessions, race_week.dose) == (1, StrengthDose.REDUCED)
+    assert race_week.drop_traits == (StrengthTrait.ECCENTRIC,)
+    assert race_week.last_days_before_race == 4
+
+
+def test_general_recovery_and_rebuild_weeks_say_their_strength():
+    general = _general(GeneralLevel.MAINTAIN, INPUTS)
+    assert {week.strength.sessions for week in general.weeks} == {2}
+    recovery = generator.recovery(TEMPLATES.recovery_after(42.2), INPUTS)
+    assert [week.strength.dose for week in recovery.weeks] == [StrengthDose.MINIMAL,
+                                                              StrengthDose.REDUCED]
+    extension = generator.recovery_extension(TEMPLATES.recovery_after(42.2), INPUTS)
+    assert extension.weeks[0].strength.dose == StrengthDose.REDUCED
+    rebuild = generator.rebuild(TEMPLATES.rebuild, INPUTS)
+    assert all(week.strength == generator.StrengthWeek(2, StrengthDose.REDUCED)
+               for week in rebuild.weeks)

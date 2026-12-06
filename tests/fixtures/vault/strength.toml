@@ -1,0 +1,317 @@
+# The strength program of the fictional athlete (`redline.model.program`), version 1.
+version = 1
+
+[placement]
+gap_days = { strength = 2 }
+not_eve_of_demanding = true
+share_day_with = ["easy"]
+
+[serve]
+full = "a"
+reduced = "a"
+minimal = "assimilation"
+
+[habits]
+plyometrics_per_week = 1
+reintroduce_after_days = 14
+
+[[exercise]]
+slug = "box-drop-single"
+name = "Box drop unipodal"
+target = "absorption unipodale"
+how = ["Absorber en silence, sans rebondir.", "Plus bas qu'en bipodal : une jambe double déjà la charge."]
+dose = { measure = "reps", sets = 2, reps = 4, side = "each", rest_s = 60 }
+status = "active"
+traits = ["plyometric"]
+
+[[exercise]]
+slug = "box-drop"
+name = "Box drop bipodal"
+target = "absorption sous impact"
+how = ["Hauteur ~20 cm.", "Absorber en silence : le bruit est le signal d'arrêt.", "On ne rebondit pas."]
+dose = { measure = "reps", sets = 3, reps = 5, rest_s = 60 }
+status = "active"
+traits = ["plyometric"]
+
+[[exercise]]
+slug = "bulgarian-split-squat"
+name = "Fente bulgare, support arrière haut"
+target = "quadriceps, excentrique long"
+cue = "Descente en 3-5 s, remontée normale."
+how = ["Support arrière à ~40-50 cm : la hauteur remplace la charge.", "Descente en 3-5 s, remontée normale."]
+equipment = ["Support arrière de 40-50 cm"]
+dose = { measure = "reps", sets = 2, reps = 8, side = "each", rest_s = 60 }
+status = "active"
+traits = ["eccentric"]
+
+[[exercise]]
+slug = "calf-drop"
+name = "Mollet unipodal, descente lente"
+target = "soléaire, excentrique"
+cue = "Descente en 5 s ; remonter sur les deux pieds."
+how = ["Descente en 5 s, sous le niveau de la marche.", "Remonter sur les deux pieds : seule la descente compte."]
+equipment = ["Marche"]
+dose = { measure = "reps", sets = 3, reps = 8, side = "each", rest_s = 90 }
+status = "active"
+traits = ["eccentric"]
+
+[[exercise]]
+slug = "calf-iso-seated-bent"
+name = "Mollet assis, genou fléchi, tenue"
+target = "fléchisseurs plantaires, genou fléchi"
+cue = "ASSIS, talon soulevé, genou immobile à angle droit."
+how = ["ASSIS sur une chaise, genou à angle droit et avant-pied posé au sol.", "Soulève le talon de quelques centimètres et tiens sans bouger le genou.", "Si besoin, une main appuie légèrement sur la cuisse ; l'effort reste au mollet, sans douleur au quadriceps."]
+equipment = ["Chaise"]
+dose = { measure = "time", sets = 2, seconds = 30, side = "each", rest_s = 45 }
+status = "active"
+traits = ["isometric"]
+
+[[exercise]]
+slug = "calf-iso"
+name = "Mollet isométrique à mi-course"
+target = "mollet, isométrique"
+cue = "Tenir à mi-course, ni en bas ni en haut."
+how = ["À mi-course, ni en bas ni en haut.", "Tenir, ne pas monter."]
+dose = { measure = "time", sets = 3, seconds = 30, rest_s = 45 }
+status = "active"
+traits = ["isometric"]
+
+[[exercise]]
+slug = "calf-raise-bent"
+name = "Mollet unipodal, genou FLÉCHI"
+target = "soléaire"
+cue = "Genou FLÉCHI, haltère côté qui travaille ; arrête 2 répétitions avant l'échec."
+how = ["Genou fléchi à ~30° TOUT LE TEMPS, haltère dans la main du côté qui travaille.", "Monte au plus haut, redescends en 3 secondes jusqu'en bas.", "Arrête quand il ne t'en reste que 2 propres : JAMAIS jusqu'à l'échec.", "15 trop facile deux séances de suite : +2 kg à la révision suivante."]
+equipment = ["Haltère"]
+load = { kg = 6, count = 1 }
+dose = { measure = "reps", sets = 2, reps = [12, 15], side = "each", rest_s = 75 }
+status = "active"
+progression = { family = "strength-reps", group = "calves", reps = { minimum = 12, maximum = 15, step = 1 }, load_kg = { minimum = 6, maximum = 16, step = 2 } }
+
+[[exercise]]
+slug = "calf-raise-straight"
+name = "Mollet unipodal, genou TENDU"
+target = "gastrocnémien"
+cue = "Genou TENDU, descente en 3 s ; arrête 2 répétitions AVANT l'échec."
+how = ["Genou tendu, monte au plus haut, puis REDESCENDS EN 3 SECONDES jusqu'en bas.", "Arrête quand il ne t'en reste que 2 propres : JAMAIS jusqu'à l'échec.", "Série comptée — le nombre atteint pilote la progression."]
+dose = { measure = "reps", sets = 2, reps = [18, 22], side = "each", rest_s = 90 }
+status = "active"
+progression = { family = "strength-reps", group = "calves", reps = { minimum = 18, maximum = 25, step = 1 } }
+
+[[exercise]]
+slug = "glute-bridge-single"
+name = "Pont fessier, un pied levé"
+target = "fessiers, contrôle du bassin"
+cue = "Pied levé de 5 cm seulement, bassin de niveau."
+how = ["Omoplates au sol, mains sur le torse — aucun appui sur les coudes.", "Ligne droite épaules-bassin-genoux : les fesses ne redescendent jamais.", "Lever le pied de 5 cm SEULEMENT, sans ramener le genou vers le buste.", "Dès que le bassin vrille d'un côté, reposer le pied et repartir."]
+dose = { measure = "time", sets = 2, seconds = 20, side = "each", rest_s = 30 }
+status = "active"
+
+[[exercise]]
+slug = "hip-abduction-light"
+name = "Abduction de hanche légère, élastique"
+target = "fessier moyen"
+cue = "Élastique aux chevilles, bassin stable, résistance légère."
+how = ["Élastique aux chevilles, version allégée.", "Le bassin ne bascule pas."]
+equipment = ["Élastique aux chevilles"]
+dose = { measure = "reps", sets = 2, reps = 15, rest_s = 30 }
+status = "active"
+
+[[exercise]]
+slug = "hip-abduction-side-lying"
+name = "Abduction de hanche couchée sur le côté"
+target = "fessier moyen"
+cue = "ALLONGÉ SUR LE CÔTÉ, bassin empilé, jambe du dessus tendue."
+how = ["ALLONGÉ SUR LE CÔTÉ, bassin empilé : la jambe du dessus reste tendue et légèrement en arrière.", "Pointe du pied face au mur, voire un peu vers le sol — ne tourne pas les orteils au plafond.", "Monte le talon de 20-30 cm, marque 1 s, puis redescends en 2 s sans rouler le bassin en arrière.", "Élastique aux chevilles : règle-le pour que les 3 dernières répétitions soient difficiles mais propres."]
+equipment = ["Élastique aux chevilles"]
+dose = { measure = "reps", sets = 2, reps = [12, 20], side = "each", rest_s = 45 }
+status = "active"
+
+[[exercise]]
+slug = "hip-abduction"
+name = "Abduction de hanche sur balance pad"
+target = "fessier moyen"
+how = ["Élastique aux chevilles, debout sur le balance pad.", "Le bassin ne bascule pas — dès qu'il part, c'est l'arrêt."]
+dose = { measure = "amrap", sets = 2, side = "each", rest_s = 45 }
+status = "retired"
+
+[[exercise]]
+slug = "pallof"
+name = "Pallof press, élastique"
+target = "gainage anti-rotation"
+cue = "Élastique de côté, bras tendus devant. Rien ne tourne."
+how = ["Élastique de côté, bras tendus devant.", "Résister à la rotation : rien ne tourne."]
+equipment = ["Élastique"]
+dose = { measure = "time", sets = 2, seconds = 30, rest_s = 30 }
+status = "active"
+traits = ["isometric"]
+
+[[exercise]]
+slug = "plank-toe"
+name = "Planche sur les gros orteils"
+target = "bassin + intrinsèques du pied"
+cue = "Bassin dans l’axe, appui sur les gros orteils seuls."
+how = ["Vraie planche : bassin dans l'axe, jamais les fesses en l'air.", "Appui sur les gros orteils seuls, le reste de l'avant-pied décollé.", "Décoller un pied de 5 cm et alterner toutes les cinq secondes."]
+dose = { measure = "time", sets = 2, seconds = 30, rest_s = 30 }
+status = "active"
+
+[[exercise]]
+slug = "plyometrics"
+name = "Pliométrie : sautillements pieds nus"
+target = "stimulus osseux"
+cue = "PIEDS JOINTS, rebonds rapides et bas de 5-10 cm."
+how = ["PIEDS JOINTS, les deux ensemble : genoux quasi tendus, on rebondit sur l'avant du pied.", "Vite et bas, ~5-10 cm — le pied reste au sol le moins longtemps possible. Ne pas amortir.", "Une direction par bloc : sur place, avant-arrière, latéral, diagonale. Bonds de ~10 cm.", "Une gêne qui apparaît = le bloc s'arrête là. Pas un contact de plus."]
+dose = { measure = "contacts", contacts = 40, block = 10, rest_s = 30 }
+status = "active"
+traits = ["plyometric"]
+progression = { family = "strength-contacts", contacts = { minimum = 20, maximum = 80, step = 10 } }
+
+[[exercise]]
+slug = "rdl-single-leg"
+name = "Soulevé de terre roumain unijambiste"
+target = "chaîne postérieure"
+cue = "Dos plat, bascule par la hanche, jambe libre dans l’axe."
+how = ["Dos plat, bascule par la hanche, jambe libre dans l'axe.", "Descendre jusqu'où les ischios tirent, pas plus bas.", "CHARGE DE RÉFÉRENCE : un haltère de 10 kg ; ne change le montage que si le plan le prescrit."]
+equipment = ["Haltère"]
+load = { kg = 10, count = 1 }
+dose = { measure = "reps", sets = 2, reps = [8, 10], side = "each", rest_s = 60 }
+status = "active"
+
+[[exercise]]
+slug = "rdl-tempo"
+name = "RDL unijambiste au tempo"
+target = "ischios, freinage excentrique"
+cue = "Dos plat, descente en 4 s, au poids du corps."
+how = ["Descente en 4 s : c'est le tempo qui fait l'exercice.", "Dos plat, bascule par la hanche."]
+dose = { measure = "reps", sets = 3, reps = 6, side = "each", rest_s = 90 }
+status = "active"
+traits = ["eccentric"]
+
+[[exercise]]
+slug = "short-foot"
+name = "Short-foot (intrinsèques du pied)"
+cue = "Creuser la voûte sans griffer les orteils."
+how = ["Creuser la voûte sans griffer les orteils.", "Le gros orteil reste posé à plat."]
+dose = { measure = "time", seconds = [120, 180] }
+status = "active"
+
+[[exercise]]
+slug = "single-leg-stance"
+name = "Tenue unipodale, cuisse à l'horizontale"
+target = "contrôle du bassin en appui simple"
+cue = "Mains sur les hanches, cuisse levée à l’horizontale."
+how = ["Pieds nus, mains sur les hanches — les bras ne rattrapent jamais l'équilibre.", "Cuisse levée à l'horizontale, buste droit, regard loin devant.", "Reposer le pied avant la fin du temps compte comme un échec, pas comme une série."]
+dose = { measure = "time", sets = 2, seconds = 15, side = "each", rest_s = 30 }
+status = "active"
+progression = { family = "strength-time", seconds = { minimum = 15, maximum = 45, step = 5 } }
+
+[[exercise]]
+slug = "single-leg-step-down"
+name = "Squat unipodal sur marche haute"
+target = "contrôle genou + bassin ; soléaire en excentrique"
+cue = "Descente en 5 s ; le talon touche en bas."
+how = ["Marche ~30 cm. Si le talon ne touche pas en bas, elle est trop haute.", "Descente en 5 s, cuisse proche de l'horizontale.", "Le talon touche, on ne s'assoit pas.", "Genou dans l'axe, bassin de niveau."]
+equipment = ["Marche d’environ 30 cm, talon accessible"]
+dose = { measure = "reps", sets = 3, reps = 6, side = "each", rest_s = 90 }
+status = "active"
+traits = ["eccentric"]
+
+[[exercise]]
+slug = "soleus-lunge-iso"
+name = "Fente soléaire isométrique (genou fléchi)"
+target = "soléaire, isométrique"
+how = ["Genou fléchi, talon au sol.", "Tenir la position, ne rien bouger."]
+dose = { measure = "time", sets = 3, seconds = [30, 45], side = "each", rest_s = 45 }
+status = "retired"
+traits = ["isometric"]
+
+[[exercise]]
+slug = "step-up"
+name = "Step-up sur marche haute"
+target = "fessier max + moyen"
+cue = "Monter avec la jambe du dessus, sans pousser sur celle du bas."
+how = ["Charge seulement si le plan la prescrit : commence avec un haltère de 2 kg dans chaque main.", "Monter avec la jambe du dessus, sans pousser sur celle du bas."]
+equipment = ["Marche haute"]
+dose = { measure = "reps", sets = 3, reps = 8, side = "each", rest_s = 60 }
+status = "active"
+
+[[exercise]]
+slug = "tibialis-peroneals"
+name = "Tibial antérieur + péroniers, élastique"
+cue = "Flexion dorsale puis éversion, la cheville seule travaille."
+how = ["Flexion dorsale, puis éversion.", "Lent : la cheville seule travaille."]
+equipment = ["Élastique"]
+dose = { measure = "reps", sets = 2, reps = 15, rest_s = 45 }
+status = "active"
+
+[[exercise]]
+slug = "tibialis-posterior"
+name = "Tibial postérieur, inversion élastique"
+target = "tibial postérieur"
+cue = "Pointe vers l’intérieur, talon fixe, genou immobile."
+how = ["Assis, élastique passé sur le bord INTERNE de l'avant-pied.", "Ramener la pointe vers l'intérieur, talon fixe — le genou ne tourne pas.", "Revenir lentement en retenant l'élastique, sur trois temps."]
+equipment = ["Élastique", "Chaise"]
+dose = { measure = "reps", sets = 2, reps = 15, side = "each", rest_s = 45 }
+status = "active"
+
+[[exercise]]
+slug = "warmup-a"
+name = "Échauffement : marche rapide, montées de genoux"
+cue = "Marche rapide et montées de genoux, progressivement."
+how = ["Réveiller les fléchisseurs plantaires avant de les charger.", "Trois minutes, pas plus."]
+dose = { measure = "time", seconds = 180 }
+status = "active"
+
+[[exercise]]
+slug = "warmup-b"
+name = "Échauffement progressif"
+cue = "Monter progressivement l’intensité avant les excentriques."
+how = ["Monter l'intensité au fil des quatre minutes.", "Quadriceps chauds avant le premier excentrique."]
+dose = { measure = "time", seconds = 240 }
+status = "active"
+
+[[routine]]
+slug = "a"
+title = "Renfo, séance unique"
+rule = "Arrête 2 répétitions avant l'échec. Si la zone surveillée parle : version isométrique."
+duration_min = 30
+status = "active"
+exercises = [
+  "warmup-a",
+  { exercise = "glute-bridge-single", dose = { measure = "time", sets = 1, seconds = 20, side = "each", rest_s = 15 } },
+  { exercise = "single-leg-stance", dose = { measure = "time", sets = 1, seconds = 15, side = "each", rest_s = 15 } },
+  "bulgarian-split-squat",
+  "calf-raise-straight",
+  "rdl-single-leg",
+  "calf-raise-bent",
+  "hip-abduction-side-lying",
+  "plyometrics",
+]
+variants.degraded = { when = "douleur > 2/10 : on retire la pliométrie et les mollets dynamiques, on garde les isométriques", drop = ["calf-raise-straight", "calf-raise-bent", "plyometrics"], add = ["calf-iso-seated-bent", "calf-iso"] }
+
+[[routine]]
+slug = "assimilation"
+title = "Renfo, semaine d'assimilation"
+rule = "Isométriques seulement. On garde l'activation, on retire les dégâts."
+duration_min = 18
+status = "active"
+exercises = [
+  { exercise = "calf-iso-seated-bent", dose = { measure = "time", sets = 2, seconds = 30, side = "each", rest_s = 45 } },
+  { exercise = "calf-iso", dose = { measure = "time", sets = 3, seconds = 30, rest_s = 30 } },
+  "pallof",
+  "hip-abduction-light",
+]
+
+[[routine]]
+slug = "b"
+title = "Renfo B, descente & excentrique"
+rule = "Jamais à l'échec. La progression vient du tempo et de la hauteur, jamais de la charge."
+duration_min = 30
+status = "retired"
+exercises = [
+  "warmup-b",
+  "bulgarian-split-squat",
+  "single-leg-step-down",
+  "rdl-tempo",
+  "calf-drop",
+]

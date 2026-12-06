@@ -7,7 +7,13 @@ import pytest
 from conftest import TEST_VAULT
 
 from redline.model import cycle_templates
-from redline.model.cycle_templates import Intensity, Range, TemplateError, WeekRule
+from redline.model.cycle_templates import (
+    PREPARATION_PHASES,
+    Intensity,
+    Range,
+    TemplateError,
+    WeekRule,
+)
 from redline.model.vocabulary import (
     Climbs,
     CycleKind,
@@ -19,6 +25,8 @@ from redline.model.vocabulary import (
     RaceTerrain,
     SessionIntent,
     SlotRole,
+    StrengthDose,
+    StrengthTrait,
 )
 
 SOURCE = TEST_VAULT / cycle_templates.INSTANCE_NAME
@@ -116,9 +124,9 @@ def test_the_instance_file_is_read_when_it_exists(tmp_path):
 
 
 def test_the_file_says_its_version_and_declares_every_sort():
-    refused("version = 8", "version = 7", "this engine reads version 8")
-    refused("[[rebuild]]\nfloor_pct = 50\nramp_max_pct = 10\nlong_run_share_max = 0.25\n", "",
-            "'rebuild' missing")
+    refused("version = 9", "version = 8", "this engine reads version 9")
+    refused("[[rebuild]]\nfloor_pct = 50\nramp_max_pct = 10\nlong_run_share_max = 0.25\n"
+            'strength = { sessions = 2, dose = "reduced" }\n', "", "'rebuild' missing")
     assert set(cycle_templates.SORTS) == set(CycleKind)
 
 
@@ -224,7 +232,7 @@ def _checked(root):
 def test_vault_check_reads_the_instance_templates_or_the_engine_s(tmp_path):
     assert _checked(TEST_VAULT).failed == 0
     assert _checked(tmp_path).failed == 0, "an instance without the file reads the engine's"
-    (tmp_path / cycle_templates.INSTANCE_NAME).write_text(TEXT.replace("version = 8",
+    (tmp_path / cycle_templates.INSTANCE_NAME).write_text(TEXT.replace("version = 9",
                                                                        "version = 6"))
     assert _checked(tmp_path).failed == 1
 
@@ -294,3 +302,30 @@ def test_a_triggered_deload_says_its_cut_and_its_spacing_and_a_recovery_no_quali
             "a triggered deload needs deload_spacing_days")
     refused("weeks = [1, 2]\nvolume_pct = [40, 60]",
             "weeks = [1, 2]\nno_quality_days = 7\nvolume_pct = [40, 60]", "no_quality_days")
+
+
+def test_each_phase_and_sort_says_its_strength():
+    found = parse()
+    [half] = found.preparation
+    development, specific, taper = (half.phase(phase) for phase in PREPARATION_PHASES)
+    assert (development.strength.sessions, development.strength.dose) == (2, StrengthDose.FULL)
+    assert development.strength.deload_dose is StrengthDose.REDUCED
+    assert specific.strength.sessions == 1
+    assert taper.strength.dose is StrengthDose.REDUCED
+    assert taper.strength.drop_traits == (StrengthTrait.ECCENTRIC,)
+    assert taper.strength.last_days_before_race == 4
+    assert all(general.strength.sessions == 2 for general in found.general)
+    recovery = found.recovery[0]
+    assert recovery.strength_of(0).dose is StrengthDose.MINIMAL
+    assert recovery.strength_of(5).dose is StrengthDose.REDUCED
+    assert found.rebuild.strength.dose is StrengthDose.REDUCED
+
+
+def test_a_strength_field_belongs_where_it_applies():
+    refused('strength = { sessions = 2, dose = "full", deload_dose = "reduced" }',
+            'strength = { sessions = 2, dose = "full", last_days_before_race = 4 }',
+            "last_days_before_race")
+    refused('strength = { sessions = 2, dose = "full" }', 'strength = { sessions = 2 }',
+            "'dose' missing")
+    refused('strength = { sessions = 2, dose = "full" }',
+            'strength = { sessions = 2, dose = "heavy" }', "heavy")

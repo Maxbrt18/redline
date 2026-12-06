@@ -1,0 +1,146 @@
+# The engine's strength program, version 1: the exercises and routines a plan serves when
+# the instance declares none (`redline.model.program`). An instance's `strength.toml` at
+# its vault root replaces this file as a whole.
+#
+# A generic runner's program, never an athlete's: one combined routine, heavy unilateral
+# work and low plyometrics, because combined training has the largest effect on the
+# running performance of middle- and long-distance runners, heavy loads a moderate one,
+# plyometrics alone none that reaches significance (Llanos-Lagos et al. 2024, Sports Med
+# 54:1801); heavy, plyometric and combined methods improve running economy, submaximal and
+# isometric loads less (Llanos-Lagos et al. 2024, Sports Med, 10.1007/s40279-023-01978-y;
+# Blagrove et al. 2018). The isometric routine protects, it does not develop. Repetitions
+# stop 1 to 2 short of failure, which lengthens recovery (Moran-Navarro et al. 2017).
+version = 1
+
+# ------------------------------------------------------------------ placement
+#
+# Never the day before a demanding session: a strength session leaves a residual fatigue
+# that impairs the running that follows for hours to days, up to 48 h (Doma et al. 2017,
+# Sports Med 47). The same day as an easy run, after it: without recovery between the
+# two, strength gains less than with 6 or 24 h (Robineau et al. 2016), and the order
+# within a day does not change the aerobic gain (Murlasits et al. 2018). Two days between
+# two strength sessions (convention). Sharing a day with a demanding session is left out:
+# no trial compares it with the easy day in runners (convention, the prudent side for the
+# run).
+[placement]
+gap_days = { strength = 2 }
+not_eve_of_demanding = true
+share_day_with = ["easy"]
+
+# ------------------------------------------------------------------ serving
+
+# The routine each dose class of the cycle templates is served with. A reduced session is
+# the full routine at one set fewer everywhere, the load kept: strength holds on a reduced
+# volume as long as the intensity stays (Spiering et al. 2021, J Strength Cond Res
+# 35:1449). A minimal session keeps the activation and drops the damage:
+# isometric holds only, no jump, no eccentric.
+[serve]
+full = "runner"
+reduced = "runner"
+minimal = "activation"
+
+# One session a week keeps the plyometrics: combined training carries the effect, the
+# plyometrics alone do not (Llanos-Lagos et al. 2024); one exposure a week is a
+# convention. After 14 days without strength, the first session comes back reduced and
+# without eccentric or plyometric work: a first eccentric bout protects the next ones from
+# damage for about three weeks after a light bout, longer after a maximal one (McHugh
+# 2003, Scand J Med Sci Sports 13:88); 14 days sits under the shortest protection
+# (convention).
+[habits]
+plyometrics_per_week = 1
+reintroduce_after_days = 14
+
+# ------------------------------------------------------------------ exercises
+
+[[exercise]]
+slug = "split-squat"
+name = "Fente bulgare"
+target = "quadriceps, fessiers"
+cue = "Lourd : la dernière répétition est dure, jamais ratée."
+how = ["Pied arrière posé sur un support à hauteur de genou.", "Descends en contrôle, genou avant au-dessus du pied.", "Charge choisie pour 6 à 8 répétitions propres, 2 en réserve."]
+dose = { measure = "reps", sets = 3, reps = [6, 8], side = "each", rest_s = 120 }
+traits = ["eccentric"]
+
+[[exercise]]
+slug = "single-leg-rdl"
+name = "Soulevé de terre sur une jambe"
+target = "ischio-jambiers, fessiers"
+cue = "Dos plat, la hanche recule, la charge descend le long de la jambe."
+how = ["Bascule depuis la hanche, la jambe libre en arrière dans l'axe.", "Remonte en serrant le fessier de la jambe d'appui.", "Charge choisie pour 6 à 8 répétitions propres, 2 en réserve."]
+dose = { measure = "reps", sets = 3, reps = [6, 8], side = "each", rest_s = 120 }
+
+[[exercise]]
+slug = "calf-raise-straight"
+name = "Mollet debout, jambe tendue"
+target = "gastrocnémiens"
+cue = "Monte au plus haut, redescends en 3 secondes."
+how = ["Sur une marche, une jambe, genou tendu.", "Monte au plus haut, redescends lentement sous le niveau de la marche.", "Arrête 2 répétitions avant l'échec."]
+dose = { measure = "reps", sets = 3, reps = [8, 12], side = "each", rest_s = 90 }
+
+[[exercise]]
+slug = "calf-raise-bent"
+name = "Mollet, genou fléchi"
+target = "soléaire"
+cue = "Genou fléchi tout le temps, montée haute, descente lente."
+how = ["Genou fléchi à environ 30° du début à la fin.", "Monte au plus haut, redescends en 3 secondes.", "Arrête 2 répétitions avant l'échec."]
+dose = { measure = "reps", sets = 3, reps = [8, 12], side = "each", rest_s = 90 }
+
+[[exercise]]
+slug = "glute-bridge-single"
+name = "Pont fessier sur une jambe"
+target = "fessiers"
+cue = "Bassin de niveau, serre le fessier en haut."
+how = ["Sur le dos, un pied au sol, l'autre jambe tendue.", "Monte le bassin sans creuser le dos, tiens une seconde en haut."]
+dose = { measure = "reps", sets = 2, reps = [10, 12], side = "each", rest_s = 60 }
+
+[[exercise]]
+slug = "pogo-jumps"
+name = "Sautillements pieds joints"
+target = "raideur de la cheville"
+cue = "Rebonds courts et rapides, le pied quitte vite le sol."
+how = ["Pieds joints, genoux presque tendus, rebonds sur l'avant du pied.", "Bas et vite : 5 à 10 cm, le moins de temps possible au sol.", "Une gêne qui apparaît arrête le bloc."]
+dose = { measure = "contacts", contacts = 40, block = 10, rest_s = 45 }
+traits = ["plyometric"]
+
+[[exercise]]
+slug = "calf-iso"
+name = "Mollet isométrique à mi-course"
+target = "mollet"
+cue = "Talon à mi-hauteur, tiens sans bouger."
+how = ["Sur une jambe, talon soulevé à mi-course.", "Tiens la position, ni en haut ni en bas."]
+dose = { measure = "time", sets = 3, seconds = 30, side = "each", rest_s = 45 }
+traits = ["isometric"]
+
+[[exercise]]
+slug = "split-squat-iso"
+name = "Fente tenue"
+target = "quadriceps, fessiers"
+cue = "Genou arrière à quelques centimètres du sol, tiens."
+how = ["Position basse de la fente, buste droit.", "Tiens sans bouger, respire."]
+dose = { measure = "time", sets = 2, seconds = 30, side = "each", rest_s = 45 }
+traits = ["isometric"]
+
+[[exercise]]
+slug = "side-plank"
+name = "Gainage latéral"
+target = "moyen fessier, tronc"
+cue = "Corps aligné, la hanche ne descend pas."
+how = ["Sur l'avant-bras, pieds empilés.", "Bassin haut, aligné avec les épaules et les pieds."]
+dose = { measure = "time", sets = 2, seconds = 30, side = "each", rest_s = 30 }
+traits = ["isometric"]
+
+# ------------------------------------------------------------------ routines
+
+[[routine]]
+slug = "runner"
+title = "Renfo du coureur"
+rule = "Lourd mais propre : arrête 2 répétitions avant l'échec. Après la course du jour."
+duration_min = 40
+exercises = ["glute-bridge-single", "split-squat", "single-leg-rdl", "calf-raise-straight", "calf-raise-bent", "pogo-jumps"]
+
+[[routine]]
+slug = "activation"
+title = "Renfo d'activation"
+rule = "Isométriques seulement : on garde l'activation, on retire les dégâts."
+duration_min = 15
+exercises = ["calf-iso", "split-squat-iso", "side-plank"]

@@ -81,6 +81,7 @@ from .cycle_templates import (
     Range,
     Rebuild,
     Recovery,
+    StrengthPlan,
     WeekRule,
 )
 from .progression import Dose
@@ -95,6 +96,8 @@ from .vocabulary import (
     RaceTerrain,
     SessionIntent,
     SlotRole,
+    StrengthDose,
+    StrengthTrait,
 )
 
 #: A trame's figures are rounded to 0.1 km.
@@ -109,7 +112,7 @@ REBUILD_WEEKS_MAX = 16
 #: generated from the same inputs, template and catalogue bumps it and writes its line in
 #: `redline.coach.fr.cycle.GENERATIONS`. A preparation written by an older generation asks
 #: for a replan (`redline.model.hypotheses`).
-PLAN_GENERATION = 6
+PLAN_GENERATION = 7
 #: The oldest generation whose weeks the engine still holds to: key sessions served from
 #: session types (generation 1). A version written before it is written anew by the
 #: planner's next pass (`redline.analysis.cycle_choice.regenerated`).
@@ -239,6 +242,24 @@ class Segment:
 
 
 @dataclass(frozen=True)
+class StrengthWeek:
+    """The strength of a week of the trame: its sessions, their dose, the exercises left
+    out by trait, and how close to the race the last session may go. Which routine and
+    which day are the week's draft's (`redline.analysis.weekly_draft`)."""
+
+    sessions: int
+    dose: StrengthDose
+    drop_traits: tuple[StrengthTrait, ...] = ()
+    last_days_before_race: int | None = None
+
+
+def strength_week(plan: StrengthPlan, deload: bool = False) -> StrengthWeek:
+    """The strength a template's plan gives a week, at its deload dose in a deload week."""
+    dose = plan.deload_dose if deload and plan.deload_dose is not None else plan.dose
+    return StrengthWeek(plan.sessions, dose, plan.drop_traits, plan.last_days_before_race)
+
+
+@dataclass(frozen=True)
 class Week:
     label: str
     phase: PlanPhase
@@ -248,6 +269,8 @@ class Week:
     long_run_km: float
     qualities: int
     segment: Segment | None = None
+    #: None in a version generated before the trame said it.
+    strength: StrengthWeek | None = None
 
 
 @dataclass(frozen=True)
@@ -733,7 +756,8 @@ def preparation(template: Preparation, goal: Goal, levers: Levers, inputs: Input
             segment = _portion(spec.long_runs, label, week_long >= ceiling - EPSILON_KM,
                                week_long, own.index(index) / max(len(own) - 1, 1))
         weeks.append(Week(label, phase, turn == _Turn.DELOAD, _km(week_volume), _km(week_long),
-                          qualities[index], segment))
+                          qualities[index], segment,
+                          strength_week(spec.strength, turn == _Turn.DELOAD) if spec else None))
     climbing = {label: turn == _Turn.DOSES for label, turn in zip(labels, turns, strict=True)}
     server = _Server(catalogue, inputs, goal)
     keys = _keys(template, weeks, server, climbing)
@@ -853,7 +877,7 @@ def general(template: General, inputs: Inputs, catalogue: SessionTypes) -> Trame
                             long_run, index / max(template.block_weeks - 1, 1))
                    if template.long_runs and long_run else None)
         week = Week(label, PlanPhase.GENERAL, False, _km(volume), _km(long_run), qualities,
-                    segment)
+                    segment, strength_week(template.strength))
         held = bool(weeks) and week.volume_km <= weeks[-1].volume_km
         weeks.append(week)
         keys += serve_week(server, template.slots, week,
@@ -875,7 +899,8 @@ def recovery(template: Recovery, inputs: Inputs) -> Trame:
             * position
         volume = held * pct / 100
         weeks.append(Week(label, PlanPhase.RECOVERY, False, _km(volume),
-                          _km(volume * template.long_run_share_max), 0))
+                          _km(volume * template.long_run_share_max), 0,
+                          strength=strength_week(template.strength_of(index))))
     return Trame(CycleKind.RECOVERY, f"recovery-{template.distance_km_max:g}", "",
                  tuple(weeks), (), (), inputs, generation=PLAN_GENERATION)
 
@@ -885,7 +910,8 @@ def recovery_extension(template: Recovery, inputs: Inputs) -> Trame:
     session, the top of its volume band."""
     volume = max(inputs.held_km, inputs.start_km) * template.volume_pct.high / 100
     week = Week(inputs.origin, PlanPhase.RECOVERY, False, _km(volume),
-                _km(volume * template.long_run_share_max), 0)
+                _km(volume * template.long_run_share_max), 0,
+                strength=strength_week(template.strength[-1]))
     return Trame(CycleKind.RECOVERY, f"recovery-{template.distance_km_max:g}", "", (week,), (),
                  (), inputs, generation=PLAN_GENERATION)
 
@@ -897,7 +923,8 @@ def rebuild(template: Rebuild, inputs: Inputs) -> Trame:
     weeks = []
     for label in _labels(inputs.origin, REBUILD_WEEKS_MAX):
         weeks.append(Week(label, PlanPhase.REBUILD, False, _km(volume),
-                          _km(volume * template.long_run_share_max), 0))
+                          _km(volume * template.long_run_share_max), 0,
+                          strength=strength_week(template.strength)))
         if volume >= held:
             break
         volume = min(held, volume * (1 + template.ramp_max_pct / 100))

@@ -1059,6 +1059,12 @@ cycle_weeks = sa.Table(
     #: The portion's effort domain, and whether it rises from the easy pace to its band.
     sa.Column("segment_domain", sa.Text),
     sa.Column("segment_rising", sa.Boolean, nullable=False, server_default=sa.false()),
+    #: The week's strength: its sessions and their dose, the traits it leaves out, how close
+    #: to the race the last session may go; all NULL in a version generated before it.
+    sa.Column("strength_sessions", sa.SmallInteger),
+    sa.Column("strength_dose", sa.Text),
+    sa.Column("strength_drop_traits", sa.ARRAY(sa.Text)),
+    sa.Column("strength_last_days", sa.SmallInteger),
     sa.CheckConstraint("iso_week ~ '^20[0-9]{2}-W(0[1-9]|[1-4][0-9]|5[0-3])$'",
                        name="ck_cycle_weeks_iso_week"),
     sa.CheckConstraint(f"phase IN ({voc.sql_values(voc.PlanPhase)})",
@@ -1076,6 +1082,13 @@ cycle_weeks = sa.Table(
         f"segment_domain IN ({voc.sql_values(voc.PaceDomain)})) AND (NOT segment_rising OR "
         "segment_km IS NOT NULL)",
         name="ck_cycle_weeks_segment_domain"),
+    sa.CheckConstraint(
+        "(strength_sessions IS NULL) = (strength_dose IS NULL) AND (strength_sessions IS NULL "
+        "OR strength_sessions BETWEEN 0 AND 4) AND (strength_dose IS NULL OR strength_dose IN "
+        f"({voc.sql_values(voc.StrengthDose)})) AND (strength_drop_traits IS NULL OR "
+        "strength_sessions IS NOT NULL) AND (strength_last_days IS NULL OR "
+        "(strength_sessions IS NOT NULL AND strength_last_days BETWEEN 0 AND 14))",
+        name="ck_cycle_weeks_strength"),
 )
 
 #: A key session of a version's trame, in its week.

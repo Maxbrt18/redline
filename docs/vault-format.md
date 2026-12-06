@@ -16,6 +16,7 @@ Paths are relative to the vault root and declared once, in
 | `rulebook.toml` | you, optional | the coaching rules in force and their thresholds. Replaces `src/redline/model/rulebook.default.toml` entirely, so it declares every required key, the planner's `cycle_*` thresholds included |
 | `cycle_templates.toml` | you, optional | the method each kind of cycle follows. Replaces `src/redline/model/cycle_templates.default.toml` entirely; its `version` must be the engine's |
 | `session_types.toml` | you, optional | the catalogue of session types the trames serve. Replaces `src/redline/model/session_types.default.toml` entirely; its `version` must be the engine's |
+| `strength.toml` | you, optional | the strength program: exercises, routines, placement, the routine of each dose class. Replaces `src/redline/model/strength.default.toml` entirely; its `version` must be the engine's |
 | `CLAUDE.md` | you | the coach's instructions, read at the start of every session. Template: `templates/vault/CLAUDE.md` |
 | `AGENTS.md` | you, optional | the same for Codex, which loads it natively |
 
@@ -40,82 +41,60 @@ The engine creates a week's journal when that week gets a plan.
 
 ## Read by the engine
 
-### Workouts: `coaching/workouts/*.md`
+### The strength program: `strength.toml`
 
-One note per kind of session, or per strength routine. The frontmatter is the contract;
-the body is the reasoning, never parsed.
+One TOML file at the vault root (`redline.model.program`). Why an exercise is there, and
+its sources, is prose in `coaching/exercises.md`, one `## <slug>` section each, which no
+code reads but the strength tables of `coaching/strength.md` link to; the notes of
+`coaching/workouts/` are prose too. No session carries an RPE target: a session's RPE is
+computed from its dose and calibrated on the athlete's declared RPE
+(`redline.analysis.expected_rpe`).
 
-A **session note** names the session kinds it describes, among the engine's kinds:
-`easy`, `long`, `threshold`, `hills`, `strides`, `cadence`, `race`, `hike`, `bike`,
-`strength` (the list is `src/redline/model/session_kinds.py`).
+```toml
+version = 1
 
-```yaml
----
-type: workout
-kinds: [easy]
-capabilities: [endurance]
-duration_min: 45
-phase: [base, general]
-status: active       # active | retired
----
+[placement]
+gap_days = { strength = 2 }      # the fewest days to a session of each planned kind, either way
+not_eve_of_demanding = true      # never the day before a demanding session
+share_day_with = ["easy"]        # easy | demanding: what a strength session may follow on its day
+
+[serve]                          # the routine of each dose class a cycle template names
+full = "a"
+reduced = "a"                    # the draft adds half_dose: one set fewer, the load kept
+minimal = "activation"           # no plyometric nor eccentric exercise: refused otherwise
+
+[habits]
+plyometrics_per_week = 1         # the first sessions of a week that keep their plyometrics
+reintroduce_after_days = 14      # without strength since: the first session comes back reduced
+
+[[exercise]]
+slug = "calf-drop"               # [a-z0-9-], cited by routines, reports and lineages
+name = "Single-leg calf drop"
+cue = "Five seconds down; up on both feet."
+equipment = ["Step"]
+target = "soleus"
+how = ["Five seconds down, below the step.", "Up on both feet: only the way down counts."]
+dose = { measure = "reps", sets = 3, reps = 8, side = "each", rest_s = 90 }
+traits = ["eccentric"]           # plyometric | eccentric | isometric
+since = "W32"                    # optional: the ISO week it entered the program
+progression = { family = "strength-reps", reps = { minimum = 6, maximum = 12, step = 1 } }
+
+[[routine]]
+slug = "a"                       # the identifier the plan and the ledger cite
+title = "Strength, session A"    # printed at the top of the card
+rule = "Stop two reps before failure."
+duration_min = 30
+exercises = [
+  "warmup-a",                    # an exercise with its own dose
+  { exercise = "calf-drop", dose = { measure = "reps", sets = 2, reps = 8, side = "each", rest_s = 90 } },
+]
+variants.degraded = { when = "pain above 2/10", drop = ["calf-drop"], add = ["calf-iso"] }
 ```
 
-No note carries an RPE target, and a plan gives its sessions no `rpe_min`/`rpe_max`: a
-session's RPE is computed from its dose (effort-kilometres and intensity for a run, minutes
-otherwise) and calibrated on the athlete's declared RPE, kind by kind
-(`redline.analysis.expected_rpe`, the `rpe_*` thresholds of `rulebook.toml`). It is read
-after the session against that range, never prescribed before it.
-
-A **strength routine** declares `routine:` instead of `kinds:`, and its exercises in
-order:
-
-```yaml
----
-type: workout
-routine: a                   # the identifier the plan and the ledger cite
-title: "Strength, session A" # printed at the top of the card
-rule: "Stop two reps before failure."   # printed at the bottom: what the athlete reads during it
-exercises:
-  - warmup-a                 # an exercise note, with its own dose
-  - exercise: calf-drop      # or a slug with the dose of this session
-    dose: {measure: reps, sets: 3, reps: 8, side: each, rest_s: 90}
-min_gap_h: {strength: 48}    # minimum hours since another session of a kind
-variants:
-  degraded:
-    when: "pain above 2/10"
-    drop: [calf-drop]
-    add: [calf-iso]
-status: active
----
-```
-
-Optional fields of both: `aliases`, `capabilities`, `duration_min`, `phase`,
-`contraindications`, `execution_rule` (guidance for the coach, not printed).
-
-### Exercises: `coaching/exercises/*.md`
-
-One note per exercise, named by its slug (`[a-z0-9-]`, 40 characters at most):
-
-```yaml
----
-type: exercise
-name: "Single-leg calf drop"
-cue: "Five seconds down; up on both feet."   # one line on the card
-equipment: ["Step"]
-target: "soleus, eccentric"
-how:                                          # up to four instructions, as reread between sets
-  - "Five seconds down, below the step."
-  - "Up on both feet: only the way down counts."
-dose:
-  measure: reps        # reps | time | amrap | contacts
-  sets: 3              # a number or a [low, high] range
-  reps: 8              # per set; `seconds` for time, `contacts` and `block` for contacts
-  side: each           # each | both
-  rest_s: 90
-since: W32             # ISO week it entered the program, optional
-status: active
----
-```
+A dose's `measure` is `reps`, `time`, `amrap` or `contacts`; `sets` and the count are a
+number or a `[low, high]` range. How many sessions a week serves, and at which dose class,
+is each phase's `strength` in `cycle_templates.toml`; the week's draft writes them and
+places them by `[placement]`.
 
 ### Capabilities: `coaching/capabilities/*.md`
 

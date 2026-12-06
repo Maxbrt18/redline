@@ -13,9 +13,9 @@ from writes import write
 from redline.analysis import reorganize
 from redline.analysis.reorganize import Item, Remark, Rules
 from redline.model import commands, iso_week, week_days
-from redline.model.program import Program
+from redline.model.program import Placement, Program
 from redline.model.schema import SchemaError
-from redline.model.vocabulary import SessionPriority
+from redline.model.vocabulary import SessionPriority, StrengthCompanion
 
 WEEK = "2030-W10"
 DATES = iso_week.dates(WEEK)
@@ -28,14 +28,13 @@ def day(offset: int) -> dt.date:
 
 def item(identifier: str, workout: str, offset: int, minutes: int = 50, *, effort: float = 3,
          demanding: bool | None = None, priority: SessionPriority | None = None,
-         impact: bool = False, gaps: tuple[tuple[str, int], ...] = (),
-         held_until: dt.date | None = None) -> Item:
+         impact: bool = False, held_until: dt.date | None = None) -> Item:
     hard = workout in {"long", "threshold", "hills"} if demanding is None else demanding
     return Item(id=identifier, title=identifier, workout=workout, home=day(offset),
                 demanding=hard,
                 priority=priority or (SessionPriority.KEY if hard else SessionPriority.SUPPORT),
                 minutes=minutes, load=minutes * effort, strength=workout == "strength",
-                impact=impact, gaps=gaps, held_until=held_until)
+                impact=impact, held_until=held_until)
 
 
 #: Tuesday easy + strength, Thursday threshold, Friday easy + strength, Saturday short
@@ -43,16 +42,20 @@ def item(identifier: str, workout: str, offset: int, minutes: int = 50, *, effor
 def week_items() -> list[Item]:
     return [
         item("tue-easy", "easy", 1, 50),
-        item("tue-strength", "strength", 1, 30, effort=6, gaps=(("strength", 48),)),
+        item("tue-strength", "strength", 1, 30, effort=6),
         item("thu-threshold", "threshold", 3, 60, effort=6.5),
         item("fri-easy", "easy", 4, 50),
-        item("fri-strength", "strength", 4, 30, effort=6, gaps=(("strength", 48),)),
+        item("fri-strength", "strength", 4, 30, effort=6),
         item("sat-short", "easy", 5, 35, effort=2, priority=SessionPriority.OPTIONAL),
         item("sun-long", "long", 6, 180, effort=4.5),
     ]
 
 
-RULES = Rules(runs_per_day=1, sessions_per_day=2, load_margin_pct=25, long_run_weekdays=(6, 7))
+#: Two days between two strength sessions, and nothing else: the rules the other tests
+#: of the search hold steady.
+GAPS = Placement((("strength", 2),), False, frozenset(StrengthCompanion))
+RULES = Rules(runs_per_day=1, sessions_per_day=2, load_margin_pct=25, long_run_weekdays=(6, 7),
+              placement=GAPS)
 
 
 def solve(days=(), pins=(), *, today: int = 1, rules: Rules = RULES, items=None,
@@ -167,8 +170,7 @@ def test_a_held_session_does_not_go_before_its_gate():
 
 def test_an_impact_routine_next_to_a_hard_run_is_said():
     items = [*(i for i in week_items() if i.id != "fri-strength"),
-             item("fri-strength", "strength", 4, 30, effort=6, impact=True,
-                  gaps=(("strength", 48),))]
+             item("fri-strength", "strength", 4, 30, effort=6, impact=True)]
     pins = [{"session": "fri-strength", "date": str(day(5))}]
     notes = solve(pins=pins, items=items).variants[0].notes
     assert Remark.IMPACT_NEAR_HARD in [note.remark for note in notes]
@@ -277,9 +279,8 @@ def test_items_read_priority_minutes_and_gates_from_the_plan():
     ]
     gates = [{"id": "g", "due": "2030-03-07", "when": "before", "holds": ["b"],
               "question": "pas de trace ce matin ?", "on_fail": "EF"}]
-    program = Program({"jumps": {"impact": True}, "calf": {}},
-                      {"a": {"exercises": ["jumps", "calf"], "duration_min": 30,
-                             "min_gap_h": {"strength": 48}}})
+    program = Program({"jumps": {"traits": ["plyometric"]}, "calf": {}},
+                      {"a": {"exercises": ["jumps", "calf"], "duration_min": 30}})
     expected = {"a": 3.0, "c": 6.0}
     found = {i.id: i for i in reorganize.items(sessions, gates, program,
                                                 lambda session: expected.get(session["id"]))}
@@ -291,11 +292,10 @@ def test_items_read_priority_minutes_and_gates_from_the_plan():
     assert found["a"].load == 45 * 3.0
     assert found["b"].load == 0, "no expected RPE: no invented weight"
     assert found["c"].impact is False
-    assert found["c"].gaps == (("strength", 48),)
 
 
 def test_a_routine_jumps_until_its_jumps_are_dropped():
-    program = Program({"jumps": {"impact": True}, "calf": {}},
+    program = Program({"jumps": {"traits": ["plyometric"]}, "calf": {}},
                       {"a": {"exercises": ["jumps", {"exercise": "calf", "dose": {}}]}})
     assert program.impact("a")
     assert not program.impact("a", ("jumps",))
@@ -651,3 +651,35 @@ def test_proposals_staged_in_a_turn_appear_only_when_the_turn_applies(outside_th
     assert seeded.open_proposals(WEEK) == []
     assert seeded.apply_turn_with_receipts(turn_id)[0] == 1
     assert [row["title"] for row in seeded.open_proposals(WEEK)] == ["Le footing passe samedi"]
+
+
+# ------------------------------------------------------------------ the strength placement
+
+PRUDENT = Rules(**{**vars(RULES), "placement": Placement(
+    (("strength", 2),), True, frozenset({StrengthCompanion.EASY}))})
+
+
+def test_strength_never_goes_on_the_eve_of_a_demanding_run():
+    outcome = solve(rules=PRUDENT)
+    assert outcome.variants
+    for variant in outcome.variants:
+        days = placed(variant)
+        hard = {days[i] for i in ("thu-threshold", "sun-long") if i in days}
+        assert all(days[i] + dt.timedelta(days=1) not in hard
+                   for i in ("tue-strength", "fri-strength") if i in days)
+        assert all(days[i] not in hard for i in ("tue-strength", "fri-strength") if i in days)
+
+
+def test_an_easy_run_is_dropped_before_a_strength_session():
+    # Monday, Wednesday and Saturday closed: four days for four runs and two strength
+    # sessions that neither go on the eve of a demanding run nor share its day.
+    closed = [{"date": str(day(offset)), "kind": "off"} for offset in (0, 2, 5)]
+    best = solve(closed, rules=PRUDENT).variants[0]
+    assert best.dropped and not any("strength" in session for session in best.dropped)
+
+
+def test_the_last_strength_session_goes_before_an_earlier_one():
+    closed = [{"date": str(day(offset)), "kind": "off"} for offset in (0, 1, 2, 5)]
+    items = [i for i in week_items() if i.workout != "easy"]
+    best = solve(closed, rules=PRUDENT, items=items, today=0).variants[0]
+    assert best.dropped == ("fri-strength",)

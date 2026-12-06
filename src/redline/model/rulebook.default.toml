@@ -231,7 +231,8 @@ levels = [
 # ------------------------------------------------------------------ progression
 
 # The lineages the progression engine follows. This default declares gut training only:
-# an instance adds one lineage per exercise sheet and per quality kind it follows.
+# an instance adds one lineage per quality kind it follows; an exercise declares its own
+# in the strength program (`strength.toml`).
 [progression]
 # Rule n1: at most this many rises per group of lineages in one week.
 rises_per_group_week = 1

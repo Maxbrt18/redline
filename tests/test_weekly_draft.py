@@ -11,9 +11,18 @@ import trajectory
 from conftest import CATALOGUE
 
 from redline.analysis import reorganize, weekly_draft
+from redline.coach.fr import plan as text
 from redline.model import iso_week, session_types
-from redline.model.plan_generator import Key
-from redline.model.vocabulary import DayKind, KeyRole, SessionIntent, SlotRole
+from redline.model.plan_generator import Key, StrengthWeek
+from redline.model.program import Program
+from redline.model.vocabulary import (
+    DayKind,
+    KeyRole,
+    SessionIntent,
+    SlotRole,
+    StrengthDose,
+    StrengthTrait,
+)
 from redline.model.week_days import Day, Request
 from redline.model.weekly_plan import draft_change_errors
 from redline.service import plan_revision
@@ -162,19 +171,124 @@ def test_the_long_run_the_easy_runs_and_the_volume_come_from_the_week():
             "the runs a week it was shaped on, the calibration test among them"
 
 
-def test_the_strength_of_the_week_before_is_carried_and_the_race_week_runs_the_race():
+def test_without_strength_in_its_week_the_strength_of_the_week_before_is_carried():
     _, found = _frame()
     monday = iso_week.monday(found.week) - dt.timedelta(days=7)
     strength = {"id": "w-mar-renfo-a", "title": "Renfo A", "date": (monday + dt.timedelta(days=1)).isoformat(),
                 "kind": "strength", "workout": "strength", "routine": "a", "status": "planned",
                 "demanding": False, "strength": {}, "sources": ["[[strength]]"]}
-    drafted = weekly_draft.draft(dataclasses.replace(found, strength=(strength,)), STAMP)
+    unsaid = dataclasses.replace(found.bound, strength=None)
+    drafted = weekly_draft.draft(dataclasses.replace(found, bound=unsaid, strength=(strength,)),
+                                 STAMP)
     [carried] = [session for session in drafted["sessions"] if session["kind"] == "strength"]
     assert carried["routine"] == "a" and carried["id"].startswith(found.week.lower())
+
+
+def test_the_race_week_runs_the_race():
+    _, found = _frame()
     race_day = iso_week.monday(found.week) + dt.timedelta(days=6)
     drafted = weekly_draft.draft(dataclasses.replace(found, race=(race_day, 21.1, "Semi")), STAMP)
     assert [session["workout"] for session in drafted["sessions"]].count("race") == 1
     assert "long" not in [session["workout"] for session in drafted["sessions"]]
+
+
+def _strength(drafted):
+    return [session for session in drafted["sessions"] if session["kind"] == "strength"]
+
+
+def _checked(store, found, monkeypatch):
+    """The draft of `found`, which the gate keeps as the draft of its week."""
+    monkeypatch.setattr(weekly_draft, "frame", lambda *_: found)
+    drafted = weekly_draft.draft(found, STAMP)
+    warned: list[str] = []
+    plan_revision.checked(store, found.week, {**drafted, "decision": JUDGMENT}, None,
+                          stamp=STAMP, warn=warned.append)
+    assert not warned
+    return drafted
+
+
+def test_the_week_serves_the_strength_its_trame_gives_it_without_the_week_before(monkeypatch):
+    store, found = _frame()
+    assert found.bound.strength == StrengthWeek(2, StrengthDose.FULL)
+    drafted = _checked(store, dataclasses.replace(found, strength=(), reintroduce=False),
+                       monkeypatch)
+    first, second = _strength(drafted)
+    assert first["routine"] == second["routine"] == "a", "full is served with routine a"
+    assert first["strength"] == {}, "the first session keeps everything, its plyometrics too"
+    assert second["strength"] == {"drop": ["plyometrics"]}, "one session a week jumps"
+    assert len(drafted["evidence"]) == 1
+
+
+def test_after_days_without_strength_the_first_session_comes_back_reduced_without_damage(monkeypatch):
+    store, found = _frame()
+    assert found.reintroduce and found.last_strength is None, "the ledger holds no strength"
+    drafted = _checked(store, found, monkeypatch)
+    first, second = _strength(drafted)
+    assert first["strength"] == {"half_dose": True,
+                                 "drop": ["bulgarian-split-squat", "plyometrics"]}
+    assert second["strength"] == {}, "the plyometrics of the week go to the next session"
+    assert drafted["evidence"][1] == text.DRAFT_STRENGTH_FIRST
+
+
+def test_the_ledger_says_when_strength_comes_back():
+    store = _lived()
+    label = next(w.label for w in store.cycle.trame.weeks
+                 if any(key.role == "key" for key in store.cycle.keys_of(w.label)))
+    monday = iso_week.monday(label)
+    store.observations.append({"occurred_on": monday - dt.timedelta(days=3),
+                               "kind": "strength", "note": "", "measurements": {}})
+    recent = weekly_draft.frame(store, label, monday - dt.timedelta(days=1))
+    assert recent.last_strength == monday - dt.timedelta(days=3) and not recent.reintroduce
+    store.observations[-1]["occurred_on"] = monday - dt.timedelta(days=20)
+    stale = weekly_draft.frame(store, label, monday - dt.timedelta(days=1))
+    assert stale.reintroduce
+    assert weekly_draft.draft(stale, STAMP)["evidence"][1] == text.DRAFT_STRENGTH_BACK.format(
+        day=monday - dt.timedelta(days=20))
+
+
+def test_a_reduced_week_serves_one_set_fewer_and_drops_the_traits_its_phase_drops(monkeypatch):
+    store, found = _frame()
+    taper = StrengthWeek(1, StrengthDose.REDUCED, (StrengthTrait.ECCENTRIC,))
+    drafted = _checked(store, dataclasses.replace(
+        found, bound=dataclasses.replace(found.bound, strength=taper), reintroduce=False), monkeypatch)
+    [session] = _strength(drafted)
+    assert session["strength"] == {"half_dose": True, "drop": ["bulgarian-split-squat"]}
+
+
+def test_a_minimal_week_serves_its_own_routine_and_reintroduction_never_raises_it(monkeypatch):
+    store, found = _frame()
+    minimal = StrengthWeek(1, StrengthDose.MINIMAL)
+    drafted = _checked(store, dataclasses.replace(
+        found, bound=dataclasses.replace(found.bound, strength=minimal)), monkeypatch)
+    [session] = _strength(drafted)
+    assert session["routine"] == "assimilation" and session["strength"] == {}
+
+
+def test_no_strength_session_goes_in_the_days_the_taper_keeps_before_the_race():
+    _, found = _frame()
+    monday = iso_week.monday(found.week)
+    until = monday + dt.timedelta(days=2)
+    drafted = weekly_draft.draft(dataclasses.replace(found, strength_until=until), STAMP)
+    assert _strength(drafted), "a session still fits before the cut"
+    assert all(session["date"] <= until.isoformat() for session in _strength(drafted))
+    before = dataclasses.replace(found, strength_until=monday - dt.timedelta(days=1))
+    assert _strength(weekly_draft.draft(before, STAMP)) == []
+
+
+def test_a_strength_session_the_days_cannot_hold_is_named_in_the_evidence():
+    _, found = _frame()
+    until = iso_week.monday(found.week)
+    drafted = weekly_draft.draft(dataclasses.replace(found, strength_until=until), STAMP)
+    assert len(_strength(drafted)) == 1
+    [dropped] = [line for line in drafted["evidence"] if line.startswith("Placement")]
+    assert f"({found.week.lower()}-strength-2)" in dropped
+
+
+def test_a_program_without_serve_carries_the_week_before():
+    _, found = _frame()
+    bare = Program(found.program.exercises, found.program.sessions, found.program.placement)
+    drafted = weekly_draft.draft(dataclasses.replace(found, program=bare, strength=()), STAMP)
+    assert _strength(drafted) == []
 
 
 def _amended(draft, **changes):
@@ -274,6 +388,8 @@ def _shaped(runs, open_days):
     roles = {key.position: str(key.slot_role) for key in keys}
     placed = {}
     for session in weekly_draft.draft(frame, STAMP)["sessions"]:
+        if session["kind"] == "strength":
+            continue
         role = (roles.get(session.get("key_position"))
                 or ("long" if session["workout"] == "long" else "easy"))
         placed[dt.date.fromisoformat(session["date"]).isoweekday()] = role

@@ -25,6 +25,12 @@ def blocks(program: Program) -> dict[str, str]:
             for routine in program.sessions}
 
 
+def link(slug: str, name: str) -> str:
+    """A wikilink to the exercise's section in the prose of the program. The pipe is written
+    plain: table() escapes it once, which Obsidian needs to read an alias inside a cell."""
+    return f"[[{vault_layout.EXERCISES.stem}#{slug}|{name}]]"
+
+
 HEADERS = ["#", text.EXERCISE, text.DOSE, text.REST, text.SINCE]
 
 # The log view: what was ACTUALLY done, set against the program.
@@ -46,10 +52,7 @@ def render(program: Program, key: str) -> str:
     rows, dated = [], False
     for index, prescription in enumerate(program.prescriptions(key)):
         rest = f"{prescription.dose.rest_s} s" if prescription.dose.rest_s else "—"
-        # The pipe is written plain: table() escapes it once, which is what Obsidian
-        # needs to read a wikilink alias inside a table cell.
-        link = f"[[{prescription.slug}|{prescription.name}]]"
-        rows.append([index, link, prescription.dose.human(), rest,
+        rows.append([index, link(prescription.slug, prescription.name), prescription.dose.human(), rest,
                      prescription.since or "—"])
         dated = dated or bool(prescription.since)
     if not dated:
@@ -115,9 +118,7 @@ def render_log(program: Program, path: Path) -> str:
             total = right + left + plain
             totals.append("—" if session.get("skipped") else (str(total) if total else text.DONE))
         note = program.exercises.get(slug)
-        # The pipe is written plain: table() escapes it once, which Obsidian needs to
-        # read a wikilink alias inside a cell.
-        name = f"[[{slug}|{note['name']}]]" if note else slug
+        name = link(slug, note["name"]) if note else slug
         last = recent[-1]
         # A set stopped at technical FAILURE ends near the top of the scale by construction:
         # its score does not say whether the dose is too heavy, and the "8-10 -> regress"

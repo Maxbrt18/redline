@@ -9,7 +9,7 @@ HEADER = (
     "fiche tant que tu ne l'as pas changée :")
 
 NONE_DECLARED = (
-    "Aucune lignée de renfo déclarée dans [progression] de rulebook.toml : pas de "
+    "Aucune lignée de renfo déclarée sur les exercices de strength.toml : pas de "
     "proposition.")
 
 UNAVAILABLE = "Propositions de progression indisponibles : {reason}"

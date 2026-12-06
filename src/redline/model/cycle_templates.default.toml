@@ -1,4 +1,4 @@
-# The engine's cycle templates, version 8: the method each kind of training cycle
+# The engine's cycle templates, version 9: the method each kind of training cycle
 # follows (`redline.model.cycle_templates`). An instance's `cycle_templates.toml` at its
 # vault root replaces this file as a whole.
 #
@@ -26,8 +26,19 @@
 # - pace by length: at the same perceived effort, the longer the repetition, the slower
 #   (Seiler and Sjursen 2004: 93, 88, 86 and 84 % of the speed at VO2max over repetitions
 #   of 1, 2, 4 and 6 minutes); recreational marathon runners race near 85 % of their
-#   critical speed, the faster ones closer to it (Smyth and Muniz-Pumares 2020).
-version = 8
+#   critical speed, the faster ones closer to it (Smyth and Muniz-Pumares 2020);
+# - strength: two sessions a week to develop, which improves running economy by 2 to 8 %
+#   and time trials of 1.5 to 10 km (Blagrove et al. 2018), one to four a week making no
+#   difference to the effect (Llanos-Lagos et al. 2024); one a week keeps strength and
+#   its gain over a competition season, one every two weeks does not (Ronnestad et al.
+#   2010, 2011), as long as the load is kept (Spiering et al. 2021): one session in the
+#   specific phase and the taper, one set fewer at the same load in the taper and in a
+#   deload week; in the taper by analogy with its own rule, intensity kept and volume cut
+#   (Bosquet et al. 2007), and without eccentric exercises, whose damage only a recent
+#   bout protects from (McHugh 2003). Conventions of the method: the last session at
+#   least 4 days before the race, an activation the first week after a race and a
+#   reduced dose the next, a reduced dose on the way back after a break.
+version = 9
 default_level = "maintain"
 
 # The week, from the runs the athlete holds: one quality up to four runs, two from five,
@@ -134,6 +145,7 @@ long_run_minutes_by_runs = [[3, 60], [4, 75], [5, 80], [6, 85]]
 goal_pace_pct_by_weeks = [[3, 100], [6, 96]]
 
 [preparation.development]
+strength = { sessions = 2, dose = "full", deload_dose = "reduced" }
 weeks = [4, 6]
 long_run_share_max = 0.30
 climbs = "volume"
@@ -165,6 +177,7 @@ long_run_from_cap = true
     intensity = { ref = "first_threshold", band = [95, 100] }
 
 [preparation.specific]
+strength = { sessions = 1, dose = "full", deload_dose = "reduced" }
 weeks = [3, 5]
 long_run_share_max = 0.30
 climbs = "quality"
@@ -194,6 +207,7 @@ climbs = "quality"
     intensity = { ref = "first_threshold", band = [95, 100] }
 
 [preparation.taper]
+strength = { sessions = 1, dose = "reduced", drop_traits = ["eccentric"], last_days_before_race = 4 }
 
   [[preparation.taper.slot]]
   role = "hard"
@@ -220,6 +234,7 @@ long_run_minutes_by_runs = [[3, 60], [4, 75], [5, 80], [6, 85]]
 goal_pace_pct_by_weeks = [[3, 100], [7, 95]]
 
 [preparation.development]
+strength = { sessions = 2, dose = "full", deload_dose = "reduced" }
 weeks = [4, 6]
 long_run_share_max = 0.30
 climbs = "volume"
@@ -251,6 +266,7 @@ long_run_from_cap = true
     intensity = { ref = "first_threshold", band = [95, 100] }
 
 [preparation.specific]
+strength = { sessions = 1, dose = "full", deload_dose = "reduced" }
 weeks = [4, 6]
 long_run_share_max = 0.35
 climbs = "quality"
@@ -281,6 +297,7 @@ long_run_turns = ["goal-pace"]
     intensity = { ref = "first_threshold", band = [95, 100] }
 
 [preparation.taper]
+strength = { sessions = 1, dose = "reduced", drop_traits = ["eccentric"], last_days_before_race = 4 }
 
   [[preparation.taper.slot]]
   role = "hard"
@@ -306,6 +323,7 @@ long_run_km_max = 32
 goal_pace_pct_by_weeks = [[6, 100], [10, 95]]
 
 [preparation.development]
+strength = { sessions = 2, dose = "full", deload_dose = "reduced" }
 weeks = [4, 6]
 long_run_share_max = 0.30
 climbs = "volume"
@@ -341,6 +359,7 @@ long_run_from_cap = true
     intensity = { ref = "first_threshold", band = [95, 100] }
 
 [preparation.specific]
+strength = { sessions = 1, dose = "full", deload_dose = "reduced" }
 weeks = [5, 8]
 long_run_share_max = 0.35
 climbs = "quality"
@@ -371,6 +390,7 @@ long_run_turns = ["easy", "goal-pace", "easy"]
     intensity = { ref = "first_threshold", band = [95, 100] }
 
 [preparation.taper]
+strength = { sessions = 1, dose = "reduced", drop_traits = ["eccentric"], last_days_before_race = 4 }
 
   [[preparation.taper.slot]]
   role = "hard"
@@ -397,6 +417,7 @@ peak_pct_of_held = 120
 long_run_km_max = 30
 
 [preparation.development]
+strength = { sessions = 2, dose = "full", deload_dose = "reduced" }
 weeks = [4, 6]
 long_run_share_max = 0.35
 climbs = "volume"
@@ -416,6 +437,7 @@ climbs = "volume"
     intensity = { ref = "critical_speed", band = [88, 93] }
 
 [preparation.specific]
+strength = { sessions = 1, dose = "full", deload_dose = "reduced" }
 weeks = [4, 6]
 long_run_share_max = 0.40
 climbs = "quality"
@@ -439,6 +461,7 @@ climbs = "quality"
     intensity = { ref = "first_threshold", band = [95, 100] }
 
 [preparation.taper]
+strength = { sessions = 1, dose = "reduced", drop_traits = ["eccentric"], last_days_before_race = 4 }
 
   [[preparation.taper.slot]]
   role = "hard"
@@ -462,6 +485,7 @@ peak_pct_of_held = 120
 long_run_km_max = 40
 
 [preparation.development]
+strength = { sessions = 2, dose = "full", deload_dose = "reduced" }
 weeks = [5, 8]
 long_run_share_max = 0.40
 climbs = "volume"
@@ -485,6 +509,7 @@ climbs = "volume"
     intensity = { ref = "first_threshold", band = [95, 100] }
 
 [preparation.specific]
+strength = { sessions = 1, dose = "full", deload_dose = "reduced" }
 weeks = [5, 8]
 long_run_share_max = 0.45
 climbs = "quality"
@@ -508,6 +533,7 @@ climbs = "quality"
     intensity = { ref = "first_threshold", band = [95, 100] }
 
 [preparation.taper]
+strength = { sessions = 1, dose = "reduced", drop_traits = ["eccentric"], last_days_before_race = 4 }
 
   [[preparation.taper.slot]]
   role = "hard"
@@ -528,6 +554,7 @@ climbs = "quality"
 
 [[general]]
 level = "maintain"
+strength = { sessions = 2, dose = "full" }
 deload_mode = "triggered"
 deload_days = [2, 4]
 deload_cut_pct = 25
@@ -563,6 +590,7 @@ long_run_from_cap = true
 
 [[general]]
 level = "progress"
+strength = { sessions = 2, dose = "full" }
 deload_mode = "triggered"
 deload_days = [2, 4]
 deload_cut_pct = 25
@@ -602,6 +630,7 @@ long_run_from_cap = true
 # not progress (conventions of the method).
 [[general]]
 level = "light"
+strength = { sessions = 2, dose = "full" }
 deload_mode = "triggered"
 deload_days = [2, 4]
 deload_cut_pct = 25
@@ -633,27 +662,32 @@ distance_km_max = 15
 weeks = [1, 1]
 volume_pct = [50, 70]
 long_run_share_max = 0.25
+strength = [{ sessions = 1, dose = "minimal" }, { sessions = 1, dose = "reduced" }]
 
 [[recovery]]
 distance_km_max = 25
 weeks = [1, 2]
 volume_pct = [40, 60]
 long_run_share_max = 0.25
+strength = [{ sessions = 1, dose = "minimal" }, { sessions = 1, dose = "reduced" }]
 
 [[recovery]]
 distance_km_max = 45
 weeks = [2, 3]
 volume_pct = [30, 50]
 long_run_share_max = 0.25
+strength = [{ sessions = 1, dose = "minimal" }, { sessions = 1, dose = "reduced" }]
 
 [[recovery]]
 distance_km_max = 400
 weeks = [3, 4]
 volume_pct = [20, 40]
 long_run_share_max = 0.25
+strength = [{ sessions = 1, dose = "minimal" }, { sessions = 1, dose = "reduced" }]
 
 # After a break, from half of the highest volume held (decided), at most 10 % a week.
 [[rebuild]]
 floor_pct = 50
 ramp_max_pct = 10
 long_run_share_max = 0.25
+strength = { sessions = 2, dose = "reduced" }

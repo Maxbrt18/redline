@@ -1,4 +1,4 @@
-"""Cycle templates: the method each kind of training cycle follows, version 8.
+"""Cycle templates: the method each kind of training cycle follows, version 9.
 
 One template sort per `CycleKind`, each a top-level table list of `cycle_templates.toml`:
 - `[[preparation]]`, by race distance and terrain: the window before the goal, its
@@ -9,6 +9,11 @@ One template sort per `CycleKind`, each a top-level table list of `cycle_templat
   band, its key session, its deloads triggered by signals;
 - `[[recovery]]`, by race distance: the weeks after a race;
 - `[[rebuild]]`: the way back after a break, from a floor.
+
+Each phase and each sort says its strength (`StrengthPlan`): how many sessions a week,
+how much of the routine (`StrengthDose`), the exercises it leaves out by trait. Which
+routine serves a dose is the strength program's (`redline.model.program`), never the
+template's.
 
 A template is a method: it holds no athlete value. Volumes are shares of the highest
 weekly volume the athlete held; intensities are bands around a reference (`IntensityRef`),
@@ -45,11 +50,13 @@ from .vocabulary import (
     RaceTerrain,
     SessionIntent,
     SlotRole,
+    StrengthDose,
+    StrengthTrait,
 )
 
 DEFAULT = Path(__file__).with_name("cycle_templates.default.toml")
 INSTANCE_NAME = "cycle_templates.toml"
-VERSION = 8
+VERSION = 9
 #: The phases of a preparation's window, in the order they run; the taper ends it.
 PREPARATION_PHASES = (PlanPhase.DEVELOPMENT, PlanPhase.SPECIFIC, PlanPhase.TAPER)
 #: The bounds a band may take, by reference: % of a speed, the 1-10 effort scale, zones.
@@ -237,6 +244,21 @@ LONG_RUN_CAPS = field("long_run_minutes_by_runs", list, required=False, minimum=
                            "number of runs on; absent, no cap by the runs")
 
 
+def _strength_schema(where: str, *, deload: bool = False, taper: bool = False) -> Schema:
+    return Schema(where, [
+        field("sessions", int, minimum=0, maximum=4, note="strength sessions a week"),
+        field("dose", str, choices=tuple(StrengthDose)),
+        field("drop_traits", list, required=False,
+              item=field("trait", str, choices=tuple(StrengthTrait)),
+              note="the exercises left out, by trait"),
+        *([field("deload_dose", str, required=False, choices=tuple(StrengthDose),
+                 note="the dose of a deload week; absent, the phase's")] if deload else []),
+        *([field("last_days_before_race", int, minimum=0, maximum=14,
+                 note="no strength session within this many days of the race")]
+          if taper else []),
+    ])
+
+
 def _phase_schema(phase: PlanPhase) -> Schema:
     ranged = phase != PlanPhase.TAPER
     return Schema(f"[preparation.{phase}]", [
@@ -248,6 +270,8 @@ def _phase_schema(phase: PlanPhase) -> Schema:
                  note="what climbs in the phase: the volume, or the levels")]
           if ranged else []),
         field("slot", list, required=False, maximum=2, item=field("slot", dict, schema=SLOT)),
+        field("strength", dict, schema=_strength_schema(
+            f"[preparation.{phase}.strength]", deload=ranged, taper=not ranged)),
         *LONG_RUN_TURNS,
     ], check=_all(_ordered("weeks"), _slots_check))
 
@@ -350,6 +374,7 @@ GENERAL = Schema("[[general]]", [
     field("slot", list, required=False, maximum=2, item=field("slot", dict, schema=SLOT)),
     field("levels_hold", bool, required=False,
           note="the slots' levels never climb within the block: a level to maintain"),
+    field("strength", dict, schema=_strength_schema("[general.strength]")),
     *LONG_RUN_TURNS,
 ], check=_all(_ordered("volume_pct", "deload_every_weeks", "deload_days"), _deload_check,
               _slots_check, _general_check, _caps_check))
@@ -360,6 +385,9 @@ RECOVERY = Schema("[[recovery]]", [
     _range("weeks", int, 0, 8),
     _range("volume_pct", float, 0, 150, note="% of the highest weekly volume held"),
     field("long_run_share_max", float, minimum=0, maximum=1),
+    field("strength", list, minimum=1, maximum=8,
+          item=field("week", dict, schema=_strength_schema("[[recovery]].strength")),
+          note="the strength of each week after the race, the last one held after it"),
 ], check=_ordered("weeks", "volume_pct"))
 
 REBUILD = Schema("[[rebuild]]", [
@@ -367,6 +395,7 @@ REBUILD = Schema("[[rebuild]]", [
           note="% of the highest weekly volume held, where the way back starts"),
     field("ramp_max_pct", float, minimum=0, maximum=20),
     field("long_run_share_max", float, minimum=0, maximum=1),
+    field("strength", dict, schema=_strength_schema("[rebuild.strength]")),
 ])
 
 SORTS: dict[CycleKind, Schema] = {CycleKind.PREPARATION: PREPARATION,
@@ -604,6 +633,22 @@ class LongRuns:
 
 
 @dataclass(frozen=True)
+class StrengthPlan:
+    """The strength of a week: its sessions, their dose, the exercises left out by trait,
+    the dose of a deload week, and how close to the race the last session may go."""
+
+    sessions: int
+    dose: StrengthDose
+    drop_traits: tuple[StrengthTrait, ...] = ()
+    deload_dose: StrengthDose | None = None
+    last_days_before_race: int | None = None
+
+
+#: The strength of a template written before it was declared: none planned.
+NO_STRENGTH = StrengthPlan(0, StrengthDose.FULL)
+
+
+@dataclass(frozen=True)
 class Phase:
     name: PlanPhase
     #: The phase's length; the taper's is the template's `taper_weeks`.
@@ -615,6 +660,7 @@ class Phase:
     long_run_share_max: float | None = None
     #: What climbs in the phase; None in the taper, where nothing does.
     climbs: Climbs | None = None
+    strength: StrengthPlan = NO_STRENGTH
 
 
 @dataclass(frozen=True)
@@ -674,6 +720,7 @@ class General:
     long_runs: LongRuns | None = None
     #: The slots' levels never climb within the block.
     levels_hold: bool = False
+    strength: StrengthPlan = NO_STRENGTH
 
 
 @dataclass(frozen=True)
@@ -682,6 +729,12 @@ class Recovery:
     weeks: Range
     volume_pct: Range
     long_run_share_max: float
+    #: The strength of each week after the race; the last one holds after it.
+    strength: tuple[StrengthPlan, ...] = (NO_STRENGTH,)
+
+    def strength_of(self, index: int) -> StrengthPlan:
+        """The strength of the `index`-th week after the race, from 0."""
+        return self.strength[min(index, len(self.strength) - 1)]
 
 
 @dataclass(frozen=True)
@@ -689,6 +742,7 @@ class Rebuild:
     floor_pct: float
     ramp_max_pct: float
     long_run_share_max: float
+    strength: StrengthPlan = NO_STRENGTH
 
 
 @dataclass(frozen=True)
@@ -732,6 +786,19 @@ def _slots(data: dict) -> tuple[KeySlot, ...]:
                          tuple(SessionIntent(intent) for intent in slot.get("turns") or ()),
                          slot.get("turns_from_runs"))
                  for slot in data.get("slot") or [])
+
+
+def _strength(data: dict) -> StrengthPlan:
+    deload = data.get("deload_dose")
+    return StrengthPlan(data["sessions"], StrengthDose(data["dose"]),
+                        tuple(StrengthTrait(trait) for trait in data.get("drop_traits") or ()),
+                        StrengthDose(deload) if deload else None,
+                        data.get("last_days_before_race"))
+
+
+def _rebuild(data: dict) -> Rebuild:
+    return Rebuild(float(data["floor_pct"]), float(data["ramp_max_pct"]),
+                   float(data["long_run_share_max"]), _strength(data["strength"]))
 
 
 def _caps(data: dict) -> tuple[tuple[int, int], ...]:
@@ -795,7 +862,7 @@ def _preparation(data: dict, week: WeekRule, formats: dict[str, LongRunFormat]) 
         share, climbs = raw.get("long_run_share_max"), raw.get("climbs")
         phases.append(Phase(phase, Range.of(weeks), _slots(raw), _long_runs(raw, formats),
                             None if share is None else float(share),
-                            Climbs(climbs) if climbs else None))
+                            Climbs(climbs) if climbs else None, _strength(raw["strength"])))
     terrain = data.get("terrain")
     return Preparation(data["slug"], RaceTerrain(terrain) if terrain else None,
                        float(data["distance_km_max"]), data["taper_weeks"],
@@ -811,7 +878,8 @@ def _general(data: dict, week: WeekRule, formats: dict[str, LongRunFormat]) -> G
                    Range.of(data["volume_pct"]), float(data["band_from_km"]),
                    float(data["long_run_share_max"]), float(data["min_held_km"]),
                    _slots(data), None if ramp is None else float(ramp), _caps(data), week,
-                   _long_runs(data, formats), bool(data.get("levels_hold")))
+                   _long_runs(data, formats), bool(data.get("levels_hold")),
+                   _strength(data["strength"]))
 
 
 def _turn_problems(payload: dict, formats: dict[str, LongRunFormat]) -> list[str]:
@@ -854,10 +922,10 @@ def parse(text: str, source: Path) -> CycleTemplates:
         tuple(_general(item, week, formats) for item in payload[CycleKind.GENERAL]),
         tuple(Recovery(float(item["distance_km_max"]), Range.of(item["weeks"]),
                        Range.of(item["volume_pct"]),
-                       float(item["long_run_share_max"]))
+                       float(item["long_run_share_max"]),
+                       tuple(_strength(week) for week in item["strength"]))
               for item in payload[CycleKind.RECOVERY]),
-        Rebuild(*(float(payload[CycleKind.REBUILD][0][name])
-                  for name in ("floor_pct", "ramp_max_pct", "long_run_share_max"))),
+        _rebuild(payload[CycleKind.REBUILD][0]),
         GeneralLevel(payload["default_level"]), pace, week)
     problems = _turn_problems(payload, formats)
     if doubled := _doubled([item["slug"] for item in payload["long_run_format"]]):

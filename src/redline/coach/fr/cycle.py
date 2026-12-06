@@ -145,6 +145,11 @@ GENERATIONS = {
     6: "la préparation générale « détente » sert une qualité de premier seuil, facile, dont "
        "le niveau ne monte pas ; la trame signale quand la rampe, et non le gabarit, plafonne "
        "le pic d'une préparation",
+    7: "chaque semaine dit son renfo selon sa phase : deux séances en préparation générale "
+       "et en développement, une en spécifique et à l'affûtage, une série de moins à charge "
+       "égale en semaine allégée et à l'affûtage, sans excentrique à l'affûtage ni séance "
+       "à moins de quatre jours de la course ; après une course, une activation puis une "
+       "séance réduite",
 }
 #: The vault's note of the version in force (`redline.storage.projector.project_cycle`).
 NOTE_HEADER = ("# Plan en cours\n\n"

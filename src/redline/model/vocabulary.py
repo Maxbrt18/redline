@@ -591,6 +591,34 @@ class CycleKind(StrEnum):
     REBUILD = "rebuild"
 
 
+class StrengthTrait(StrEnum):
+    """What the plan reads of an exercise of the strength program (`redline.model.program`):
+    a plyometric one jumps or lands, an eccentric one loads the muscle as it lengthens, an
+    isometric one holds a position."""
+
+    PLYOMETRIC = "plyometric"
+    ECCENTRIC = "eccentric"
+    ISOMETRIC = "isometric"
+
+
+class StrengthDose(StrEnum):
+    """How much of its routine a strength session serves (`cycle_templates.StrengthPlan`):
+    all of it, one set fewer everywhere at the same load, or an activation without damage
+    (isometric holds, no jump, no eccentric)."""
+
+    FULL = "full"
+    REDUCED = "reduced"
+    MINIMAL = "minimal"
+
+
+class StrengthCompanion(StrEnum):
+    """What a strength session may share a day with (`program.Placement`): an easy session,
+    or a demanding one (a key session, a long run, a race)."""
+
+    EASY = "easy"
+    DEMANDING = "demanding"
+
+
 class CycleVersionState(StrEnum):
     """Where a version of a cycle stands (`cycle_versions.state`): proposed to the athlete,
     the one in force, replaced by a newer version, a proposal left untaken, or ended by

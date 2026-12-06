@@ -24,14 +24,16 @@ from __future__ import annotations
 
 import datetime as dt
 import tomllib
+from collections.abc import Mapping
 from dataclasses import dataclass, field, fields, replace
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 from . import formats, session_kinds
 from .errors import ConfigError
-from .schema import Schema, SchemaError
+from .schema import Field, Schema, SchemaError
 from .schema import field as spec
 
 DEFAULT = Path(__file__).with_name("progression.default.toml")
@@ -511,11 +513,14 @@ GUT_MAX = "gut_max"
 
 @dataclass(frozen=True)
 class Lineages:
-    """The `[progression]` table of the instance's `rulebook.toml`, parsed."""
+    """The `[progression]` table of the instance's `rulebook.toml`, parsed, joined by the
+    exercise lineages the strength program declares on its exercises (`with_exercises`)."""
 
     lineages: tuple[Lineage, ...] = ()
     #: Rises the lineages of one group may take in one week.
     rises_per_group_week: int = 1
+    #: The parameters every lineage's criteria cite; empty without a `[progression]` table.
+    parameters: tuple[tuple[str, float], ...] = ()
 
     def of(self, slug: str) -> Lineage | None:
         return next((lineage for lineage in self.lineages if lineage.slug == slug), None)
@@ -525,6 +530,31 @@ class Lineages:
         """The lineages that follow an exercise sheet: a strength family."""
         return tuple(lineage for lineage in self.lineages
                      if lineage.family in STRENGTH_FAMILIES.values())
+
+    def with_exercises(self, entries: Mapping[str, Mapping[str, Any]]) -> Lineages:
+        """These lineages joined by the exercise lineages of the strength program, keyed
+        by exercise slug, each an entry of `exercise_lineage_schema`. Raises
+        DeclarationError naming every problem."""
+        if not entries:
+            return self
+        if not self.parameters:
+            raise DeclarationError("an exercise lineage needs the [progression] table of the "
+                                   "rulebook, whose parameters its criteria cite")
+        problems, built = [], []
+        for slug, entry in entries.items():
+            if entry["family"] not in STRENGTH_FAMILIES.values():
+                problems.append(f"lineage {slug}: an exercise follows a strength family "
+                                f"({', '.join(STRENGTH_FAMILIES.values())})")
+                continue
+            lineage, found = _lineage({"slug": slug, **entry}, default(), self.parameters)
+            built.append(lineage)
+            problems.extend(found)
+        taken = {lineage.slug for lineage in self.lineages}
+        problems += [f"lineage {lineage.slug} declared twice" for lineage in built
+                     if lineage.slug in taken]
+        if problems:
+            raise DeclarationError("\n  - ".join(["exercise lineages:", *problems]))
+        return replace(self, lineages=(*self.lineages, *built))
 
     def fuelling(self) -> Lineage | None:
         """The gut-training lineage, when the instance declares one."""
@@ -554,20 +584,35 @@ def _lineage_variables() -> tuple[str, ...]:
                                for variable in families[slug].ladder))
 
 
+def _bounds(where: str) -> list[Field]:
+    bound = [spec(item.name, float) for item in fields(Bound)]
+    return [spec(name, dict, required=False,
+                 schema=Schema(f"{where}.{name}", bound, check=_bound_check))
+            for name in _lineage_variables()]
+
+
+@lru_cache(maxsize=1)
+def exercise_lineage_schema() -> Schema:
+    """The lineage an exercise of the strength program declares on itself: its family,
+    its group, and the range and step of each variable."""
+    return Schema("exercise progression", [
+        spec("family", str, choices=tuple(STRENGTH_FAMILIES.values())),
+        spec("group", str, required=False, pattern=formats.SLUG,
+             note="lineages of one group share the weekly rise budget"),
+        *_bounds("exercise progression"),
+    ])
+
+
 @lru_cache(maxsize=1)
 def _lineages_schema() -> Schema:
-    bound = [spec(item.name, float) for item in fields(Bound)]
     entry = Schema("[[progression.lineages]]", [
-        spec("slug", str, pattern=formats.SLUG,
-             note="an exercise: the name of coaching/exercises/<slug>.md"),
+        spec("slug", str, pattern=formats.SLUG),
         spec("family", str, choices=LINEAGE_FAMILIES),
         spec("intent", str, required=False, choices=tuple(session_kinds.KEY_WORKOUTS),
              note="the intent whose level a run lineage follows; a run family only"),
         spec("group", str, required=False, pattern=formats.SLUG,
              note="lineages of one group share the weekly rise budget"),
-        *(spec(name, dict, required=False,
-               schema=Schema(f"[[progression.lineages]].{name}", bound, check=_bound_check))
-          for name in _lineage_variables()),
+        *_bounds("[[progression.lineages]]"),
     ])
     return Schema("[progression]", [
         spec("rises_per_group_week", int, minimum=0, maximum=7),
@@ -635,6 +680,9 @@ def parse_lineages(raw: dict | None, pain_cap: float) -> Lineages:
         problems.append(f"a fuelling lineage needs {GUT_MAX}")
     if len(fuelled) > 1:
         problems.append("one fuelling lineage at most: the gut is trained once")
+    problems += [f"lineage {entry['slug']}: an exercise lineage is declared on its exercise, "
+                 "in the strength program (strength.toml)" for entry in clean["lineages"]
+                 if entry["family"] in STRENGTH_FAMILIES.values()]
     built = []
     for entry in clean["lineages"]:
         lineage, found = _lineage(entry, default(), parameters)
@@ -645,4 +693,4 @@ def parse_lineages(raw: dict | None, pain_cap: float) -> Lineages:
         problems.append(f"duplicate lineage: {', '.join(doubled)}")
     if problems:
         raise DeclarationError("\n  - ".join(["[progression]:", *problems]))
-    return Lineages(tuple(built), clean["rises_per_group_week"])
+    return Lineages(tuple(built), clean["rises_per_group_week"], parameters)
