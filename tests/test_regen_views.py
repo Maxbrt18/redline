@@ -118,3 +118,9 @@ class TestTheBotRegeneratesAfterDelivery:
         self._install(git_repo, "open('derived.md', 'w').write('ne devrait pas exister')\n")
         _persist_and_publish(git_repo)
         assert not (git_repo / "derived.md").exists()
+
+
+def test_a_strength_table_links_each_exercise_to_its_section_of_the_program_s_prose():
+    rendered = strength_tables.render(program.load(VAULT_ROOT), "a")
+    assert "[[exercises#plyometrics\\|" in rendered
+    assert "[[plyometrics" not in rendered

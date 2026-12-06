@@ -21,8 +21,8 @@ WHERE A DOSE LIVES. On the exercise, because this is not a movement library: it 
 athlete's prescriptions. A routine may override a dose when it deliberately prescribes
 something else; the exception says it is one.
 
-Why an exercise is there, and its sources, is prose: it lives in the vault's notes, which
-no code reads.
+Why an exercise is there, and its sources, is prose: it lives in the vault's
+`coaching/exercises.md` (`vault_layout.EXERCISES`), which no code reads.
 """
 
 from __future__ import annotations

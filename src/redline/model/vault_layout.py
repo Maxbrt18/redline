@@ -30,6 +30,9 @@ ADHERENCE = Path("coaching/adherence.md")
 #: How each correction is replayed: a scenario of the bench, code, or nothing.
 CORRECTIONS_REPLAY = Path("coaching/corrections-replay.json")
 STRENGTH = Path("coaching/strength.md")
+#: Why each routine and exercise of the strength program is there, one `## <slug>` section
+#: each: the prose of `strength.toml`, which no code reads; the strength tables link to it.
+EXERCISES = Path("coaching/exercises.md")
 #: The reasoning behind each tracked capability; its score lives in PostgreSQL.
 CAPABILITIES = Path("coaching/capabilities")
 

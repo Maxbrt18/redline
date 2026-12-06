@@ -44,9 +44,11 @@ The engine creates a week's journal when that week gets a plan.
 ### The strength program: `strength.toml`
 
 One TOML file at the vault root (`redline.model.program`). Why an exercise is there, and
-its sources, is prose in `coaching/strength.md`, which no code reads; so are the notes of
-`coaching/workouts/`. No session carries an RPE target: a session's RPE is computed from
-its dose and calibrated on the athlete's declared RPE (`redline.analysis.expected_rpe`).
+its sources, is prose in `coaching/exercises.md`, one `## <slug>` section each, which no
+code reads but the strength tables of `coaching/strength.md` link to; the notes of
+`coaching/workouts/` are prose too. No session carries an RPE target: a session's RPE is
+computed from its dose and calibrated on the athlete's declared RPE
+(`redline.analysis.expected_rpe`).
 
 ```toml
 version = 1
