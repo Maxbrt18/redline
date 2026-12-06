@@ -198,19 +198,28 @@ def _recovery_after(key: str, distance_km: float, origin: str) -> CycleVersion:
 
 
 def test_a_recovery_whose_signals_are_clean_ends_with_the_week_its_early_weeks_reach():
-    ran = race("marathon", iso_week.monday(NEXT) - dt.timedelta(days=1), "run", distance_km=42.2)
-    active = _recovery_after("marathon", 42.2, NEXT)
-    assert len(active.trame.weeks) == 2, "two weeks planned after a marathon, one at least"
-    first_sunday = iso_week.sunday(NEXT)
-    early = cycle_transitions.next_cycle(active, [ran], (), STANDING, first_sunday, TEMPLATES,
+    ran = race("ultra", iso_week.monday(NEXT) - dt.timedelta(days=1), "run", distance_km=100)
+    active = _recovery_after("ultra", 100, NEXT)
+    assert len(active.trame.weeks) == 3, "three weeks planned after 100 km, two at least"
+    second_sunday = iso_week.sunday(iso_week.shift(NEXT, 1))
+    early = cycle_transitions.next_cycle(active, [ran], (), STANDING, second_sunday, TEMPLATES,
                                          clean=True)
     assert early == Transition(CycleKind.GENERAL, CycleCause.RECOVERED,
                                level=TEMPLATES.default_level)
-    assert cycle_transitions.next_cycle(active, [ran], (), STANDING, first_sunday,
+    assert cycle_transitions.next_cycle(active, [ran], (), STANDING, second_sunday,
                                         TEMPLATES) is None, "a signal stands out: it goes on"
     assert cycle_transitions.next_cycle(
-        active, [ran], (), STANDING, first_sunday - dt.timedelta(days=1), TEMPLATES,
+        active, [ran], (), STANDING, second_sunday - dt.timedelta(days=1), TEMPLATES,
         clean=True) is None, "only on the last day of a week"
+
+
+def test_no_recovery_ends_early_within_two_weeks_of_a_marathon_or_longer():
+    for distance in (42.2, 46.3, 60, 100):
+        assert TEMPLATES.recovery_after(distance).early_weeks == 2, distance
+    ran = race("marathon", iso_week.monday(NEXT) - dt.timedelta(days=1), "run", distance_km=42.2)
+    active = _recovery_after("marathon", 42.2, NEXT)
+    assert cycle_transitions.next_cycle(active, [ran], (), STANDING, iso_week.sunday(NEXT),
+                                        TEMPLATES, clean=True) is None, "eight days after"
 
 
 def test_a_recovery_never_ends_before_its_early_weeks():
