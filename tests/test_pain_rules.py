@@ -344,3 +344,11 @@ def test_a_recovery_is_sore_while_its_latest_morning_stands_above_its_base():
     assert not pain_rules.sore(wakes(2, 1), [], zones, day(1)), "back to its usual morning"
     assert not pain_rules.sore(wakes(2), [], zones, day(5)), "a morning too old to tell"
     assert pain_rules.sore(wakes(1, 1, 1), [], zones, day(2)), "rule n3 holds quality"
+
+
+def test_a_recovery_is_clean_when_no_morning_stands_out_and_no_rule_holds_quality():
+    zones = [ZONE]
+    assert pain_rules.clean(wakes(2, 1), [], zones, day(1)), "back to its usual morning"
+    assert pain_rules.clean([], [], zones, day(1)), "nothing said, nothing stands out"
+    assert not pain_rules.clean(wakes(0, 2), [], zones, day(1)), "a morning above its base"
+    assert not pain_rules.clean(wakes(1, 1, 1), [], zones, day(2)), "rule n3 holds quality"

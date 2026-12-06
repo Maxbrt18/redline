@@ -226,6 +226,12 @@ def sore(rows: list[Row], daily: list[dict], zones: list[str], today: dt.date) -
     return any(hold.rule == "n3" for hold in holds(rows, daily, zones, today))
 
 
+def clean(rows: list[Row], daily: list[dict], zones: list[str], today: dt.date) -> bool:
+    """Whether every signal a recovery reads is clean on `today`: no zone's morning trace
+    above its base, and no window of rule n3 or n4 open: what ends a recovery early."""
+    return not sore(rows, daily, zones, today) and not holds(rows, daily, zones, today)
+
+
 def volume_ceilings(rows: list[Row], zones: list[str], week: str,
                     revisions: list[dict], today: dt.date) -> list[VolumeCeiling]:
     """Rule n3's cut on a week planned before persistence was established.
