@@ -1,6 +1,7 @@
-# The test vault's cycle templates, version 9: every sort and field of the format, with
+# The test vault's cycle templates, version 10: every sort and field of the format, with
 # fictional values. They test the format; the engine's own values are sourced apart.
-version = 9
+version = 10
+climb_m_per_effort_km = 100
 default_level = "maintain"
 
 [week]
@@ -166,16 +167,20 @@ long_run_share_max = 0.30
 min_held_km = 20
 
 [[recovery]]
-distance_km_max = 25
+distance_km = 25
 weeks = [1, 2]
+early_weeks = 1
 volume_pct = [40, 60]
+run_minutes_max = 60
 long_run_share_max = 0.25
 strength = [{ sessions = 1, dose = "minimal" }, { sessions = 1, dose = "reduced" }]
 
 [[recovery]]
-distance_km_max = 400
+distance_km = 100
 weeks = [2, 4]
+early_weeks = 1
 volume_pct = [30, 50]
+run_minutes_max = 50
 long_run_share_max = 0.25
 strength = [{ sessions = 1, dose = "minimal" }, { sessions = 1, dose = "reduced" }]
 

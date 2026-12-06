@@ -18,7 +18,9 @@ from redline.model.vocabulary import CycleCause, CycleVersionState, GeneralLevel
 
 #: The templates the planner reads: the fictional vault's.
 TEMPLATES = cycle_templates.load(VAULT_ROOT)
-RECOVERY = TEMPLATES.recovery_named("recovery-400")
+#: The race the recoveries follow: beyond the vault's last anchor, two weeks.
+RACE_KEY, RACE_KM = "race-long", 150
+RECOVERY = TEMPLATES.recovery_after(RACE_KM)
 #: A Wednesday of 2030-W11: the week after starts in 2030-W12.
 TODAY = dt.date(2030, 3, 13)
 
@@ -36,7 +38,22 @@ def _older(trame: generator.Trame) -> generator.Trame:
 def _version(trame: generator.Trame, cause: CycleCause = CycleCause.TRANSITION,
              level: GeneralLevel | None = None) -> CycleVersion:
     return CycleVersion(uuid.uuid4(), uuid.uuid4(), 1, CycleVersionState.ACTIVE, trame, cause,
-                        level=level)
+                        race_key=RACE_KEY, level=level)
+
+
+class _Races:
+    """The deadlines the planner reads: the race the recoveries follow."""
+
+    def __init__(self, distance_km: float = RACE_KM) -> None:
+        self.distance_km = distance_km
+
+    def deadline_rows(self) -> list[dict]:
+        return [{"deadline_key": RACE_KEY, "kind": "race", "priority": "a",
+                 "race_state": "run", "status": "done", "due_on": dt.date(2030, 3, 9),
+                 "context": {"distance_km": self.distance_km}}]
+
+
+STORE = _Races()
 
 
 @pytest.fixture(autouse=True)
@@ -61,7 +78,7 @@ def test_a_recovery_or_a_rebuild_an_older_engine_wrote_is_stale_a_preparation_is
 def test_a_recovery_written_anew_keeps_each_week_s_place_and_gains_its_strength():
     old = _version(_older(generator.recovery(RECOVERY, _inputs("2030-W11"))))
     assert [week.label for week in old.trame.weeks] == ["2030-W11", "2030-W12"]
-    found = cycle_choice.regenerated(None, old, TODAY)
+    found = cycle_choice.regenerated(STORE, old, TODAY)
     assert found is not None and found.generation == generator.PLAN_GENERATION
     [week] = found.weeks
     before = old.trame.weeks[-1]
@@ -74,7 +91,7 @@ def test_a_recovery_written_anew_keeps_each_week_s_place_and_gains_its_strength(
 def test_a_recovery_lengthened_by_a_week_stays_one_week_at_the_top_of_its_band():
     lengthened = _older(generator.recovery_extension(RECOVERY, _inputs("2030-W12")))
     for cause in (CycleCause.EXTENSION, CycleCause.REPLAN):
-        found = cycle_choice.regenerated(None, _version(lengthened, cause), TODAY)
+        found = cycle_choice.regenerated(STORE, _version(lengthened, cause), TODAY)
         assert found is not None
         assert [(week.label, week.volume_km) for week in found.weeks] == [
             (week.label, week.volume_km) for week in lengthened.weeks]
@@ -82,7 +99,7 @@ def test_a_recovery_lengthened_by_a_week_stays_one_week_at_the_top_of_its_band()
 
 def test_a_rebuild_written_anew_keeps_its_weeks_from_the_week_after_today():
     old = _version(_older(generator.rebuild(TEMPLATES.rebuild, _inputs("2030-W10"))))
-    found = cycle_choice.regenerated(None, old, TODAY)
+    found = cycle_choice.regenerated(STORE, old, TODAY)
     assert found is not None
     assert [(week.label, week.volume_km) for week in found.weeks] == [
         (week.label, week.volume_km) for week in old.trame.weeks if week.label >= "2030-W12"]
@@ -91,7 +108,7 @@ def test_a_rebuild_written_anew_keeps_its_weeks_from_the_week_after_today():
 
 def test_a_recovery_that_would_not_hold_the_same_weeks_is_left_as_it_is():
     old = _older(generator.recovery(RECOVERY, _inputs("2030-W11")))
-    unknown = _version(dataclasses.replace(old, template="recovery-999"))
-    assert cycle_choice.regenerated(None, unknown, TODAY) is None
+    unknown = dataclasses.replace(_version(old), race_key="race-gone")
+    assert cycle_choice.regenerated(STORE, unknown, TODAY) is None, "no race to follow"
     shorter = _version(dataclasses.replace(old, weeks=old.weeks[:1]))
-    assert cycle_choice.regenerated(None, shorter, TODAY) is None, "it ends this week"
+    assert cycle_choice.regenerated(STORE, shorter, TODAY) is None, "it ends this week"

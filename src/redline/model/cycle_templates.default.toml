@@ -38,8 +38,11 @@
 #   bout protects from (McHugh 2003). Conventions of the method: the last session at
 #   least 4 days before the race, an activation the first week after a race and a
 #   reduced dose the next, a reduced dose on the way back after a break.
-version = 9
+version = 10
 default_level = "maintain"
+# A race's effort distance, what its recovery is chosen by: one km more for each 100 m of
+# climb (convention of the method).
+climb_m_per_effort_km = 100
 
 # The week, from the runs the athlete holds: one quality up to four runs, two from five,
 # none at one; under three runs, the week is outside the method's domain; from seven, one
@@ -652,36 +655,49 @@ levels_hold = true
 
 # ------------------------------------------------------------------ recovery and rebuild
 #
-# After a race, by its distance: weeks without a quality session, a volume coming back
-# within its band. These lengths are conventions, sourced at the transitions;
-# a recovery is lengthened a week at a time, up to its longest, while a zone's morning
-# trace stays above its base.
+# After a race, by its effort distance (its km, one more for each 100 m of climb): weeks
+# without a quality session nor a long run, easy runs of at most an hour, a volume coming
+# back within its band. Each recovery is an anchor at a race distance, a straight line
+# between two, so that no km more turns a recovery into the next one. Neuromuscular
+# function is back within about 9 days of a 166 km mountain race and by 16 days (Millet et
+# al. 2011), and distance alone foretells the damage poorly (Saugy et al. 2013): the
+# weeks, the shares and the hour are conventions of the method. A recovery is lengthened
+# a week at a time, up to its longest, while a zone's morning trace stays above its base;
+# it ends after its early weeks when every signal is clean.
 
 [[recovery]]
-distance_km_max = 15
+distance_km = 10
 weeks = [1, 1]
+early_weeks = 1
 volume_pct = [50, 70]
+run_minutes_max = 60
 long_run_share_max = 0.25
 strength = [{ sessions = 1, dose = "minimal" }, { sessions = 1, dose = "reduced" }]
 
 [[recovery]]
-distance_km_max = 25
+distance_km = 21.1
 weeks = [1, 2]
+early_weeks = 1
 volume_pct = [40, 60]
+run_minutes_max = 60
 long_run_share_max = 0.25
 strength = [{ sessions = 1, dose = "minimal" }, { sessions = 1, dose = "reduced" }]
 
 [[recovery]]
-distance_km_max = 45
+distance_km = 42.2
 weeks = [2, 3]
+early_weeks = 1
 volume_pct = [30, 50]
+run_minutes_max = 60
 long_run_share_max = 0.25
 strength = [{ sessions = 1, dose = "minimal" }, { sessions = 1, dose = "reduced" }]
 
 [[recovery]]
-distance_km_max = 400
+distance_km = 100
 weeks = [3, 4]
+early_weeks = 2
 volume_pct = [20, 40]
+run_minutes_max = 60
 long_run_share_max = 0.25
 strength = [{ sessions = 1, dose = "minimal" }, { sessions = 1, dose = "reduced" }]
 

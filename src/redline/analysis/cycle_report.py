@@ -193,14 +193,12 @@ def _goal_ahead(store: Any, today: dt.date) -> race_model.Race | None:
     return goal if goal is not None and goal.goal is not None and goal.on >= today else None
 
 
-def _last_race_km(store: Any) -> float:
+def _last_race(store: Any) -> race_model.Race:
     ran = [race for race in race_model.typed(store)
            if race.state in race_model.RECOVERED_FROM and race.distance_km is not None]
     if not ran:
         raise InputError(text.UNKNOWN_DISTANCE)
-    distance = ran[-1].distance_km
-    assert distance is not None
-    return distance
+    return ran[-1]
 
 
 def candidates(store: Any, today: dt.date, kind: CycleKind | None,
@@ -227,7 +225,9 @@ def candidates(store: Any, today: dt.date, kind: CycleKind | None,
             raise ConfigError(f"no general template at the level {level}")
         trames = [generator.general(general, inputs, session_types.load(paths.vault_root()))]
     elif kind == CycleKind.RECOVERY:
-        recovery = templates.recovery_after(_last_race_km(store))
+        race = _last_race(store)
+        assert race.distance_km is not None
+        recovery = templates.recovery_after(race.distance_km, race.climb_m)
         if recovery is None:
             raise ConfigError("no recovery template serves the last race's distance")
         trames = [generator.recovery(recovery, inputs)]

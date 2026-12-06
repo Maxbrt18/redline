@@ -156,8 +156,8 @@ def test_a_recovery_follows_the_last_race_run_and_a_rebuild_needs_none():
            "item": "Ten", "context": {"distance_km": 10},
            "fact_owner": "athlete/goals.md", "athlete_label": "Ten"}
     lines = cycle_report.candidates(store(ran), TODAY, CycleKind.RECOVERY, None)
-    assert lines[0].startswith("Récupération « recovery-25 »"), \
-        "the test vault's first band, read from a distance said without its terrain"
+    assert lines[0].startswith("Récupération « recovery-10 »"), \
+        "the race's effort distance, read from a distance said without its terrain"
     lines = cycle_report.candidates(store(), TODAY, CycleKind.REBUILD, None)
     assert lines[0].startswith("Reprise « rebuild »")
 

@@ -114,7 +114,7 @@ def regenerated(store: Any, active: CycleVersion, today: dt.date) -> Trame | Non
     catalogue = session_types.load(paths.vault_root())
     inputs = cycle_inputs.inputs(store, templates, today)
     if active.kind in RESUMED:
-        return _resumed(active, _rewritten(active, templates), inputs.origin)
+        return _resumed(active, _rewritten(store, active, templates), inputs.origin)
     if active.kind == CycleKind.GENERAL:
         general = templates.general_at(active.level or templates.default_level)
         if general is None:
@@ -138,13 +138,17 @@ def regenerated(store: Any, active: CycleVersion, today: dt.date) -> Trame | Non
     return trame if trame.weeks[0].label == starts else None
 
 
-def _rewritten(active: CycleVersion, templates: cycle_templates.CycleTemplates
+def _rewritten(store: Any, active: CycleVersion, templates: cycle_templates.CycleTemplates
                ) -> Trame | None:
-    """A recovery or a rebuild generated again from its first week, with its inputs."""
+    """A recovery or a rebuild generated again from its first week, with its inputs; a
+    recovery from the race it follows."""
     frozen = active.trame.hypotheses
     if active.kind == CycleKind.REBUILD:
         return generator.rebuild(templates.rebuild, frozen)
-    recovery = templates.recovery_named(active.trame.template)
+    race = next((race for race in race_model.typed(store) if race.key == active.race_key),
+                None)
+    recovery = (templates.recovery_after(race.distance_km, race.climb_m)
+                if race is not None and race.distance_km is not None else None)
     if recovery is None:
         return None
     if _extension(active, recovery):

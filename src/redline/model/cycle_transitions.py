@@ -80,7 +80,7 @@ class Transition:
 def _recovery_weeks(templates: CycleTemplates, race: Race) -> int | None:
     if race.distance_km is None:
         return None
-    template = templates.recovery_after(race.distance_km)
+    template = templates.recovery_after(race.distance_km, race.climb_m)
     return None if template is None else int(template.weeks.low) or 1
 
 
@@ -153,7 +153,7 @@ def _extension(active: CycleVersion, races: Sequence[Race],
     race = next((race for race in races if race.key == active.race_key), None)
     if race is None or race.distance_km is None:
         return None
-    template = templates.recovery_after(race.distance_km)
+    template = templates.recovery_after(race.distance_km, race.climb_m)
     if template is None:
         return None
     lasted = (iso_week.monday(active.last_week) - iso_week.monday(iso_week.of(race.on))).days // 7
@@ -195,8 +195,8 @@ def trame(transition: Transition, templates: CycleTemplates, inputs: Inputs,
         return generator.general(general, inputs, catalogue)
     if transition.kind == CycleKind.RECOVERY:
         race = transition.race
-        distance = race.distance_km if race is not None else None
-        recovery = templates.recovery_after(distance) if distance is not None else None
+        recovery = (templates.recovery_after(race.distance_km, race.climb_m)
+                    if race is not None and race.distance_km is not None else None)
         if recovery is None:
             raise ConfigError("no recovery template serves the race's distance")
         if transition.cause == CycleCause.EXTENSION:
