@@ -27,6 +27,7 @@ from .plan_generator import (
     Levers,
     Risk,
     Segment,
+    StrengthWeek,
     Trame,
     TrameRisk,
     Week,
@@ -44,6 +45,8 @@ from .vocabulary import (
     RaceTerrain,
     SessionIntent,
     SlotRole,
+    StrengthDose,
+    StrengthTrait,
 )
 
 #: The kinds of cycle whose every week is planned low.
@@ -145,8 +148,27 @@ def week_values(trame: Trame) -> list[dict]:
             "segment_low": segment.intensity.band.low if segment else None,
             "segment_high": segment.intensity.band.high if segment else None,
             "segment_domain": str(segment.domain) if segment and segment.domain else None,
-            "segment_rising": bool(segment and segment.rising)})
+            "segment_rising": bool(segment and segment.rising),
+            **_strength_values(week.strength)})
     return rows
+
+
+def _strength_values(strength: StrengthWeek | None) -> dict:
+    return {"strength_sessions": strength.sessions if strength else None,
+            "strength_dose": str(strength.dose) if strength else None,
+            "strength_drop_traits": ([str(trait) for trait in strength.drop_traits]
+                                     if strength else None),
+            "strength_last_days": strength.last_days_before_race if strength else None}
+
+
+def _strength(row: dict) -> StrengthWeek | None:
+    if row.get("strength_sessions") is None:
+        return None
+    last = row.get("strength_last_days")
+    return StrengthWeek(int(row["strength_sessions"]), StrengthDose(row["strength_dose"]),
+                        tuple(StrengthTrait(trait)
+                              for trait in row.get("strength_drop_traits") or ()),
+                        None if last is None else int(last))
 
 
 def key_values(trame: Trame) -> list[dict]:
@@ -205,7 +227,7 @@ def _week(row: dict) -> Week:
                if intensity is not None and row.get("segment_km") is not None else None)
     return Week(row["iso_week"], PlanPhase(row["phase"]), bool(row["deload"]),
                 _float(row["volume_km"]), _float(row["long_run_km"]), int(row["qualities"]),
-                segment)
+                segment, _strength(row))
 
 
 def _key(row: dict) -> Key:

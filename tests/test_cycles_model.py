@@ -62,6 +62,20 @@ def test_a_trame_read_back_from_its_rows_is_the_same_trame(kind):
     assert found.last_week == trame.weeks[-1].label
 
 
+def test_a_week_written_before_its_strength_reads_back_without_it():
+    trame = _trames()["general"]
+    rows = [{**row, "strength_sessions": None, "strength_dose": None,
+             "strength_drop_traits": None, "strength_last_days": None}
+            for row in _stored(cycles.week_values(trame))]
+    values = cycles.version_values(trame)
+    row = {**{key: _stored(value) if key in ("levers", "goal", "hypotheses", "risks") else value
+              for key, value in values.items()},
+           "id": uuid.uuid4(), "cycle_key": uuid.uuid4(), "version": 1, "state": "active",
+           "cause": {"kind": "transition"}, "race_key": None, "level": None}
+    found = cycles.from_rows(row, rows, _stored(cycles.key_values(trame))).trame
+    assert all(week.strength is None for week in found.weeks)
+
+
 def test_a_version_written_before_the_session_types_reads_back_as_history():
     trame = _trames()["preparation"]
     values = cycles.version_values(trame)
