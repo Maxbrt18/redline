@@ -35,6 +35,7 @@ settled it. With one, the draft always passes the gate: that is a tested invaria
 from __future__ import annotations
 
 import datetime as dt
+import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -287,9 +288,16 @@ def _sessions(frame: Frame) -> list[dict]:
         count -= 1
     while count > 1 and left / count < EASY_MIN_KM:
         count -= 1
+    longest = frame.bound.run_km_max
+    if longest is not None and count:
+        # A recovery week spreads its volume over more runs rather than one past its longest.
+        days = len(EASY_DAYS) - (1 if short is not None else 0)
+        count = min(max(count, math.ceil(left / longest)), days)
     easy: list[dict] = []
     if count and left >= EASY_MIN_KM:
         each = round(left / count * 2) / 2
+        if longest is not None:
+            each = min(each, math.floor(longest * 2) / 2)
         easy = [_run(f"{prefix}-easy-{index + 1}", session_labels.name(session_kinds.EASY),
                      session_kinds.EASY, _day(frame.week, EASY_DAYS[index]), each,
                      demanding=False, priority=SessionPriority.SUPPORT)

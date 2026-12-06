@@ -421,6 +421,19 @@ def test_a_recovery_comes_back_within_its_band_without_a_quality_session():
     assert [week.volume_km for week in trame.weeks] == [15.0, 25.0], "30 then 50 % of 50 km"
 
 
+def test_a_recovery_week_has_no_long_run_and_easy_runs_of_an_hour_at_most():
+    recovery = TEMPLATES.recovery_after(42.2)
+    trame = generator.recovery(recovery, INPUTS)
+    assert all(week.long_run_km == 0 for week in trame.weeks), "no long run"
+    assert all(week.run_km_max == 10.0 for week in trame.weeks), "60 min at 6:00/km"
+    [extended] = generator.recovery_extension(recovery, INPUTS).weeks
+    assert (extended.long_run_km, extended.run_km_max) == (0, 10.0)
+    paceless = generator.recovery(recovery, dataclasses.replace(INPUTS, easy_pace_s=None))
+    assert all(week.run_km_max is None for week in paceless.weeks), "no pace, no km"
+    general = _general(GeneralLevel.MAINTAIN, INPUTS)
+    assert all(week.run_km_max is None for week in general.weeks)
+
+
 def test_a_rebuild_climbs_from_its_floor_to_the_volume_held():
     trame = generator.rebuild(TEMPLATES.rebuild, dataclasses.replace(INPUTS, start_km=5))
     volumes = [week.volume_km for week in trame.weeks]

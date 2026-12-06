@@ -1065,12 +1065,16 @@ cycle_weeks = sa.Table(
     sa.Column("strength_dose", sa.Text),
     sa.Column("strength_drop_traits", sa.ARRAY(sa.Text)),
     sa.Column("strength_last_days", sa.SmallInteger),
+    #: The longest run of a recovery week; NULL in any other week.
+    sa.Column("run_km_max", sa.Numeric(5, 1)),
     sa.CheckConstraint("iso_week ~ '^20[0-9]{2}-W(0[1-9]|[1-4][0-9]|5[0-3])$'",
                        name="ck_cycle_weeks_iso_week"),
     sa.CheckConstraint(f"phase IN ({voc.sql_values(voc.PlanPhase)})",
                        name="ck_cycle_weeks_phase"),
     sa.CheckConstraint("volume_km >= 0 AND long_run_km >= 0 AND qualities >= 0",
                        name="ck_cycle_weeks_figures"),
+    sa.CheckConstraint("run_km_max IS NULL OR (phase = 'recovery' AND run_km_max > 0)",
+                       name="ck_cycle_weeks_run_max"),
     sa.CheckConstraint(
         "(segment_km IS NULL) = (segment_ref IS NULL) AND (segment_ref IS NULL) = "
         "(segment_low IS NULL) AND (segment_low IS NULL) = (segment_high IS NULL)",

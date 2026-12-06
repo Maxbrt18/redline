@@ -13,11 +13,13 @@ from conftest import CATALOGUE
 from redline.analysis import reorganize, weekly_draft
 from redline.coach.fr import plan as text
 from redline.model import iso_week, session_types
+from redline.model import plan_generator as generator
 from redline.model.plan_generator import Key, StrengthWeek
 from redline.model.program import Program
 from redline.model.vocabulary import (
     DayKind,
     KeyRole,
+    PlanPhase,
     SessionIntent,
     SlotRole,
     StrengthDose,
@@ -407,3 +409,15 @@ def test_the_declared_days_give_the_method_s_week(runs, open_days, week):
     assert _shaped(runs, open_days) == week
 
 
+
+
+def test_a_recovery_week_drafts_easy_runs_only_none_past_its_longest():
+    _, found = _frame()
+    week = generator.Week(found.week, PlanPhase.RECOVERY, False, 30.0, 0.0, 0, run_km_max=7.0)
+    recovery = dataclasses.replace(found, bound=week, keys=(), runs=3, short_jog_km=None,
+                                   race=None, strength=())
+    sessions = [session for session in weekly_draft.draft(recovery, STAMP)["sessions"]
+                if session["kind"] == "run"]
+    assert {session["workout"] for session in sessions} == {"easy"}, "no long run"
+    assert all(session["distance_target_km"] <= 7 for session in sessions)
+    assert len(sessions) == 5, "more runs rather than one past its longest"

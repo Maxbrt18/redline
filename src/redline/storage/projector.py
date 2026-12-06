@@ -151,7 +151,7 @@ def project_cycle(store: OperationalStore, root: Path) -> None:
     race = next((race for race in race_model.typed(store) if race.key == version.race_key),
                 None) if version.race_key else None
     weeks = [(week.label, str(week.phase), week.deload, week.volume_km, week.long_run_km,
-              week.qualities, "; ".join(
+              week.run_km_max, week.qualities, "; ".join(
                   f"[{key.position}] {session_labels.name(key.workout)}"
                   + (f" {key.dose}" if key.dose is not None else "")
                   + (" " + text.BLOCKS_JOINED.join(prescription.blocks_of(

@@ -937,12 +937,16 @@ class PostgresStateStore(StateStore):
         before = store.active_cycle_in(connection)
         planned_low = store.planned_low_weeks_in(connection)
         rows = [row for row in ledger.parse_ledger(store) if row.date <= today]
-        sore = pain_rules.sore(rows, store.daily_rows(),
-                               [zone.slug for zone in ledger.pain_zones(store)], today)
+        daily, zones = store.daily_rows(), [zone.slug for zone in ledger.pain_zones(store)]
         transition = cycle_transitions.next_cycle(
             before, race_model.typed(store), effort_model.breaks(store.break_rows()),
             cycle_inputs.standing(store, templates, today, planned_low),
-            today, templates, first=not store.has_cycle_in(connection), sore=sore)
+            today, templates, first=not store.has_cycle_in(connection),
+            sore=pain_rules.sore(rows, daily, zones, today),
+            clean=pain_rules.clean(rows, daily, zones, today))
+        if transition is None and before is not None and cycle_choice.ended(store, before,
+                                                                             today):
+            transition = cycle_transitions.general_after(templates)
         if transition is not None:
             trame = cycle_transitions.trame(transition, templates,
                                             cycle_inputs.inputs(store, templates, today),

@@ -115,8 +115,10 @@ class Race:
     unread: tuple[str, ...] = ()
     #: The deadline's key.
     key: str = ""
-    #: The race's distance, said with or without its terrain: what a recovery reads.
+    #: The race's distance and climb, said with or without its terrain: what a recovery
+    #: reads.
     distance_km: float | None = None
+    climb_m: float | None = None
 
 
 def _goal(context: dict) -> Goal | None:
@@ -154,7 +156,8 @@ def from_row(row: dict) -> Race:
                 goal=goal,
                 unread=tuple(sorted(set(written) - set(context))),
                 key=str(row.get("deadline_key") or ""),
-                distance_km=_number(context.get("distance_km")))
+                distance_km=_number(context.get("distance_km")),
+                climb_m=_number(context.get("dplus_m")))
 
 
 def _clock(value: object) -> dt.time | None:

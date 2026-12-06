@@ -298,3 +298,27 @@ def test_a_long_run_ends_on_its_week_s_portion_at_most():
                                                        "distance_target_km": easy.long_run_km}),
                                   None)
     assert "the week's long run is easy" in refused
+
+
+def _recovery_frame() -> cycle_gate.Frame:
+    trame = generator.recovery(TEMPLATES.recovery_after(42.2),
+                               dataclasses.replace(INPUTS, easy_pace_s=360))
+    version = _version(trame)
+    return cycle_gate.Frame(version, version.week(WEEK), PACING, frozenset())
+
+
+def test_a_recovery_week_takes_easy_runs_up_to_its_longest_and_no_long_run():
+    frame = _recovery_frame()
+    assert frame.week.run_km_max == 10.0
+    volume = frame.week.volume_km
+    assert cycle_gate.errors(frame, _revision(volume, _session("easy-1", distance_target_km=7),
+                                              _session("easy-2", distance_target_km=8)),
+                             None) == [], "two easy runs under the hour"
+    [long] = cycle_gate.errors(frame, _revision(volume, _session(
+        "long-1", "long", distance_target_km=7)), None)
+    assert "no long run" in long
+    [past] = cycle_gate.errors(frame, _revision(volume, _session(
+        "easy-1", distance_target_km=12)), None)
+    assert "above the 10 km a recovery run reaches" in past
+    held = _revision(volume, _session("easy-1", distance_target_km=12))
+    assert cycle_gate.errors(frame, held, held) == [], "a run already planned stays"

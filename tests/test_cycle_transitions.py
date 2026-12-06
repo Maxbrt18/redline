@@ -188,3 +188,36 @@ def test_a_recovery_whose_morning_stays_above_its_base_is_lengthened_up_to_its_l
     assert cycle_transitions.next_cycle(second, [ran], (), STANDING, _last_day_of(second),
                                         TEMPLATES, sore=True).kind == CycleKind.GENERAL, \
         "two weeks after a half, the longest its template gives"
+
+
+def _recovery_after(key: str, distance_km: float, origin: str) -> CycleVersion:
+    trame = generator.recovery(TEMPLATES.recovery_after(distance_km),
+                               generator.Inputs(origin, 40, 14, 50, 10, 10))
+    return CycleVersion(uuid.uuid4(), uuid.uuid4(), 1, CycleVersionState.ACTIVE, trame,
+                        CycleCause.TRANSITION, key, None, TODAY)
+
+
+def test_a_recovery_whose_signals_are_clean_ends_with_the_week_its_early_weeks_reach():
+    ran = race("marathon", iso_week.monday(NEXT) - dt.timedelta(days=1), "run", distance_km=42.2)
+    active = _recovery_after("marathon", 42.2, NEXT)
+    assert len(active.trame.weeks) == 2, "two weeks planned after a marathon, one at least"
+    first_sunday = iso_week.sunday(NEXT)
+    early = cycle_transitions.next_cycle(active, [ran], (), STANDING, first_sunday, TEMPLATES,
+                                         clean=True)
+    assert early == Transition(CycleKind.GENERAL, CycleCause.RECOVERED,
+                               level=TEMPLATES.default_level)
+    assert cycle_transitions.next_cycle(active, [ran], (), STANDING, first_sunday,
+                                        TEMPLATES) is None, "a signal stands out: it goes on"
+    assert cycle_transitions.next_cycle(
+        active, [ran], (), STANDING, first_sunday - dt.timedelta(days=1), TEMPLATES,
+        clean=True) is None, "only on the last day of a week"
+
+
+def test_a_recovery_never_ends_before_its_early_weeks():
+    ran = race("ultra", iso_week.monday(NEXT) - dt.timedelta(days=1), "run", distance_km=100)
+    active = _recovery_after("ultra", 100, NEXT)
+    first, second = iso_week.sunday(NEXT), iso_week.sunday(iso_week.shift(NEXT, 1))
+    assert cycle_transitions.next_cycle(active, [ran], (), STANDING, first, TEMPLATES,
+                                        clean=True) is None, "two weeks at least after 100 km"
+    assert cycle_transitions.next_cycle(active, [ran], (), STANDING, second, TEMPLATES,
+                                        clean=True).cause == CycleCause.RECOVERED

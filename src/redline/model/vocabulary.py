@@ -639,8 +639,9 @@ SETTLED_CYCLE_STATES = (CycleVersionState.SUPERSEDED, CycleVersionState.EXPIRED,
 class CycleCause(StrEnum):
     """Why a version of a cycle was written: created for a goal, replanned, a transition
     from the cycle before, a new general level, the next block of the general
-    preparation, the takeover of an instance that had no cycle, or a recovery lengthened
-    while its morning trace stays above its base."""
+    preparation, the takeover of an instance that had no cycle, a recovery lengthened
+    while its morning trace stays above its base, or the general preparation after a
+    recovery ended early, every signal clean."""
 
     CREATE = "create"
     REPLAN = "replan"
@@ -649,6 +650,7 @@ class CycleCause(StrEnum):
     BLOCK_END = "block_end"
     MIGRATION = "migration"
     EXTENSION = "extension"
+    RECOVERED = "recovered"
 
 
 class HypothesisKind(StrEnum):

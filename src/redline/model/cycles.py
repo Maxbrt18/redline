@@ -149,6 +149,7 @@ def week_values(trame: Trame) -> list[dict]:
             "segment_high": segment.intensity.band.high if segment else None,
             "segment_domain": str(segment.domain) if segment and segment.domain else None,
             "segment_rising": bool(segment and segment.rising),
+            "run_km_max": week.run_km_max,
             **_strength_values(week.strength)})
     return rows
 
@@ -227,7 +228,8 @@ def _week(row: dict) -> Week:
                if intensity is not None and row.get("segment_km") is not None else None)
     return Week(row["iso_week"], PlanPhase(row["phase"]), bool(row["deload"]),
                 _float(row["volume_km"]), _float(row["long_run_km"]), int(row["qualities"]),
-                segment, _strength(row))
+                segment, _strength(row),
+                _float(row["run_km_max"]) if row.get("run_km_max") is not None else None)
 
 
 def _key(row: dict) -> Key:

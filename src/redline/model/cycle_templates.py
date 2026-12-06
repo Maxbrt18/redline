@@ -1,4 +1,4 @@
-"""Cycle templates: the method each kind of training cycle follows, version 9.
+"""Cycle templates: the method each kind of training cycle follows, version 10.
 
 One template sort per `CycleKind`, each a top-level table list of `cycle_templates.toml`:
 - `[[preparation]]`, by race distance and terrain: the window before the goal, its
@@ -7,7 +7,8 @@ One template sort per `CycleKind`, each a top-level table list of `cycle_templat
   deloads;
 - `[[general]]`, by level: the general preparation between goals, in blocks, its volume
   band, its key session, its deloads triggered by signals;
-- `[[recovery]]`, by race distance: the weeks after a race;
+- `[[recovery]]`, by the race's effort distance: the weeks after a race, each one an
+  anchor, a straight line between two (`CycleTemplates.recovery_after`);
 - `[[rebuild]]`: the way back after a break, from a floor.
 
 Each phase and each sort says its strength (`StrengthPlan`): how many sessions a week,
@@ -29,9 +30,10 @@ format it follows.
 from __future__ import annotations
 
 import itertools
+import math
 import tomllib
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -56,7 +58,7 @@ from .vocabulary import (
 
 DEFAULT = Path(__file__).with_name("cycle_templates.default.toml")
 INSTANCE_NAME = "cycle_templates.toml"
-VERSION = 9
+VERSION = 10
 #: The phases of a preparation's window, in the order they run; the taper ends it.
 PREPARATION_PHASES = (PlanPhase.DEVELOPMENT, PlanPhase.SPECIFIC, PlanPhase.TAPER)
 #: The bounds a band may take, by reference: % of a speed, the 1-10 effort scale, zones.
@@ -379,16 +381,29 @@ GENERAL = Schema("[[general]]", [
 ], check=_all(_ordered("volume_pct", "deload_every_weeks", "deload_days"), _deload_check,
               _slots_check, _general_check, _caps_check))
 
+def _early_check(data: dict) -> list[str]:
+    early, weeks = data.get("early_weeks"), data.get("weeks")
+    if early is None or weeks is None or early <= weeks[0]:
+        return []
+    return [f"early_weeks {early} is longer than the {weeks[0]} weeks planned"]
+
+
 RECOVERY = Schema("[[recovery]]", [
-    field("distance_km_max", float, minimum=1, maximum=400,
-          note="the longest race this recovery follows"),
-    _range("weeks", int, 0, 8),
+    field("distance_km", float, minimum=1, maximum=400,
+          note="the effort distance of the race this recovery follows: an anchor, a "
+               "straight line to the next one"),
+    _range("weeks", int, 1, 8, note="the weeks planned, and the longest it is lengthened to"),
+    field("early_weeks", int, minimum=1, maximum=8,
+          note="the fewest weeks it lasts when no zone's morning trace stands above its "
+               "base and no rule holds quality"),
     _range("volume_pct", float, 0, 150, note="% of the highest weekly volume held"),
-    field("long_run_share_max", float, minimum=0, maximum=1),
+    field("run_minutes_max", float, minimum=10, maximum=240,
+          note="the longest run of a recovery week, in minutes at the easy pace: a recovery "
+               "week has no long run"),
     field("strength", list, minimum=1, maximum=8,
           item=field("week", dict, schema=_strength_schema("[[recovery]].strength")),
           note="the strength of each week after the race, the last one held after it"),
-], check=_ordered("weeks", "volume_pct"))
+], check=_all(_ordered("weeks", "volume_pct"), _early_check))
 
 REBUILD = Schema("[[rebuild]]", [
     field("floor_pct", float, minimum=0, maximum=100,
@@ -457,6 +472,9 @@ PACE = Schema("[pace]", [
 DECLARATION = Schema(INSTANCE_NAME, [
     field("version", int),
     field("default_level", str, choices=tuple(GeneralLevel)),
+    field("climb_m_per_effort_km", float, minimum=1, maximum=1000,
+          note="the metres of climb a race's effort distance counts as one km, what a "
+               "recovery is chosen by"),
     field("week", dict, schema=WEEK,
           note="what the number of runs a week the athlete holds makes of the week"),
     field("pace", dict, schema=PACE,
@@ -725,10 +743,16 @@ class General:
 
 @dataclass(frozen=True)
 class Recovery:
-    distance_km_max: float
+    #: The effort distance of the race it follows, in km.
+    distance_km: float
+    #: The weeks planned, and the longest it is lengthened to.
     weeks: Range
+    #: The fewest weeks it lasts when the athlete's signals are clean.
+    early_weeks: int
     volume_pct: Range
-    long_run_share_max: float
+    #: The longest run of a week, in minutes at the easy pace: a recovery week has no
+    #: long run.
+    run_minutes_max: float
     #: The strength of each week after the race; the last one holds after it.
     strength: tuple[StrengthPlan, ...] = (NO_STRENGTH,)
 
@@ -739,7 +763,7 @@ class Recovery:
     @property
     def slug(self) -> str:
         """What a recovery trame names its template by."""
-        return f"recovery-{self.distance_km_max:g}"
+        return f"recovery-{self.distance_km:g}"
 
 
 @dataclass(frozen=True)
@@ -759,20 +783,39 @@ class CycleTemplates:
     default_level: GeneralLevel
     pace: PaceTables
     week: WeekRule = WeekRule()
+    climb_m_per_effort_km: float = 100.0
 
     def preparation_for(self, distance_km: float, terrain: RaceTerrain) -> Preparation | None:
         """The first preparation template that serves the race, in declaration order."""
         return next((template for template in self.preparation
                      if template.serves(distance_km, terrain)), None)
 
-    def recovery_after(self, distance_km: float) -> Recovery | None:
-        """The recovery of the shortest distance band that holds the race."""
-        held = [template for template in self.recovery if distance_km <= template.distance_km_max]
-        return min(held, key=lambda template: template.distance_km_max, default=None)
+    def recovery_after(self, distance_km: float, climb_m: float | None = None) -> Recovery | None:
+        """The recovery of a race by its effort distance, its km and one more for each
+        `climb_m_per_effort_km` metres of climb: between the two anchors around it, each
+        value on the straight line between theirs, the weeks rounded and the strength of
+        the shorter one; the nearest anchor's beyond the first or the last."""
+        anchors = sorted(self.recovery, key=lambda anchor: anchor.distance_km)
+        if not anchors:
+            return None
+        effort = round(distance_km + (climb_m or 0) / self.climb_m_per_effort_km, 1)
+        below = [anchor for anchor in anchors if anchor.distance_km <= effort]
+        above = [anchor for anchor in anchors if anchor.distance_km > effort]
+        if not below or not above:
+            return replace(below[-1] if below else above[0], distance_km=effort)
+        short, long = below[-1], above[0]
+        share = (effort - short.distance_km) / (long.distance_km - short.distance_km)
 
-    def recovery_named(self, slug: str) -> Recovery | None:
-        """The recovery template a trame was generated from, by its slug."""
-        return next((item for item in self.recovery if item.slug == slug), None)
+        def line(low: float, high: float) -> float:
+            return low + (high - low) * share
+
+        planned = _whole(line(short.weeks.low, long.weeks.low))
+        return Recovery(
+            effort, Range(planned, max(planned, _whole(line(short.weeks.high, long.weeks.high)))),
+            min(planned, _whole(line(short.early_weeks, long.early_weeks))),
+            Range(line(short.volume_pct.low, long.volume_pct.low),
+                  line(short.volume_pct.high, long.volume_pct.high)),
+            line(short.run_minutes_max, long.run_minutes_max), short.strength)
 
     def general_at(self, level: GeneralLevel) -> General | None:
         return next((template for template in self.general if template.level == level), None)
@@ -929,13 +972,14 @@ def parse(text: str, source: Path) -> CycleTemplates:
     found = CycleTemplates(
         tuple(_preparation(item, week, formats) for item in payload[CycleKind.PREPARATION]),
         tuple(_general(item, week, formats) for item in payload[CycleKind.GENERAL]),
-        tuple(Recovery(float(item["distance_km_max"]), Range.of(item["weeks"]),
-                       Range.of(item["volume_pct"]),
-                       float(item["long_run_share_max"]),
+        tuple(Recovery(float(item["distance_km"]), Range.of(item["weeks"]),
+                       int(item["early_weeks"]), Range.of(item["volume_pct"]),
+                       float(item["run_minutes_max"]),
                        tuple(_strength(week) for week in item["strength"]))
               for item in payload[CycleKind.RECOVERY]),
         _rebuild(payload[CycleKind.REBUILD][0]),
-        GeneralLevel(payload["default_level"]), pace, week)
+        GeneralLevel(payload["default_level"]), pace, week,
+        float(payload["climb_m_per_effort_km"]))
     problems = _turn_problems(payload, formats)
     if doubled := _doubled([item["slug"] for item in payload["long_run_format"]]):
         problems.append(f"duplicate long run format: {', '.join(doubled)}")
@@ -943,13 +987,18 @@ def parse(text: str, source: Path) -> CycleTemplates:
         problems.append(f"duplicate preparation template: {', '.join(doubled)}")
     if doubled := _doubled([template.level for template in found.general]):
         problems.append(f"one general template per level: {', '.join(doubled)} twice")
-    if doubled := _doubled([template.distance_km_max for template in found.recovery]):
-        problems.append(f"two recovery templates for {', '.join(doubled)} km")
+    if doubled := _doubled([template.distance_km for template in found.recovery]):
+        problems.append(f"two recovery anchors at {', '.join(doubled)} km")
     if found.general_at(found.default_level) is None:
         problems.append(f"default_level {found.default_level} has no general template")
     if problems:
         raise TemplateError("\n  - ".join([f"{source}:", *problems]))
     return found
+
+
+def _whole(weeks: float) -> int:
+    """Weeks rounded half up: a recovery halfway between two lengths takes the longer."""
+    return math.floor(weeks + 0.5)
 
 
 @lru_cache(maxsize=8)

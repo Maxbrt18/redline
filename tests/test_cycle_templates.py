@@ -3,6 +3,8 @@ refused with where it fails."""
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 from conftest import TEST_VAULT
 
@@ -74,7 +76,8 @@ def test_every_sort_is_read_into_frozen_objects():
     assert found.default_level == GeneralLevel.MAINTAIN
     assert found.general_at(GeneralLevel.PROGRESS).ramp_max_pct == 8
     assert found.general_at(GeneralLevel.LIGHT).slots == ()
-    assert [recovery.distance_km_max for recovery in found.recovery] == [25, 400]
+    assert [recovery.distance_km for recovery in found.recovery] == [25, 100]
+    assert found.climb_m_per_effort_km == 100
     assert (found.rebuild.floor_pct, found.rebuild.ramp_max_pct) == (50, 10)
 
 
@@ -124,7 +127,7 @@ def test_the_instance_file_is_read_when_it_exists(tmp_path):
 
 
 def test_the_file_says_its_version_and_declares_every_sort():
-    refused("version = 9", "version = 8", "this engine reads version 9")
+    refused("version = 10", "version = 8", "this engine reads version 10")
     refused("[[rebuild]]\nfloor_pct = 50\nramp_max_pct = 10\nlong_run_share_max = 0.25\n"
             'strength = { sessions = 2, dose = "reduced" }\n', "", "'rebuild' missing")
     assert set(cycle_templates.SORTS) == set(CycleKind)
@@ -205,8 +208,7 @@ def test_the_sorts_are_unique_and_the_default_level_exists():
         TEXT.index("[[recovery]]"):]
     with pytest.raises(TemplateError, match="default_level light has no general template"):
         parse(without_light.replace('default_level = "maintain"', 'default_level = "light"'))
-    refused("distance_km_max = 400", "distance_km_max = 25",
-            "two recovery templates for 25.0 km")
+    refused("distance_km = 100", "distance_km = 25", "two recovery anchors at 25.0 km")
 
 
 def test_every_problem_is_reported_at_once():
@@ -232,7 +234,7 @@ def _checked(root):
 def test_vault_check_reads_the_instance_templates_or_the_engine_s(tmp_path):
     assert _checked(TEST_VAULT).failed == 0
     assert _checked(tmp_path).failed == 0, "an instance without the file reads the engine's"
-    (tmp_path / cycle_templates.INSTANCE_NAME).write_text(TEXT.replace("version = 9",
+    (tmp_path / cycle_templates.INSTANCE_NAME).write_text(TEXT.replace("version = 10",
                                                                        "version = 6"))
     assert _checked(tmp_path).failed == 1
 
@@ -245,7 +247,7 @@ def test_the_engine_s_templates_serve_every_distance_and_level():
     assert found.preparation_for(30, RaceTerrain.TRAIL).slug == "trail"
     assert found.preparation_for(80, RaceTerrain.TRAIL).slug == "ultra"
     assert {template.level for template in found.general} == set(GeneralLevel)
-    assert found.recovery_after(21.1).distance_km_max == 25
+    assert found.recovery_after(21.1).weeks == Range(1, 2)
 
 
 def test_a_slot_takes_turns_among_its_intents_from_a_number_of_runs():
@@ -300,8 +302,8 @@ def test_a_triggered_deload_says_its_cut_and_its_spacing_and_a_recovery_no_quali
     refused('deload_days = [2, 4]\ndeload_cut_pct = 25\ndeload_spacing_days = 7',
             'deload_days = [2, 4]\ndeload_cut_pct = 25',
             "a triggered deload needs deload_spacing_days")
-    refused("weeks = [1, 2]\nvolume_pct = [40, 60]",
-            "weeks = [1, 2]\nno_quality_days = 7\nvolume_pct = [40, 60]", "no_quality_days")
+    refused("weeks = [1, 2]\nearly_weeks = 1",
+            "weeks = [1, 2]\nno_quality_days = 7\nearly_weeks = 1", "no_quality_days")
 
 
 def test_each_phase_and_sort_says_its_strength():
@@ -329,3 +331,24 @@ def test_a_strength_field_belongs_where_it_applies():
             "'dose' missing")
     refused('strength = { sessions = 2, dose = "full" }',
             'strength = { sessions = 2, dose = "heavy" }', "heavy")
+
+
+def test_a_recovery_lies_on_the_straight_line_between_the_anchors_around_its_effort():
+    found = parse()
+    short, long = found.recovery
+    assert found.recovery_after(10) == replace(short, distance_km=10), "under the first"
+    assert found.recovery_after(250) == replace(long, distance_km=250), "beyond the last"
+    middle = found.recovery_after(62.5)
+    assert (middle.distance_km, middle.weeks, middle.early_weeks) == (62.5, Range(2, 3), 1)
+    assert (middle.volume_pct, middle.run_minutes_max) == (Range(35, 55), 55)
+    assert middle.strength == short.strength, "the shorter anchor's strength"
+    assert middle.slug == "recovery-62.5"
+    climbed = found.recovery_after(42.5, climb_m=2000)
+    assert climbed.distance_km == 62.5, "one km more for each 100 m of climb"
+    assert climbed == middle
+
+
+def test_a_recovery_ends_early_no_sooner_than_its_planned_weeks():
+    refused("weeks = [2, 4]\nearly_weeks = 1", "weeks = [2, 4]\nearly_weeks = 3",
+            "early_weeks 3 is longer than the 2 weeks planned")
+    refused("weeks = [1, 2]\nearly_weeks = 1\n", "weeks = [1, 2]\n", "early_weeks")

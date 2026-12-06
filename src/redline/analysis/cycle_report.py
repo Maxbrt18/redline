@@ -39,7 +39,7 @@ from redline.model.intensity import Rendered
 from redline.model.pacing import Pacing
 from redline.model.plan_generator import Key, Trame, Week
 from redline.model.progression import Dose
-from redline.model.vocabulary import CycleKind, GeneralLevel, KeyRole, PaceDomain
+from redline.model.vocabulary import CycleKind, GeneralLevel, KeyRole, PaceDomain, PlanPhase
 
 from . import calibration, critical_speed, cycle_inputs, fitness_report
 
@@ -115,8 +115,7 @@ def week_line(week: Week, trame: Trame, pacing: Pacing) -> str:
     return text.WEEK.format(
         week=week.label, phase=text.PHASES[week.phase], deload=text.DELOAD if week.deload else "",
         volume=week.volume_km,
-        long_run=text.RACE_WEEK if not week.long_run_km else
-        text.LONG_RUN.format(km=week.long_run_km),
+        runs=text.week_runs(week.long_run_km, week.run_km_max, week.phase == PlanPhase.RECOVERY),
         segment=segment, keys=text.KEYS.format(keys=listed) if listed else "")
 
 
@@ -193,14 +192,12 @@ def _goal_ahead(store: Any, today: dt.date) -> race_model.Race | None:
     return goal if goal is not None and goal.goal is not None and goal.on >= today else None
 
 
-def _last_race_km(store: Any) -> float:
+def _last_race(store: Any) -> race_model.Race:
     ran = [race for race in race_model.typed(store)
            if race.state in race_model.RECOVERED_FROM and race.distance_km is not None]
     if not ran:
         raise InputError(text.UNKNOWN_DISTANCE)
-    distance = ran[-1].distance_km
-    assert distance is not None
-    return distance
+    return ran[-1]
 
 
 def candidates(store: Any, today: dt.date, kind: CycleKind | None,
@@ -227,7 +224,9 @@ def candidates(store: Any, today: dt.date, kind: CycleKind | None,
             raise ConfigError(f"no general template at the level {level}")
         trames = [generator.general(general, inputs, session_types.load(paths.vault_root()))]
     elif kind == CycleKind.RECOVERY:
-        recovery = templates.recovery_after(_last_race_km(store))
+        race = _last_race(store)
+        assert race.distance_km is not None
+        recovery = templates.recovery_after(race.distance_km, race.climb_m)
         if recovery is None:
             raise ConfigError("no recovery template serves the last race's distance")
         trames = [generator.recovery(recovery, inputs)]
