@@ -736,6 +736,11 @@ class Recovery:
         """The strength of the `index`-th week after the race, from 0."""
         return self.strength[min(index, len(self.strength) - 1)]
 
+    @property
+    def slug(self) -> str:
+        """What a recovery trame names its template by."""
+        return f"recovery-{self.distance_km_max:g}"
+
 
 @dataclass(frozen=True)
 class Rebuild:
@@ -764,6 +769,10 @@ class CycleTemplates:
         """The recovery of the shortest distance band that holds the race."""
         held = [template for template in self.recovery if distance_km <= template.distance_km_max]
         return min(held, key=lambda template: template.distance_km_max, default=None)
+
+    def recovery_named(self, slug: str) -> Recovery | None:
+        """The recovery template a trame was generated from, by its slug."""
+        return next((item for item in self.recovery if item.slug == slug), None)
 
     def general_at(self, level: GeneralLevel) -> General | None:
         return next((template for template in self.general if template.level == level), None)

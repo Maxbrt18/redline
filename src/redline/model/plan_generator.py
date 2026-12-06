@@ -115,7 +115,8 @@ REBUILD_WEEKS_MAX = 16
 PLAN_GENERATION = 7
 #: The oldest generation whose weeks the engine still holds to: key sessions served from
 #: session types (generation 1). A version written before it is written anew by the
-#: planner's next pass (`redline.analysis.cycle_choice.regenerated`).
+#: planner's next pass (`redline.analysis.cycle_choice.regenerated`), and so is a recovery
+#: or a rebuild written before `PLAN_GENERATION`: the athlete chose neither.
 OLDEST_GENERATION = 1
 #: The Monday a slot's turns count weeks from.
 TURNS_FROM = dt.date(2001, 1, 1)
@@ -901,8 +902,8 @@ def recovery(template: Recovery, inputs: Inputs) -> Trame:
         weeks.append(Week(label, PlanPhase.RECOVERY, False, _km(volume),
                           _km(volume * template.long_run_share_max), 0,
                           strength=strength_week(template.strength_of(index))))
-    return Trame(CycleKind.RECOVERY, f"recovery-{template.distance_km_max:g}", "",
-                 tuple(weeks), (), (), inputs, generation=PLAN_GENERATION)
+    return Trame(CycleKind.RECOVERY, template.slug, "", tuple(weeks), (), (), inputs,
+                 generation=PLAN_GENERATION)
 
 
 def recovery_extension(template: Recovery, inputs: Inputs) -> Trame:
@@ -912,8 +913,8 @@ def recovery_extension(template: Recovery, inputs: Inputs) -> Trame:
     week = Week(inputs.origin, PlanPhase.RECOVERY, False, _km(volume),
                 _km(volume * template.long_run_share_max), 0,
                 strength=strength_week(template.strength[-1]))
-    return Trame(CycleKind.RECOVERY, f"recovery-{template.distance_km_max:g}", "", (week,), (),
-                 (), inputs, generation=PLAN_GENERATION)
+    return Trame(CycleKind.RECOVERY, template.slug, "", (week,), (), (), inputs,
+                 generation=PLAN_GENERATION)
 
 
 def rebuild(template: Rebuild, inputs: Inputs) -> Trame:
