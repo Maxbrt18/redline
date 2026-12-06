@@ -115,6 +115,26 @@ def _bound(frame: Frame) -> Week:
     return before[-1] if before else frame.week
 
 
+def _recovery_errors(week: Week, live: list[dict], before: dict[str, dict], where: str,
+                     tail: str) -> list[str]:
+    """A recovery week runs easy: no long run, and no run past the longest of its week."""
+    problems = []
+    for session in live:
+        old = before.get(session["id"])
+        if session.get("workout") == session_kinds.LONG:
+            if old is None or old.get("workout") != session_kinds.LONG:
+                problems.append(f"{where}.{session['id']}: a recovery week has no long run, "
+                                "only easy runs" + tail)
+            continue
+        distance, longest = _distance(session), week.run_km_max
+        if (longest is not None and session.get("workout") in session_kinds.RUN
+                and distance is not None and distance > longest + EPSILON_KM
+                and (old is None or (_distance(old) or 0) < distance)):
+            problems.append(f"{where}.{session['id']}: a run of {distance:g} km, above the "
+                            f"{longest:g} km a recovery run reaches" + tail)
+    return problems
+
+
 def errors(frame: Frame, revision: dict, previous: dict | None) -> list[str]:
     """Why the revision does not hold to its week; empty when it does."""
     week, version = frame.week, frame.version
@@ -145,8 +165,10 @@ def errors(frame: Frame, revision: dict, previous: dict | None) -> list[str]:
             and (held is None or volume > held)):
         beyond(OverrideTarget.VOLUME, volume, bound.volume_km, inputs.ramp_max_pct,
                f".volume_target_km {volume:g} km")
+    if week.phase == PlanPhase.RECOVERY:
+        problems += _recovery_errors(week, live, before, where, tail)
     for session in live:
-        if session.get("workout") != session_kinds.LONG:
+        if session.get("workout") != session_kinds.LONG or week.phase == PlanPhase.RECOVERY:
             continue
         distance, old = _distance(session), before.get(session["id"])
         if (distance is not None and distance > bound.long_run_km + EPSILON_KM

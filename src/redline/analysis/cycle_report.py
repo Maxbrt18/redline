@@ -39,7 +39,7 @@ from redline.model.intensity import Rendered
 from redline.model.pacing import Pacing
 from redline.model.plan_generator import Key, Trame, Week
 from redline.model.progression import Dose
-from redline.model.vocabulary import CycleKind, GeneralLevel, KeyRole, PaceDomain
+from redline.model.vocabulary import CycleKind, GeneralLevel, KeyRole, PaceDomain, PlanPhase
 
 from . import calibration, critical_speed, cycle_inputs, fitness_report
 
@@ -115,8 +115,7 @@ def week_line(week: Week, trame: Trame, pacing: Pacing) -> str:
     return text.WEEK.format(
         week=week.label, phase=text.PHASES[week.phase], deload=text.DELOAD if week.deload else "",
         volume=week.volume_km,
-        long_run=text.RACE_WEEK if not week.long_run_km else
-        text.LONG_RUN.format(km=week.long_run_km),
+        runs=text.week_runs(week.long_run_km, week.run_km_max, week.phase == PlanPhase.RECOVERY),
         segment=segment, keys=text.KEYS.format(keys=listed) if listed else "")
 
 

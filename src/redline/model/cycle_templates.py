@@ -398,8 +398,8 @@ RECOVERY = Schema("[[recovery]]", [
                "base and no rule holds quality"),
     _range("volume_pct", float, 0, 150, note="% of the highest weekly volume held"),
     field("run_minutes_max", float, minimum=10, maximum=240,
-          note="the longest run of a recovery week, in minutes at the easy pace"),
-    field("long_run_share_max", float, minimum=0, maximum=1),
+          note="the longest run of a recovery week, in minutes at the easy pace: a recovery "
+               "week has no long run"),
     field("strength", list, minimum=1, maximum=8,
           item=field("week", dict, schema=_strength_schema("[[recovery]].strength")),
           note="the strength of each week after the race, the last one held after it"),
@@ -750,9 +750,9 @@ class Recovery:
     #: The fewest weeks it lasts when the athlete's signals are clean.
     early_weeks: int
     volume_pct: Range
-    #: The longest run of a week, in minutes at the easy pace.
+    #: The longest run of a week, in minutes at the easy pace: a recovery week has no
+    #: long run.
     run_minutes_max: float
-    long_run_share_max: float
     #: The strength of each week after the race; the last one holds after it.
     strength: tuple[StrengthPlan, ...] = (NO_STRENGTH,)
 
@@ -815,8 +815,7 @@ class CycleTemplates:
             min(planned, _whole(line(short.early_weeks, long.early_weeks))),
             Range(line(short.volume_pct.low, long.volume_pct.low),
                   line(short.volume_pct.high, long.volume_pct.high)),
-            line(short.run_minutes_max, long.run_minutes_max),
-            line(short.long_run_share_max, long.long_run_share_max), short.strength)
+            line(short.run_minutes_max, long.run_minutes_max), short.strength)
 
     def general_at(self, level: GeneralLevel) -> General | None:
         return next((template for template in self.general if template.level == level), None)
@@ -975,7 +974,7 @@ def parse(text: str, source: Path) -> CycleTemplates:
         tuple(_general(item, week, formats) for item in payload[CycleKind.GENERAL]),
         tuple(Recovery(float(item["distance_km"]), Range.of(item["weeks"]),
                        int(item["early_weeks"]), Range.of(item["volume_pct"]),
-                       float(item["run_minutes_max"]), float(item["long_run_share_max"]),
+                       float(item["run_minutes_max"]),
                        tuple(_strength(week) for week in item["strength"]))
               for item in payload[CycleKind.RECOVERY]),
         _rebuild(payload[CycleKind.REBUILD][0]),

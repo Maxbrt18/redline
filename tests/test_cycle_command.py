@@ -158,6 +158,9 @@ def test_a_recovery_follows_the_last_race_run_and_a_rebuild_needs_none():
     lines = cycle_report.candidates(store(ran), TODAY, CycleKind.RECOVERY, None)
     assert lines[0].startswith("Récupération « recovery-10 »"), \
         "the race's effort distance, read from a distance said without its terrain"
+    weeks = [line for line in lines if line.startswith("  2030-W")]
+    assert weeks and all(", footings " in line and "SL" not in line for line in weeks), \
+        "a recovery week has easy runs, no long run"
     lines = cycle_report.candidates(store(), TODAY, CycleKind.REBUILD, None)
     assert lines[0].startswith("Reprise « rebuild »")
 

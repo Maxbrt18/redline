@@ -671,7 +671,6 @@ weeks = [1, 1]
 early_weeks = 1
 volume_pct = [50, 70]
 run_minutes_max = 60
-long_run_share_max = 0.25
 strength = [{ sessions = 1, dose = "minimal" }, { sessions = 1, dose = "reduced" }]
 
 [[recovery]]
@@ -680,7 +679,6 @@ weeks = [1, 2]
 early_weeks = 1
 volume_pct = [40, 60]
 run_minutes_max = 60
-long_run_share_max = 0.25
 strength = [{ sessions = 1, dose = "minimal" }, { sessions = 1, dose = "reduced" }]
 
 [[recovery]]
@@ -689,7 +687,6 @@ weeks = [2, 3]
 early_weeks = 1
 volume_pct = [30, 50]
 run_minutes_max = 60
-long_run_share_max = 0.25
 strength = [{ sessions = 1, dose = "minimal" }, { sessions = 1, dose = "reduced" }]
 
 [[recovery]]
@@ -698,7 +695,6 @@ weeks = [3, 4]
 early_weeks = 2
 volume_pct = [20, 40]
 run_minutes_max = 60
-long_run_share_max = 0.25
 strength = [{ sessions = 1, dose = "minimal" }, { sessions = 1, dose = "reduced" }]
 
 # After a break, from half of the highest volume held (decided), at most 10 % a week.

@@ -112,7 +112,7 @@ REBUILD_WEEKS_MAX = 16
 #: generated from the same inputs, template and catalogue bumps it and writes its line in
 #: `redline.coach.fr.cycle.GENERATIONS`. A preparation written by an older generation asks
 #: for a replan (`redline.model.hypotheses`).
-PLAN_GENERATION = 7
+PLAN_GENERATION = 8
 #: The oldest generation whose weeks the engine still holds to: key sessions served from
 #: session types (generation 1). A version written before it is written anew by the
 #: planner's next pass (`redline.analysis.cycle_choice.regenerated`), and so is a recovery
@@ -272,6 +272,9 @@ class Week:
     segment: Segment | None = None
     #: None in a version generated before the trame said it.
     strength: StrengthWeek | None = None
+    #: The longest run of a recovery week, in km at the easy pace; None in any other week,
+    #: or without an easy pace.
+    run_km_max: float | None = None
 
 
 @dataclass(frozen=True)
@@ -889,6 +892,16 @@ def general(template: General, inputs: Inputs, catalogue: SessionTypes) -> Trame
                  generation=PLAN_GENERATION)
 
 
+def _recovery_week(template: Recovery, inputs: Inputs, label: str, volume: float,
+                   strength: StrengthPlan) -> Week:
+    """A week after a race: easy runs only, no long run, none longer than the template's
+    minutes at the easy pace."""
+    run_max = (_km(template.run_minutes_max * 60 / inputs.easy_pace_s)
+               if inputs.easy_pace_s else None)
+    return Week(label, PlanPhase.RECOVERY, False, _km(volume), 0.0, 0,
+                strength=strength_week(strength), run_km_max=run_max)
+
+
 def recovery(template: Recovery, inputs: Inputs) -> Trame:
     """The weeks after a race: no quality session, a volume back within its band."""
     held = max(inputs.held_km, inputs.start_km)
@@ -898,10 +911,8 @@ def recovery(template: Recovery, inputs: Inputs) -> Trame:
         position = index / max(count - 1, 1)
         pct = template.volume_pct.low + (template.volume_pct.high - template.volume_pct.low) \
             * position
-        volume = held * pct / 100
-        weeks.append(Week(label, PlanPhase.RECOVERY, False, _km(volume),
-                          _km(volume * template.long_run_share_max), 0,
-                          strength=strength_week(template.strength_of(index))))
+        weeks.append(_recovery_week(template, inputs, label, held * pct / 100,
+                                    template.strength_of(index)))
     return Trame(CycleKind.RECOVERY, template.slug, "", tuple(weeks), (), (), inputs,
                  generation=PLAN_GENERATION)
 
@@ -910,9 +921,7 @@ def recovery_extension(template: Recovery, inputs: Inputs) -> Trame:
     """One more week of a recovery whose morning trace stays above its base: no quality
     session, the top of its volume band."""
     volume = max(inputs.held_km, inputs.start_km) * template.volume_pct.high / 100
-    week = Week(inputs.origin, PlanPhase.RECOVERY, False, _km(volume),
-                _km(volume * template.long_run_share_max), 0,
-                strength=strength_week(template.strength[-1]))
+    week = _recovery_week(template, inputs, inputs.origin, volume, template.strength[-1])
     return Trame(CycleKind.RECOVERY, template.slug, "", (week,), (), (), inputs,
                  generation=PLAN_GENERATION)
 

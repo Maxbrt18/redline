@@ -42,10 +42,13 @@ RISK_TEXT = {
     "runs_above_days": "{value:g} sorties déclarées pour {reference:g} jours ouverts : la "
                        "semaine suit les jours",
 }
-WEEK = "  {week} {phase}{deload} : {volume:g} km, SL {long_run}{segment}{keys}"
+WEEK = "  {week} {phase}{deload} : {volume:g} km, {runs}{segment}{keys}"
+WEEK_LONG_RUN = "SL {long_run}"
 DELOAD = " (décharge)"
 RACE_WEEK = "course"
 LONG_RUN = "{km:g} km"
+RECOVERY_RUNS = "footings de {km:g} km au plus"
+RECOVERY_RUNS_FREE = "footings seulement"
 SEGMENT = " dont {km:g} km {intensity}"
 KEYS = " ; {keys}"
 KEY = "[{position}] {role}{workout} {dose} {intensity}"
@@ -150,6 +153,10 @@ GENERATIONS = {
        "égale en semaine allégée et à l'affûtage, sans excentrique à l'affûtage ni séance "
        "à moins de quatre jours de la course ; après une course, une activation puis une "
        "séance réduite",
+    8: "la récupération après une course n'a plus de sortie longue, seulement des footings "
+       "d'une heure au plus ; sa durée et son volume suivent la distance d'effort de la "
+       "course (son dénivelé compte), sur une ligne entre deux distances repères plutôt "
+       "que par tranche",
 }
 #: The vault's note of the version in force (`redline.storage.projector.project_cycle`).
 NOTE_HEADER = ("# Plan en cours\n\n"
@@ -162,6 +169,21 @@ NOTE_TABLE = ("\n| Semaine | Phase | Volume au plus | SL au plus | Qualités | S
 NOTE_ROW = "| {week} | {phase}{deload} | {volume:g} km | {long_run} | {qualities} | {keys} |\n"
 
 
+def long_run_cell(long_run_km: float, run_km_max: float | None, recovery: bool) -> str:
+    """A week's long run in words: its km, the race in race week, or a recovery week's
+    easy runs and the longest of them."""
+    if recovery:
+        return RECOVERY_RUNS.format(km=run_km_max) if run_km_max is not None \
+            else RECOVERY_RUNS_FREE
+    return LONG_RUN.format(km=long_run_km) if long_run_km else RACE_WEEK
+
+
+def week_runs(long_run_km: float, run_km_max: float | None, recovery: bool) -> str:
+    """What a week's line says of its runs: its long run, or a recovery week's easy runs."""
+    cell = long_run_cell(long_run_km, run_km_max, recovery)
+    return cell if recovery else WEEK_LONG_RUN.format(long_run=cell)
+
+
 def generation_changes(frozen: int, engine: int) -> str:
     """What the generations after `frozen`, up to `engine`, change, oldest first."""
     return " ; ".join(GENERATIONS[generation] for generation in range(frozen + 1, engine + 1))
@@ -170,16 +192,17 @@ def generation_changes(frozen: int, engine: int) -> str:
 def note(kind: str, level: str, version: int, cause: str, weeks: list[tuple],
          race: tuple[str, object] | None) -> str:
     """The vault's note of the version in force: `weeks` holds, for each week, its label,
-    phase, deload, volume, long run, qualities and key sessions in words."""
+    phase, deload, volume, long run, longest recovery run, qualities and key sessions in
+    words."""
     title = KINDS[kind] + (f" « {LEVELS[level]} »" if level else "")
     text = NOTE_HEADER + NOTE_CYCLE.format(title=title, version=version, cause=CAUSES[cause],
                                            start=weeks[0][0], end=weeks[-1][0])
     if race is not None:
         text += NOTE_RACE.format(race=race[0], on=race[1])
     text += NOTE_TABLE
-    for week, phase, deload, volume, long_run, qualities, keys in weeks:
+    for week, phase, deload, volume, long_run, run_max, qualities, keys in weeks:
         text += NOTE_ROW.format(week=week, phase=PHASES[phase], deload=DELOAD if deload else "",
                                 volume=volume,
-                                long_run=LONG_RUN.format(km=long_run) if long_run else RACE_WEEK,
+                                long_run=long_run_cell(long_run, run_max, phase == "recovery"),
                                 qualities=qualities, keys=keys or "—")
     return text
