@@ -91,7 +91,8 @@ def compute(store, plan: dict, week: str, request: week_days.Request, today: dt.
                          long_run_weekdays=week_settings.long_run_weekdays(
                              week_settings.in_force(store.week_settings(), today),
                              parameters.long_run_weekdays),
-                         pain_signal=signal),
+                         pain_signal=signal,
+                         placement=program.placement if program else strength_program.FREE),
         rest_days=frozenset(dt.date.fromisoformat(session["date"]) for session in sessions
                             if session["workout"] == "rest"),
         settled=frozenset(session["id"] for session in sessions

@@ -1,6 +1,11 @@
 # The strength program of the fictional athlete (`redline.model.program`), version 1.
 version = 1
 
+[placement]
+gap_days = { strength = 2 }
+not_eve_of_demanding = true
+share_day_with = ["easy"]
+
 [[exercise]]
 slug = "box-drop-single"
 name = "Box drop unipodal"
@@ -262,7 +267,6 @@ title = "Renfo, séance unique"
 rule = "Arrête 2 répétitions avant l'échec. Si la zone surveillée parle : version isométrique."
 duration_min = 30
 status = "active"
-min_gap_h = { strength = 48 }
 exercises = [
   "warmup-a",
   { exercise = "glute-bridge-single", dose = { measure = "time", sets = 1, seconds = 20, side = "each", rest_s = 15 } },
@@ -295,7 +299,6 @@ title = "Renfo B, descente & excentrique"
 rule = "Jamais à l'échec. La progression vient du tempo et de la hauteur, jamais de la charge."
 duration_min = 30
 status = "retired"
-min_gap_h = { strength = 48, long = 48 }
 exercises = [
   "warmup-b",
   "bulgarian-split-squat",

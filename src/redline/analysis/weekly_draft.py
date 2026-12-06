@@ -378,6 +378,7 @@ def frame(store: Any, week: str, today: dt.date) -> Frame | None:
     if version is None or bound is None:
         return None
     book = rulebook.current()
+    program = _program()
     parameters = book.parameters
     before = _previous(store, week)
     easy = [session for session in before if session.get("workout") == session_kinds.EASY]
@@ -407,8 +408,9 @@ def frame(store: Any, week: str, today: dt.date) -> Frame | None:
                              week_settings.in_force(store.week_settings(), dates[0]),
                              parameters.long_run_weekdays),
                          rest_before_long=runs is not None and rule.qualities(runs) <= 1,
-                         hard_before_long=runs is None or runs >= rule.hard_apart_from_runs),
-        _program(), race,
+                         hard_before_long=runs is None or runs >= rule.hard_apart_from_runs,
+                         placement=program.placement if program else strength_program.FREE),
+        program, race,
         cycle_model.firsts_due(version.trame, week, cycle_inputs.firsts_done(store)), runs,
         rule.short_jog_km(runs, version.trame.hypotheses.easy_pace_s),
         _work_paces(version.keys_of(week), version.trame, pacing),

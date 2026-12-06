@@ -12,6 +12,21 @@
 # stop 1 to 2 short of failure, which lengthens recovery (Moran-Navarro et al. 2017).
 version = 1
 
+# ------------------------------------------------------------------ placement
+#
+# Never the day before a demanding session: a strength session leaves a residual fatigue
+# that impairs the running that follows for hours to days, up to 48 h (Doma et al. 2017,
+# Sports Med 47). The same day as an easy run, after it: without recovery between the
+# two, strength gains less than with 6 or 24 h (Robineau et al. 2016), and the order
+# within a day does not change the aerobic gain (Murlasits et al. 2018). Two days between
+# two strength sessions (convention). Sharing a day with a demanding session is left out:
+# no trial compares it with the easy day in runners (convention, the prudent side for the
+# run).
+[placement]
+gap_days = { strength = 2 }
+not_eve_of_demanding = true
+share_day_with = ["easy"]
+
 # ------------------------------------------------------------------ exercises
 
 [[exercise]]

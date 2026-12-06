@@ -258,17 +258,27 @@ def test_two_real_hard_days_in_a_row_are_refused_but_easy_jogs_are_not():
         weekly_plan.validate(plan(hard))
 
 
-def test_a_routine_keeps_the_gap_its_note_declares():
-    """strength-b.md declares `min_gap_h: {strength: 48, long: 48}`."""
-    with pytest.raises(SchemaError, match="routine b less than 48 h from a long session"):
-        weekly_plan.validate(plan([
-            session("lun-sl", "2026-08-03", "long"),
-            session("mar-b", "2026-08-04", "strength", routine="b"),
-        ]), today=dt.date(2026, 8, 3))
+def test_strength_keeps_the_placement_its_program_declares():
+    """The fixture's `[placement]`: two days between strength sessions, never the eve of a
+    demanding session, the same day as an easy one only."""
+    today = dt.date(2026, 8, 3)
+    with pytest.raises(SchemaError, match="on the eve of a demanding day"):
+        weekly_plan.validate(plan([session("mar-a", "2026-08-04", "strength", routine="a"),
+                                   session("mer-sl", "2026-08-05", "long")]), today=today)
+    with pytest.raises(SchemaError, match="on the day of demanding session"):
+        weekly_plan.validate(plan([session("mer-sl", "2026-08-05", "long"),
+                                   session("mer-a", "2026-08-05", "strength", routine="a")]),
+                             today=today)
+    with pytest.raises(SchemaError, match="1 day\\(s\\) from strength"):
+        weekly_plan.validate(plan([session("lun-a", "2026-08-03", "strength", routine="a"),
+                                   session("mar-a", "2026-08-04", "strength", routine="a")]),
+                             today=today)
     assert weekly_plan.validate(plan([
-        session("lun-sl", "2026-08-03", "long"),
-        session("mer-b", "2026-08-05", "strength", routine="b"),
-    ]), today=dt.date(2026, 8, 3))
+        session("lun-ef", "2026-08-03", "easy"),
+        session("lun-a", "2026-08-03", "strength", routine="a"),
+        session("mer-sl", "2026-08-05", "long"),
+        session("jeu-a", "2026-08-06", "strength", routine="a"),
+    ]), today=today)
 
 
 def test_due_gate_is_exposed_only_when_due():

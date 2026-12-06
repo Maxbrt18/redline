@@ -601,6 +601,14 @@ class StrengthTrait(StrEnum):
     ISOMETRIC = "isometric"
 
 
+class StrengthCompanion(StrEnum):
+    """What a strength session may share a day with (`program.Placement`): an easy session,
+    or a demanding one (a key session, a long run, a race)."""
+
+    EASY = "easy"
+    DEMANDING = "demanding"
+
+
 class CycleVersionState(StrEnum):
     """Where a version of a cycle stands (`cycle_versions.state`): proposed to the athlete,
     the one in force, replaced by a newer version, a proposal left untaken, or ended by

@@ -10,6 +10,8 @@ engine's `strength.default.toml` as a whole; `version` says which format it foll
 - `[[routine]]` -- a session: its title, the rule printed at the foot of its card, and the
   ORDER of its exercises, each one a slug or a slug with the dose this routine prescribes
   instead.
+- `[placement]` -- where a strength session may go in a week, read the same way by the
+  plan's gate and by the reorganisation's search (`Placement.breaches`).
 
 WHERE A DOSE LIVES. On the exercise, because this is not a movement library: it is one
 athlete's prescriptions. A routine may override a dose when it deliberately prescribes
@@ -21,7 +23,9 @@ no code reads.
 
 from __future__ import annotations
 
+import datetime as dt
 import tomllib
+from collections.abc import Container, Iterable
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
@@ -32,7 +36,7 @@ from .errors import ConfigError
 from .notes import NoteError
 from .progression import STRENGTH_FAMILIES, exercise_lineage_schema
 from .schema import Schema, SchemaError, field
-from .vocabulary import StrengthTrait
+from .vocabulary import StrengthCompanion, StrengthTrait
 
 DEFAULT = Path(__file__).with_name("strength.default.toml")
 INSTANCE_NAME = "strength.toml"
@@ -94,15 +98,80 @@ ROUTINE_SCHEMA = Schema("[[routine]]", [
     field("variants", dict, required=False,
           note="the declared variants, e.g. degraded"),
     field("status", str, required=False, choices=STATUSES, default="active"),
-    field("min_gap_h", dict, required=False,
-          note="minimum gap in hours from other sessions, by type: {long: 48}"),
+])
+
+PLACEMENT_SCHEMA = Schema("[placement]", [
+    field("gap_days", dict,
+          note="the fewest days between a strength session and a session of each planned "
+               "kind, either way: {strength = 2}"),
+    field("not_eve_of_demanding", bool,
+          note="never the day before a demanding session"),
+    field("share_day_with", list, item=field("companion", str, choices=tuple(StrengthCompanion)),
+          note="the sessions a strength session may share a day with, after them"),
 ])
 
 DECLARATION = Schema(INSTANCE_NAME, [
     field("version", int),
+    field("placement", dict, schema=PLACEMENT_SCHEMA),
     field("exercise", list, minimum=1, item=field("exercise", dict)),
     field("routine", list, minimum=1, item=field("routine", dict)),
 ])
+
+
+@dataclass(frozen=True)
+class Placed:
+    """A session of a week as a placement rule reads it."""
+
+    id: str
+    date: dt.date
+    workout: str
+    demanding: bool
+
+
+@dataclass(frozen=True)
+class Placement:
+    """Where a strength session may go: the gaps by kind, the eve of a demanding session,
+    the sessions it may share a day with. Day by day, as the plan is."""
+
+    gap_days: tuple[tuple[str, int], ...]
+    not_eve_of_demanding: bool
+    share_day_with: frozenset[StrengthCompanion]
+
+    def breaches(self, sessions: Iterable[Placed], hard_days: Iterable[dt.date] = (),
+                 judged: Container[str] | None = None) -> list[str]:
+        """Each rule a strength session of `sessions` breaks, named; `hard_days` are days
+        demanding outside the plan, such as another sport the athlete declared. With
+        `judged`, only those strength sessions are judged: one already done stays as it
+        went."""
+        placed = list(sessions)
+        hard = {*hard_days, *(other.date for other in placed if other.demanding)}
+        gaps = dict(self.gap_days)
+        problems: list[str] = []
+        for one in placed:
+            if one.workout != session_kinds.STRENGTH or (judged is not None
+                                                         and one.id not in judged):
+                continue
+            for other in placed:
+                if other is one:
+                    continue
+                days = abs((other.date - one.date).days)
+                gap = gaps.get(other.workout)
+                if gap is not None and days < gap and (other.workout != one.workout
+                                                       or (judged is not None
+                                                       and other.id not in judged)
+                                                       or one.id < other.id):
+                    problems.append(f"strength {one.id} {days} day(s) from {other.workout} "
+                                    f"{other.id}, at least {gap}")
+                if other.date == one.date and other.workout != session_kinds.STRENGTH:
+                    companion = (StrengthCompanion.DEMANDING if other.demanding
+                                 else StrengthCompanion.EASY)
+                    if companion not in self.share_day_with:
+                        problems.append(f"strength {one.id} on the day of {companion} "
+                                        f"session {other.id}")
+            if self.not_eve_of_demanding and one.date + dt.timedelta(days=1) in hard:
+                problems.append(f"strength {one.id} on the eve of a demanding day "
+                                f"({one.date + dt.timedelta(days=1)})")
+        return problems
 
 # An entry of `exercises:` is a slug, or a slug plus the dose this session
 # prescribes instead. Kept out of SESSION_SCHEMA because it is the one field
@@ -202,9 +271,13 @@ class Prescription:
                 "dose": self.dose.human(), "rest_s": self.dose.rest_s}
 
 
+#: What a program built in code places by: no rule at all.
+FREE = Placement((), False, frozenset(StrengthCompanion))
+
+
 class Program:
-    def __init__(self, exercises: dict, sessions: dict) -> None:
-        self.exercises, self.sessions = exercises, sessions
+    def __init__(self, exercises: dict, sessions: dict, placement: Placement = FREE) -> None:
+        self.exercises, self.sessions, self.placement = exercises, sessions, placement
 
     def session(self, key: str) -> dict:
         if key not in self.sessions:
@@ -362,12 +435,14 @@ def parse(text: str, source: Path) -> Program:
         routine = clean["slug"]
         if routine in sessions:
             problems.append(f"routine {routine!r} declared twice")
-        gaps = clean.get("min_gap_h") or {}
-        problems += [f"routine {routine}: min_gap_h expects {{planned type: hours}} "
-                     f"({kind}: {hours})" for kind, hours in gaps.items()
-                     if kind not in session_kinds.PLANNED or type(hours) is not int or hours < 1]
         sessions[routine] = clean
-    found = Program(exercises, sessions)
+    raw = payload["placement"]
+    problems += [f"[placement].gap_days expects {{planned kind: days}} ({kind}: {days})"
+                 for kind, days in raw["gap_days"].items()
+                 if kind not in session_kinds.PLANNED or type(days) is not int or days < 1]
+    placement = Placement(tuple(sorted(raw["gap_days"].items())), raw["not_eve_of_demanding"],
+                          frozenset(StrengthCompanion(item) for item in raw["share_day_with"]))
+    found = Program(exercises, sessions, placement)
     for routine in sessions:
         try:
             found.prescriptions(routine)

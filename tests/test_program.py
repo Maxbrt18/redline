@@ -22,7 +22,7 @@ from redline.model.program import (
     parse,
 )
 from redline.model.schema import SchemaError
-from redline.model.vocabulary import StrengthTrait
+from redline.model.vocabulary import StrengthCompanion, StrengthTrait
 
 VAULT = VAULT_ROOT
 
@@ -158,8 +158,13 @@ ROUTINE = ('[[routine]]\nslug = "r"\ntitle = "Renfo"\nrule = "ArrÃªte avant l\'Ã
            'exercises = [{exercises}]\n')
 
 
+PLACEMENT = ('[placement]\ngap_days = { strength = 2 }\nnot_eve_of_demanding = true\n'
+             'share_day_with = ["easy"]\n')
+
+
 def declaration(*exercises: str, routine: str = '"calf"', version: int = 1) -> str:
-    return f"version = {version}\n" + "".join(exercises) + ROUTINE.format(exercises=routine)
+    return (f"version = {version}\n" + PLACEMENT + "".join(exercises)
+            + ROUTINE.format(exercises=routine))
 
 
 def test_the_engine_program_is_served_without_an_instance_file(tmp_path):
@@ -189,6 +194,19 @@ def test_an_instance_program_replaces_the_engine_one_as_a_whole(tmp_path):
 def test_a_broken_declaration_is_refused_by_name(text, expected):
     with pytest.raises(ProgramError, match=expected):
         parse(text, Path("strength.toml"))
+
+
+def test_a_gap_names_a_planned_kind():
+    text = declaration(EXERCISE.format(slug="calf", extra="")).replace(
+        "strength = 2", "swimming = 2")
+    with pytest.raises(ProgramError, match="swimming: 2"):
+        parse(text, Path("strength.toml"))
+
+
+def test_the_placement_is_read_as_declared(program):
+    assert program.placement.gap_days == (("strength", 2),)
+    assert program.placement.not_eve_of_demanding
+    assert program.placement.share_day_with == {StrengthCompanion.EASY}
 
 
 def test_a_plyometric_exercise_makes_its_routine_an_impact(program):
