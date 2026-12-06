@@ -22,7 +22,7 @@ from redline.model.program import (
     parse,
 )
 from redline.model.schema import SchemaError
-from redline.model.vocabulary import StrengthCompanion, StrengthTrait
+from redline.model.vocabulary import StrengthCompanion, StrengthDose, StrengthTrait
 
 VAULT = VAULT_ROOT
 
@@ -160,10 +160,12 @@ ROUTINE = ('[[routine]]\nslug = "r"\ntitle = "Renfo"\nrule = "ArrÃªte avant l\'Ã
 
 PLACEMENT = ('[placement]\ngap_days = { strength = 2 }\nnot_eve_of_demanding = true\n'
              'share_day_with = ["easy"]\n')
+SERVE = ('[serve]\nfull = "r"\nreduced = "r"\nminimal = "r"\n'
+         '[habits]\nplyometrics_per_week = 1\nreintroduce_after_days = 14\n')
 
 
 def declaration(*exercises: str, routine: str = '"calf"', version: int = 1) -> str:
-    return (f"version = {version}\n" + PLACEMENT + "".join(exercises)
+    return (f"version = {version}\n" + PLACEMENT + SERVE + "".join(exercises)
             + ROUTINE.format(exercises=routine))
 
 
@@ -218,3 +220,29 @@ def test_a_plyometric_exercise_makes_its_routine_an_impact(program):
 def test_the_program_declares_the_lineages_of_its_exercises(program):
     assert program.lineages["plyometrics"]["family"] == "strength-contacts"
     assert "bulgarian-split-squat" not in program.lineages
+
+
+def test_each_dose_class_is_served_with_a_routine(program):
+    assert program.serve == {StrengthDose.FULL: "a", StrengthDose.REDUCED: "a",
+                             StrengthDose.MINIMAL: "assimilation"}
+    assert program.habits.plyometrics_per_week == 1
+    assert program.habits.reintroduce_after_days == 14
+    assert program.carrying("a", program_module.DAMAGING) == ["bulgarian-split-squat",
+                                                              "plyometrics"]
+
+
+@pytest.mark.parametrize("serve,expected", [
+    ('full = "r"\nreduced = "r"\n', "minimal"),
+    ('full = "r"\nreduced = "r"\nminimal = "gone"\n', "'gone' is not an active routine"),
+])
+def test_a_dose_class_without_an_active_routine_is_refused(serve, expected):
+    text = declaration(EXERCISE.format(slug="calf", extra="")).replace(
+        'full = "r"\nreduced = "r"\nminimal = "r"\n', serve)
+    with pytest.raises(ProgramError, match=expected):
+        parse(text, Path("strength.toml"))
+
+
+def test_a_minimal_routine_never_jumps_nor_lengthens_under_load():
+    text = declaration(EXERCISE.format(slug="calf", extra='traits = ["eccentric"]'))
+    with pytest.raises(ProgramError, match="routine r keeps calf, plyometric or eccentric"):
+        parse(text, Path("strength.toml"))

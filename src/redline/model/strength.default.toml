@@ -27,6 +27,29 @@ gap_days = { strength = 2 }
 not_eve_of_demanding = true
 share_day_with = ["easy"]
 
+# ------------------------------------------------------------------ serving
+
+# The routine each dose class of the cycle templates is served with. A reduced session is
+# the full routine at one set fewer everywhere, the load kept: strength holds on a reduced
+# volume as long as the intensity stays (Spiering et al. 2021, J Strength Cond Res
+# 35:1449). A minimal session keeps the activation and drops the damage:
+# isometric holds only, no jump, no eccentric.
+[serve]
+full = "runner"
+reduced = "runner"
+minimal = "activation"
+
+# One session a week keeps the plyometrics: combined training carries the effect, the
+# plyometrics alone do not (Llanos-Lagos et al. 2024); one exposure a week is a
+# convention. After 14 days without strength, the first session comes back reduced and
+# without eccentric or plyometric work: a first eccentric bout protects the next ones from
+# damage for about three weeks after a light bout, longer after a maximal one (McHugh
+# 2003, Scand J Med Sci Sports 13:88); 14 days sits under the shortest protection
+# (convention).
+[habits]
+plyometrics_per_week = 1
+reintroduce_after_days = 14
+
 # ------------------------------------------------------------------ exercises
 
 [[exercise]]

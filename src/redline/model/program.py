@@ -12,6 +12,10 @@ engine's `strength.default.toml` as a whole; `version` says which format it foll
   instead.
 - `[placement]` -- where a strength session may go in a week, read the same way by the
   plan's gate and by the reorganisation's search (`Placement.breaches`).
+- `[serve]` -- the routine each dose class of the cycle templates (`StrengthDose`) is
+  served with: the one link between the method and this catalogue.
+- `[habits]` -- how the draft spreads the week's strength: the sessions that keep the
+  plyometrics, and the days without strength after which a session is reintroduced.
 
 WHERE A DOSE LIVES. On the exercise, because this is not a movement library: it is one
 athlete's prescriptions. A routine may override a dose when it deliberately prescribes
@@ -25,7 +29,7 @@ from __future__ import annotations
 
 import datetime as dt
 import tomllib
-from collections.abc import Container, Iterable
+from collections.abc import Container, Iterable, Mapping
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
@@ -36,7 +40,7 @@ from .errors import ConfigError
 from .notes import NoteError
 from .progression import STRENGTH_FAMILIES, exercise_lineage_schema
 from .schema import Schema, SchemaError, field
-from .vocabulary import StrengthCompanion, StrengthTrait
+from .vocabulary import StrengthCompanion, StrengthDose, StrengthTrait
 
 DEFAULT = Path(__file__).with_name("strength.default.toml")
 INSTANCE_NAME = "strength.toml"
@@ -110,9 +114,28 @@ PLACEMENT_SCHEMA = Schema("[placement]", [
           note="the sessions a strength session may share a day with, after them"),
 ])
 
+SERVE_SCHEMA = Schema("[serve]", [
+    field(str(dose), str, pattern=formats.SLUG,
+          note=f"the routine a {dose} strength session is served with")
+    for dose in StrengthDose
+])
+
+HABITS_SCHEMA = Schema("[habits]", [
+    field("plyometrics_per_week", int, minimum=0, maximum=7,
+          note="the strength sessions of a week that keep their plyometrics, the first ones"),
+    field("reintroduce_after_days", int, minimum=1, maximum=90,
+          note="the days without a strength session after which the next one is served "
+               "reduced, without eccentric or plyometric exercises"),
+])
+
+#: What the draft avoids in a session served minimal or reintroduced.
+DAMAGING = frozenset({StrengthTrait.PLYOMETRIC, StrengthTrait.ECCENTRIC})
+
 DECLARATION = Schema(INSTANCE_NAME, [
     field("version", int),
     field("placement", dict, schema=PLACEMENT_SCHEMA),
+    field("serve", dict, schema=SERVE_SCHEMA),
+    field("habits", dict, schema=HABITS_SCHEMA),
     field("exercise", list, minimum=1, item=field("exercise", dict)),
     field("routine", list, minimum=1, item=field("routine", dict)),
 ])
@@ -275,9 +298,24 @@ class Prescription:
 FREE = Placement((), False, frozenset(StrengthCompanion))
 
 
+@dataclass(frozen=True)
+class Habits:
+    """How the draft spreads a week's strength (`[habits]`)."""
+
+    plyometrics_per_week: int = 1
+    reintroduce_after_days: int = 14
+
+
+HABITS = Habits()
+
+
 class Program:
-    def __init__(self, exercises: dict, sessions: dict, placement: Placement = FREE) -> None:
+    def __init__(self, exercises: dict, sessions: dict, placement: Placement = FREE,
+                 serve: Mapping[StrengthDose, str] | None = None,
+                 habits: Habits = HABITS) -> None:
         self.exercises, self.sessions, self.placement = exercises, sessions, placement
+        #: The routine of each dose class; None: a program built in code serves nothing.
+        self.serve, self.habits = serve, habits
 
     def session(self, key: str) -> dict:
         if key not in self.sessions:
@@ -293,6 +331,11 @@ class Program:
     def traits(self, slug: str) -> frozenset[StrengthTrait]:
         return frozenset(StrengthTrait(trait)
                          for trait in self.exercises.get(slug, {}).get("traits") or ())
+
+    def carrying(self, key: str, traits: Iterable[StrengthTrait]) -> list[str]:
+        """The routine's exercises that carry one of `traits`, in order."""
+        wanted = frozenset(traits)
+        return [slug for slug in self.slugs(key) if self.traits(slug) & wanted]
 
     def impact(self, key: str, drop: tuple[str, ...] = ()) -> bool:
         """Whether the routine still jumps or lands once `drop` is taken out of it."""
@@ -442,12 +485,23 @@ def parse(text: str, source: Path) -> Program:
                  if kind not in session_kinds.PLANNED or type(days) is not int or days < 1]
     placement = Placement(tuple(sorted(raw["gap_days"].items())), raw["not_eve_of_demanding"],
                           frozenset(StrengthCompanion(item) for item in raw["share_day_with"]))
-    found = Program(exercises, sessions, placement)
+    serve = {StrengthDose(dose): routine for dose, routine in payload["serve"].items()}
+    habits = Habits(**payload["habits"])
+    found = Program(exercises, sessions, placement, serve, habits)
     for routine in sessions:
         try:
             found.prescriptions(routine)
         except NoteError as exc:
             problems.append(str(exc))
+    for dose, routine in serve.items():
+        if routine not in sessions or sessions[routine]["status"] != "active":
+            problems.append(f"[serve].{dose}: {routine!r} is not an active routine")
+    minimal = serve[StrengthDose.MINIMAL]
+    if minimal in sessions and not problems:
+        damaging = found.carrying(minimal, DAMAGING)
+        if damaging:
+            problems.append(f"[serve].minimal: routine {minimal} keeps "
+                            f"{', '.join(damaging)}, plyometric or eccentric")
     for slug, exercise in exercises.items():
         family = (exercise.get("progression") or {}).get("family")
         measure = exercise["dose"]["measure"]

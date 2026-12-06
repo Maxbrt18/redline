@@ -37,7 +37,7 @@ from redline.model.progression import (
     VetoKind,
     default,
 )
-from redline.model.vocabulary import PlanPhase
+from redline.model.vocabulary import PlanPhase, StrengthDose
 
 from . import ledger
 from .progression import arbitrate, propose
@@ -102,6 +102,10 @@ def vetoes(store: Any, book: rulebook.Rulebook, week: str, today: dt.date) -> tu
         found.append(Veto(VetoKind.TAPER, "taper", f"{week} in the taper of its preparation"))
     if held is not None and (held.deload or version.kind in LOW_KINDS):
         found.append(Veto(VetoKind.ASSIMILATION, "n2", f"{week} planned low by its cycle"))
+    elif (held is not None and held.strength is not None
+          and held.strength.dose != StrengthDose.FULL):
+        found.append(Veto(VetoKind.ASSIMILATION, "strength",
+                          f"{week} serves its strength {held.strength.dose}"))
     return tuple(found)
 
 

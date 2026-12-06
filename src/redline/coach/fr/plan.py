@@ -202,3 +202,9 @@ PAIN_RULES_UNREADABLE = ("Règles n3 et n4 : lecture du registre impossible ({na
 DRAFT_TEST = "Test 1 200 m puis 3 600 m à fond"
 DRAFT_EVIDENCE = "draft:{week} écrit par le moteur depuis la version du cycle"
 DRAFT_REASON = "Brouillon du moteur pour {week}, dans les bornes de la version du cycle."
+DRAFT_STRENGTH_BACK = ("Renfo : dernière séance faite le {day:%d/%m}, la première de la semaine "
+                       "revient réduite, sans excentrique ni pliométrie.")
+DRAFT_STRENGTH_FIRST = ("Renfo : aucune séance faite dans le registre, la première de la semaine "
+                        "arrive réduite, sans excentrique ni pliométrie.")
+DRAFT_DROPPED = ("Placement : {sessions} sans place dans les jours de la semaine, retiré du "
+                 "brouillon.")

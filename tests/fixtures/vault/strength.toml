@@ -6,6 +6,15 @@ gap_days = { strength = 2 }
 not_eve_of_demanding = true
 share_day_with = ["easy"]
 
+[serve]
+full = "a"
+reduced = "a"
+minimal = "assimilation"
+
+[habits]
+plyometrics_per_week = 1
+reintroduce_after_days = 14
+
 [[exercise]]
 slug = "box-drop-single"
 name = "Box drop unipodal"

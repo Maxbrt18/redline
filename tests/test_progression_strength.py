@@ -414,3 +414,19 @@ def test_a_week_its_cycle_plans_low_vetoes_a_rise():
                                      progression_strength.vetoes(store, book, deload, today)}
     assert VetoKind.ASSIMILATION not in {veto.kind for veto in
                                          progression_strength.vetoes(store, book, build, today)}
+
+
+def test_a_week_serving_its_strength_below_full_vetoes_a_rise():
+    from redline.model.plan_generator import StrengthWeek
+    from redline.model.vocabulary import StrengthDose
+
+    def store(dose):
+        week = Week("2031-W10", PlanPhase.DEVELOPMENT, False, 40.0, 12.0, 3,
+                    strength=StrengthWeek(1, dose))
+        return SimpleNamespace(cycle_for_week=lambda label: SimpleNamespace(
+            kind=CycleKind.PREPARATION, week=lambda label: week))
+
+    book, today = rulebook.current(), dt.date(2031, 3, 1)
+    [veto] = progression_strength.vetoes(store(StrengthDose.REDUCED), book, "2031-W10", today)
+    assert veto.kind == VetoKind.ASSIMILATION and veto.rule == "strength"
+    assert progression_strength.vetoes(store(StrengthDose.FULL), book, "2031-W10", today) == ()

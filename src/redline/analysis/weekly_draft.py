@@ -13,11 +13,18 @@ The draft is a whole revision (`weekly_plan.REVISION_SCHEMA`), from arguments on
   shaped on leave beside its key sessions and its long run (as many as the week before had
   for a version that does not say them), one of them the short jog its runs ask for; the
   week's reminder rides on one of them;
-- the strength sessions of the week before, on the same weekdays;
+- the strength the trame gives the week (`plan_generator.StrengthWeek`): as many
+  sessions, each the routine the strength program serves its dose class with
+  (`program.Program.serve`), reduced at one set fewer, the exercises of the traits the
+  phase drops left out, the plyometrics kept in the first sessions its habits allow; none
+  in the days before the race the taper keeps free; after days without strength in the
+  ledger, the first one reduced and without eccentric or plyometric work. A version
+  generated before the trame said strength, or a program without `[serve]`, carries the
+  strength sessions of the week before, on the same weekdays;
 - every session placed on the athlete's days by the reorganisation's search
   (`redline.analysis.reorganize`): the same filters, the same ranking, the shape of the
   week read from each key session's role. A session the days cannot hold is left out, an
-  easy run first.
+  easy run first, then the last strength session, and the evidence names it.
 
 A key session's distance is estimated: its work at the middle of its rendered pace band
 (`redline.model.pacing`), at the easy pace without one, its recoveries at the easy pace,
@@ -29,7 +36,7 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from redline.coach.fr import plan as text
@@ -49,7 +56,7 @@ from redline.model import program as strength_program
 from redline.model import race as race_model
 from redline.model.pacing import Pacing
 from redline.model.plan_generator import Key, Trame, Week
-from redline.model.program import Program
+from redline.model.program import DAMAGING, Program
 from redline.model.progression import Dose
 from redline.model.session_types import SessionTypes
 from redline.model.vocabulary import (
@@ -58,11 +65,13 @@ from redline.model.vocabulary import (
     SessionPriority,
     SessionStatus,
     SlotRole,
+    StrengthDose,
+    StrengthTrait,
 )
 from redline.model.week_days import Request
 from redline.model.weekly_plan import active
 
-from . import cycle_inputs, cycle_report, reorganize
+from . import cycle_inputs, cycle_report, ledger, reorganize
 
 #: A key session's warm-up and cool-down, in km.
 AROUND_KEY_KM = 4.0
@@ -74,6 +83,7 @@ EASY_MIN_KM = 4.0
 KEY_DAYS = (1, 3, 5)
 EASY_DAYS = (0, 2, 4, 5, 1, 3)
 LONG_DAY = 6
+STRENGTH_DAYS = (0, 3, 2, 4)
 #: What a drafted run comes from: the cycle version, which `current-plan.md` projects.
 SOURCES = ("[[current-plan]]",)
 
@@ -112,6 +122,20 @@ class Frame:
     #: in the week, in s/km, from its domain and its seconds: the middle of its rendered
     #: band; None without one, and the segment is estimated at the easy pace.
     segment_pace: Callable[[PaceDomain, float | None], float | None] = lambda _d, _s: None
+    #: The last day a strength session may go: the taper keeps the days before the race
+    #: free of it; None: any day of the week.
+    strength_until: dt.date | None = None
+    #: The last strength session the ledger holds before the week, if any.
+    last_strength: dt.date | None = None
+    #: The ledger shows no strength session for the program's `reintroduce_after_days`:
+    #: the first one of the week comes back reduced, without damage.
+    reintroduce: bool = False
+
+    @property
+    def serves_strength(self) -> bool:
+        """Whether the week's strength comes from the trame rather than the week before."""
+        return (self.bound.strength is not None and self.program is not None
+                and self.program.serve is not None)
 
 
 @dataclass(frozen=True)
@@ -284,6 +308,10 @@ def _sessions(frame: Frame) -> list[dict]:
                 for session in sessions if session["workout"] == workout]
     for session, transition in zip(carriers, frame.firsts, strict=False):
         session["transition"] = transition
+    if frame.serves_strength:
+        sessions += [_strength(frame, index, served)
+                     for index, served in enumerate(_strength_served(frame))]
+        return sessions
     for session in frame.strength:
         moved = dt.date.fromisoformat(session["date"]) + dt.timedelta(days=7)
         sessions.append({key: value for key, value in session.items()
@@ -293,36 +321,103 @@ def _sessions(frame: Frame) -> list[dict]:
     return sessions
 
 
-def _placed(frame: Frame, sessions: list[dict]) -> list[dict]:
+def _strength_served(frame: Frame) -> list[dict]:
+    """What each strength session of the week serves, in the week's order: its title,
+    its routine and its modulation (`weekly_plan.STRENGTH_SPEC_SCHEMA`)."""
+    week, program = frame.bound.strength, frame.program
+    assert week is not None and program is not None and program.serve is not None
+    if frame.strength_until is not None and frame.strength_until < iso_week.monday(frame.week):
+        return []
+    plyometrics = program.habits.plyometrics_per_week
+    served = []
+    for index in range(week.sessions):
+        back = index == 0 and frame.reintroduce
+        dose = (StrengthDose.REDUCED if back and week.dose == StrengthDose.FULL
+                else week.dose)
+        routine = program.serve[dose]
+        avoided = set(week.drop_traits) | (set(DAMAGING) if back else set())
+        if (StrengthTrait.PLYOMETRIC not in avoided
+                and program.carrying(routine, (StrengthTrait.PLYOMETRIC,))):
+            if plyometrics > 0:
+                plyometrics -= 1
+            else:
+                avoided.add(StrengthTrait.PLYOMETRIC)
+        spec: dict = {"half_dose": True} if dose == StrengthDose.REDUCED else {}
+        drop = program.carrying(routine, avoided)
+        if drop:
+            spec["drop"] = drop
+        served.append({"title": program.session(routine)["title"], "routine": routine,
+                       "strength": spec})
+    return served
+
+
+def _strength(frame: Frame, index: int, served: dict) -> dict:
+    return {"id": f"{frame.week.lower()}-strength-{index + 1}", "title": served["title"],
+            "date": _day(frame.week, STRENGTH_DAYS[index % len(STRENGTH_DAYS)]),
+            "kind": session_kinds.family(session_kinds.STRENGTH),
+            "workout": session_kinds.STRENGTH, "routine": served["routine"],
+            "status": SessionStatus.PLANNED,
+            "demanding": session_kinds.BY_SLUG[session_kinds.STRENGTH].demanding,
+            "priority": SessionPriority.SUPPORT, "strength": served["strength"],
+            "sources": list(SOURCES)}
+
+
+def _in_order(frame: Frame, sessions: list[dict]) -> list[dict]:
+    """The strength sessions the search kept, each serving in date order what the week
+    serves in its order: the reintroduced one and the plyometrics go first wherever the
+    search put them."""
+    if not frame.serves_strength:
+        return sessions
+    kept = sorted((session for session in sessions
+                   if session["workout"] == session_kinds.STRENGTH),
+                  key=lambda session: (session["date"], session["id"]))
+    dressed = {session["id"]: {**session, **served}
+               for session, served in zip(kept, _strength_served(frame), strict=False)}
+    return [dressed.get(session["id"], session) for session in sessions]
+
+
+def _placed(frame: Frame, sessions: list[dict]) -> tuple[list[dict], list[dict]]:
     """The sessions on the athlete's days, as the reorganisation's best variant puts
-    them; the ones it leaves out are dropped."""
+    them, and the ones it leaves out."""
     roles = {key.position: key.slot_role for key in frame.keys if key.slot_role is not None}
-    found = reorganize.reorganise(reorganize.items(
+    searched = reorganize.items(
         sessions, [], frame.program,
         roles={session["id"]: roles[session["key_position"]] for session in sessions
-               if session.get("key_position") in roles}),
-                                  iso_week.dates(frame.week), iso_week.monday(frame.week),
-                                  frame.request, frame.rules)
+               if session.get("key_position") in roles})
+    if frame.strength_until is not None:
+        searched = [replace(item, latest=frame.strength_until) if item.strength
+                    else item for item in searched]
+    found = reorganize.reorganise(searched, iso_week.dates(frame.week),
+                                  iso_week.monday(frame.week), frame.request, frame.rules)
     if not found.variants:
-        return sessions
+        return sessions, []
     best = found.variants[0]
     placement, dropped = dict(best.placement), set(best.dropped)
-    return [{**session, "date": placement[session["id"]].isoformat()}
-            if session["id"] in placement else session
-            for session in sessions if session["id"] not in dropped]
+    return ([{**session, "date": placement[session["id"]].isoformat()}
+             if session["id"] in placement else session
+             for session in sessions if session["id"] not in dropped],
+            [session for session in sessions if session["id"] in dropped])
 
 
 def draft(frame: Frame, stamp: str) -> dict:
     """The week's draft, as a first revision written at `stamp`."""
-    sessions = sorted(_placed(frame, _sessions(frame)), key=lambda session: (session["date"],
-                                                                              session["id"]))
+    placed, dropped = _placed(frame, _sessions(frame))
+    sessions = sorted(_in_order(frame, placed),
+                      key=lambda session: (session["date"], session["id"]))
     runs = [session for session in sessions if session["kind"] == "run"]
     volume = round(min(frame.bound.volume_km,
                        sum(session.get("distance_target_km") or 0 for session in runs)), 1)
-    evidence = text.DRAFT_EVIDENCE.format(week=frame.week)
+    evidence = [text.DRAFT_EVIDENCE.format(week=frame.week)]
+    if frame.serves_strength and frame.reintroduce and any(
+            session["workout"] == session_kinds.STRENGTH for session in sessions):
+        evidence.append(text.DRAFT_STRENGTH_BACK.format(day=frame.last_strength)
+                        if frame.last_strength is not None else text.DRAFT_STRENGTH_FIRST)
+    if dropped:
+        evidence.append(text.DRAFT_DROPPED.format(sessions=", ".join(
+            f"{session['title']} ({session['id']})" for session in dropped)))
     revision: dict = {
         "revision": 1, "computed_at": stamp, "reason": text.DRAFT_REASON.format(week=frame.week),
-        "evidence": [evidence], "constraints": [], "sessions": sessions,
+        "evidence": evidence, "constraints": [], "sessions": sessions,
     }
     if runs:
         revision["volume_target_km"] = max(volume, 1.0)
@@ -394,6 +489,18 @@ def frame(store: Any, week: str, today: dt.date) -> Frame | None:
     if goal is not None and iso_week.of(goal.on) == week:
         distance = goal.distance_km or (goal.goal.distance_km if goal.goal else 0.0)
         race = (goal.on, float(distance), goal.name or session_labels.name(session_kinds.RACE))
+    strength = bound.strength
+    until = None
+    if strength is not None and strength.last_days_before_race and goal is not None:
+        latest = goal.on - dt.timedelta(days=strength.last_days_before_race)
+        until = latest if latest <= dates[-1] else None
+    last = None
+    if strength is not None and program is not None:
+        last = max((row.date for row in ledger.parse_ledger(store)
+                    if row.type == session_kinds.STRENGTH and row.date < dates[0]), default=None)
+    back = (program is not None and strength is not None
+            and (last is None
+                 or (dates[0] - last).days >= program.habits.reintroduce_after_days))
     return Frame(
         week, bound, tuple(version.keys_of(week)),
         dict(cycle_inputs.lineages(store, book, today)), session_types.load(paths.vault_root()),
@@ -414,4 +521,4 @@ def frame(store: Any, week: str, today: dt.date) -> Frame | None:
         cycle_model.firsts_due(version.trame, week, cycle_inputs.firsts_done(store)), runs,
         rule.short_jog_km(runs, version.trame.hypotheses.easy_pace_s),
         _work_paces(version.keys_of(week), version.trame, pacing),
-        _segment_pace(pacing, version.trame, week))
+        _segment_pace(pacing, version.trame, week), until, last, back)
