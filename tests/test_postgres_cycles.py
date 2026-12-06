@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from conftest import CATALOGUE, reset_database
 from writes import write
 
-from redline.model import commands, cycle_templates, session_types
+from redline.model import commands, cycle_templates, paths, session_types
 from redline.model import plan_generator as generator
 from redline.model.vocabulary import CycleCause, CycleKind, GeneralLevel
 from redline.service.postgres_state import PostgresStateStore
@@ -514,3 +514,45 @@ def test_a_preparation_older_than_the_engine_holds_is_replanned_with_its_levers(
                                                            old.trame.levers)
     assert all(key.session_type is not None for key in found.trame.keys
                if key.role not in ("test", "first"))
+
+
+def _ran(store, distance_km=150):
+    """A race run on the Sunday before 2030-W10: past the vault's last anchor, two weeks."""
+    for state in ("active", "run"):
+        write(store, commands.DEADLINE_UPSERT, {
+            "deadline_key": "long", "due_on": dt.date(2030, 3, 3), "item": "Long",
+            "fact_owner": "test", "kind": "race", "priority": "b", "race_state": state,
+            "athlete_label": "Long", "context": {"distance_km": distance_km}})
+
+
+def _older_recovery(weeks: int, origin: str) -> generator.Trame:
+    """A recovery an older engine wrote, `weeks` long."""
+    import dataclasses
+    vault = cycle_templates.load(paths.vault_root())
+    template = dataclasses.replace(vault.recovery_after(150),
+                                   weeks=cycle_templates.Range(weeks, weeks))
+    trame = generator.recovery(template, _inputs(origin))
+    return dataclasses.replace(trame, generation=6)
+
+
+def test_a_recovery_an_older_engine_wrote_longer_takes_the_weeks_now_written(store):
+    _ran(store)
+    old = _apply(store, _older_recovery(4, "2030-W11"), CycleCause.TRANSITION, race_key="long")
+    assert old.last_week == "2030-W14"
+    PostgresStateStore(store.database).materialize_intelligence(NOW)
+    found = store.active_cycle()
+    assert (found.cycle_key, found.version, found.cause) == (old.cycle_key, 2,
+                                                               CycleCause.REPLAN)
+    [week] = found.trame.weeks
+    assert (week.label, week.long_run_km) == ("2030-W12", 0), "two weeks from W11, no long run"
+    assert store.cycle_for_week("2030-W11").id == old.id, "the week run stays where it was"
+
+
+def test_a_recovery_the_running_engine_has_closed_gives_way_to_the_general(store):
+    _ran(store)
+    old = _apply(store, _older_recovery(3, "2030-W10"), CycleCause.TRANSITION, race_key="long")
+    assert old.last_week == "2030-W12"
+    PostgresStateStore(store.database).materialize_intelligence(NOW)
+    found = store.active_cycle()
+    assert found.kind == CycleKind.GENERAL and found.cycle_key != old.cycle_key
+    assert (found.cause, found.trame.weeks[0].label) == (CycleCause.TRANSITION, "2030-W12")

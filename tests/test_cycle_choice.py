@@ -106,9 +106,30 @@ def test_a_rebuild_written_anew_keeps_its_weeks_from_the_week_after_today():
     assert all(week.strength is not None for week in found.weeks)
 
 
-def test_a_recovery_that_would_not_hold_the_same_weeks_is_left_as_it_is():
+def test_a_recovery_without_its_race_is_left_as_it_is():
     old = _older(generator.recovery(RECOVERY, _inputs("2030-W11")))
     unknown = dataclasses.replace(_version(old), race_key="race-gone")
     assert cycle_choice.regenerated(STORE, unknown, TODAY) is None, "no race to follow"
-    shorter = _version(dataclasses.replace(old, weeks=old.weeks[:1]))
-    assert cycle_choice.regenerated(STORE, shorter, TODAY) is None, "it ends this week"
+    assert not cycle_choice.ended(STORE, unknown, TODAY)
+
+
+def test_a_recovery_of_another_length_takes_the_weeks_the_running_engine_writes():
+    longer = dataclasses.replace(RECOVERY, weeks=cycle_templates.Range(4, 4))
+    old = _version(_older(generator.recovery(longer, _inputs("2030-W11"))))
+    assert old.last_week == "2030-W14"
+    found = cycle_choice.regenerated(STORE, old, TODAY)
+    assert found is not None
+    assert [week.label for week in found.weeks] == ["2030-W12"], "two weeks now, from W11"
+    assert not cycle_choice.ended(STORE, old, TODAY)
+
+
+def test_a_recovery_the_running_engine_has_already_closed_gives_way_to_the_general():
+    old = _version(_older(generator.recovery(RECOVERY, _inputs("2030-W10"))))
+    assert [week.label for week in old.trame.weeks] == ["2030-W10", "2030-W11"]
+    longer = dataclasses.replace(old, trame=dataclasses.replace(
+        old.trame, weeks=(*old.trame.weeks, dataclasses.replace(old.trame.weeks[-1],
+                                                                label="2030-W12"))))
+    assert cycle_choice.regenerated(STORE, longer, TODAY) is None, "no week after today"
+    assert cycle_choice.ended(STORE, longer, TODAY)
+    current = _version(generator.recovery(RECOVERY, _inputs("2030-W10")))
+    assert not cycle_choice.ended(STORE, current, TODAY), "written by the running engine"

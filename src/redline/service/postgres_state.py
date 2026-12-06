@@ -944,6 +944,9 @@ class PostgresStateStore(StateStore):
             today, templates, first=not store.has_cycle_in(connection),
             sore=pain_rules.sore(rows, daily, zones, today),
             clean=pain_rules.clean(rows, daily, zones, today))
+        if transition is None and before is not None and cycle_choice.ended(store, before,
+                                                                             today):
+            transition = cycle_transitions.general_after(templates)
         if transition is not None:
             trame = cycle_transitions.trame(transition, templates,
                                             cycle_inputs.inputs(store, templates, today),

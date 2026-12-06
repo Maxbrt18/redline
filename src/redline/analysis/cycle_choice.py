@@ -1,6 +1,7 @@
 """The trames the coach writes: a preparation proposed to the athlete, and a new level of
 the general preparation; and the trame the planner writes anew for a version older than
-the engine holds (`regenerated`, when `stale` says so).
+the engine holds (`regenerated`, when `stale` says so), or the end of a recovery the
+running engine would already have closed (`ended`).
 
 A proposal is a candidate of the active goal's preparation, generated from the real state
 (`redline.analysis.cycle_inputs`), and starts the week after today: before its window
@@ -107,14 +108,14 @@ def regenerated(store: Any, active: CycleVersion, today: dt.date) -> Trame | Non
     with its template, candidate, levers and level: a preparation to its race, from its
     first week if it has not started, a general block at its level; a recovery or a
     rebuild from its own first week and the inputs frozen with it, so that each week keeps
-    its place in the cycle, of which the weeks from the week after today. None when the
-    trame would leave weeks unheld (the race's week passed, or the race moved later), or
-    a recovery or a rebuild would not hold the same weeks."""
+    its place in the cycle, of which the weeks from the week after today, however many.
+    None when the trame would leave weeks unheld (the race's week passed, or the race
+    moved later), or a recovery or a rebuild would hold no week after today (`ended`)."""
     templates = cycle_templates.load(paths.vault_root())
     catalogue = session_types.load(paths.vault_root())
     inputs = cycle_inputs.inputs(store, templates, today)
     if active.kind in RESUMED:
-        return _resumed(active, _rewritten(store, active, templates), inputs.origin)
+        return _resumed(_rewritten(store, active, templates), inputs.origin)
     if active.kind == CycleKind.GENERAL:
         general = templates.general_at(active.level or templates.default_level)
         if general is None:
@@ -165,13 +166,21 @@ def _extension(active: CycleVersion, recovery: cycle_templates.Recovery) -> bool
         and int(recovery.weeks.low) > 1)
 
 
-def _resumed(active: CycleVersion, trame: Trame | None, origin: str) -> Trame | None:
-    """The weeks of `trame` from `origin` on, when they are the weeks the active version
-    holds from there; the weeks before stay with the version they were run in."""
+def _resumed(trame: Trame | None, origin: str) -> Trame | None:
+    """The weeks of `trame` from `origin` on, however many: the weeks before stay with the
+    version they were run in. None when none is left."""
     if trame is None:
         return None
     weeks = tuple(week for week in trame.weeks if week.label >= origin)
-    held = [week.label for week in active.trame.weeks if week.label >= origin]
-    if not weeks or [week.label for week in weeks] != held:
-        return None
-    return replace(trame, weeks=weeks)
+    return replace(trame, weeks=weeks) if weeks else None
+
+
+def ended(store: Any, active: CycleVersion, today: dt.date) -> bool:
+    """Whether a recovery an older engine wrote is over as the running engine writes it:
+    generated again from its own first week, it holds no week after today. The general
+    preparation then follows it, as on its last day."""
+    if active.kind != CycleKind.RECOVERY or not stale(active):
+        return False
+    trame = _rewritten(store, active, cycle_templates.load(paths.vault_root()))
+    following = iso_week.shift(iso_week.of(today), 1)
+    return trame is not None and all(week.label < following for week in trame.weeks)

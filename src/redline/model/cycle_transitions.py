@@ -106,6 +106,11 @@ def _general(templates: CycleTemplates, cause: CycleCause = CycleCause.TRANSITIO
     return Transition(CycleKind.GENERAL, cause, level=level or templates.default_level)
 
 
+def general_after(templates: CycleTemplates) -> Transition:
+    """The general preparation at its default level, as on a cycle's last day."""
+    return _general(templates)
+
+
 def next_cycle(active: CycleVersion | None, races: Sequence[Race], breaks: Sequence[Break],
                standing: Standing, today: dt.date, templates: CycleTemplates, *,
                first: bool = False, sore: bool = False,
