@@ -1,17 +1,28 @@
 """A whole program, loaded from the fictional test vault.
 
-These tests read `coaching/exercises/` and `coaching/workouts/` of the vault the
-suite runs on, as the service would. A note broken by hand fails the suite instead
-of failing on Saturday morning -- which is the entire point of having a schema.
+These tests read the `strength.toml` of the vault the suite runs on, as the service
+would. A declaration broken by hand fails the suite instead of failing on Saturday
+morning -- which is the entire point of having a schema.
 """
+
+from pathlib import Path
 
 import pytest
 from conftest import VAULT_ROOT
 
+from redline.model import program as program_module
 from redline.model.dose import Dose
 from redline.model.notes import NoteError
-from redline.model.program import EXERCISE_SCHEMA, SESSION_SCHEMA, Program, load
+from redline.model.program import (
+    EXERCISE_SCHEMA,
+    ROUTINE_SCHEMA,
+    Program,
+    ProgramError,
+    load,
+    parse,
+)
 from redline.model.schema import SchemaError
+from redline.model.vocabulary import StrengthTrait
 
 VAULT = VAULT_ROOT
 
@@ -128,13 +139,64 @@ def test_an_unknown_session_names_the_ones_that_exist(program):
         program.prescriptions("c")
 
 
-def test_an_exercise_note_missing_its_dose_is_refused():
+def test_an_exercise_missing_its_dose_is_refused():
     with pytest.raises(SchemaError, match="field 'dose' missing"):
-        EXERCISE_SCHEMA.validate({"type": "exercise", "name": "Mollet"}, "x.md")
+        EXERCISE_SCHEMA.validate({"slug": "mollet", "name": "Mollet"}, "x")
 
 
-def test_a_session_without_exercises_is_refused():
-    problems = SESSION_SCHEMA.errors(
-        {"type": "workout", "title": "T", "rule": "une règle assez longue",
-         "exercises": [], "routine": "x"}, "renfo-x.md")
-    assert problems == ["renfo-x.md: field 'exercises': length 0, minimum 1"]
+def test_a_routine_without_exercises_is_refused():
+    problems = ROUTINE_SCHEMA.errors(
+        {"slug": "x", "title": "T", "rule": "une règle assez longue", "exercises": []}, "x")
+    assert problems == ["x: field 'exercises': length 0, minimum 1"]
+
+
+# ---------------------------------------------------------------- the declaration
+
+EXERCISE = ('[[exercise]]\nslug = "{slug}"\nname = "Mollet tendu"\n'
+            'dose = {{ measure = "reps", sets = 2, reps = 10 }}\n{extra}\n')
+ROUTINE = ('[[routine]]\nslug = "r"\ntitle = "Renfo"\nrule = "Arrête avant l\'échec."\n'
+           'exercises = [{exercises}]\n')
+
+
+def declaration(*exercises: str, routine: str = '"calf"', version: int = 1) -> str:
+    return f"version = {version}\n" + "".join(exercises) + ROUTINE.format(exercises=routine)
+
+
+def test_the_engine_program_is_served_without_an_instance_file(tmp_path):
+    found = load(tmp_path)
+    assert program_module.location(tmp_path) == program_module.DEFAULT
+    assert found.sessions and all(found.prescriptions(key) for key in found.sessions)
+
+
+def test_an_instance_program_replaces_the_engine_one_as_a_whole(tmp_path):
+    (tmp_path / "strength.toml").write_text(
+        declaration(EXERCISE.format(slug="calf", extra="")), encoding="utf-8")
+    assert sorted(load(tmp_path).exercises) == ["calf"]
+
+
+@pytest.mark.parametrize("text,expected", [
+    (declaration(EXERCISE.format(slug="calf", extra=""), version=2), "version 2"),
+    (declaration(EXERCISE.format(slug="calf", extra=""), EXERCISE.format(slug="calf", extra="")),
+     "exercise 'calf' declared twice"),
+    (declaration(EXERCISE.format(slug="calf", extra=""), routine='"other"'),
+     "exercise 'other' not found"),
+    (declaration(EXERCISE.format(slug="calf", extra='traits = ["springy"]')), "springy"),
+    (declaration(EXERCISE.format(
+        slug="calf", extra='progression = { family = "strength-time", '
+                           'seconds = { minimum = 10, maximum = 30, step = 5 } }')),
+     "family strength-time does not follow a reps dose"),
+])
+def test_a_broken_declaration_is_refused_by_name(text, expected):
+    with pytest.raises(ProgramError, match=expected):
+        parse(text, Path("strength.toml"))
+
+
+def test_a_plyometric_exercise_makes_its_routine_an_impact(program):
+    assert StrengthTrait.PLYOMETRIC in program.traits("plyometrics")
+    assert program.impact("a")
+    assert not program.impact("a", drop=("plyometrics",))
+
+
+def test_the_program_declares_the_lineages_of_its_exercises(program):
+    assert program.lineages["plyometrics"]["family"] == "strength-contacts"
+    assert "bulgarian-split-squat" not in program.lineages

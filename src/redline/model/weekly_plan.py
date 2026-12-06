@@ -26,7 +26,6 @@ from . import (
     typography,
 )
 from . import program as strength_program
-from .notes import NoteError
 from .program import GATE_SCHEMA as STRENGTH_GATE_SCHEMA
 from .schema import Schema, SchemaError, field
 from .vocabulary import (
@@ -691,7 +690,7 @@ def _spacing_errors(sessions: list[dict], prefix: str) -> list[str]:
     """The gaps each strength routine declares (`min_gap_h`), checked day by day."""
     try:
         routines = strength_program.load(paths.vault_root()).sessions
-    except NoteError:
+    except strength_program.ProgramError:
         return []   # the program error itself is reported by _strength_program_errors
     active = [s for s in sessions if s["status"] != SessionStatus.CANCELLED]
     problems, seen = [], set()

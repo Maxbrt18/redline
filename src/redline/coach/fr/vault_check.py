@@ -119,11 +119,11 @@ CAPABILITIES_COUNT = "{capabilities} capacité(s)"
 
 LINEAGES = "lignées de progression du renfo"
 
-NO_LINEAGE = "aucune lignée déclarée dans [progression] de rulebook.toml"
+NO_LINEAGE = "aucun exercice de strength.toml ne déclare de lignée (progression)"
 
-UNLISTED_SHEETS = "{count} fiche(s) active(s) sans lignée : {sheets}"
+UNLISTED_SHEETS = "{count} exercice(s) actif(s) sans lignée : {sheets}"
 
-LINEAGES_COUNT = "{count} lignée(s), chacune sur sa fiche"
+LINEAGES_COUNT = "{count} lignée(s), chacune sur son exercice"
 
 CYCLE_TEMPLATES = "gabarits de cycles lisibles"
 

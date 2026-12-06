@@ -21,7 +21,6 @@ from redline.model import iso_week, paths, rulebook, week_days, week_settings, w
 from redline.model import notebook_views as views
 from redline.model import program as strength_program
 from redline.model.errors import InputError
-from redline.model.notes import NoteError
 from redline.model.vocabulary import SETTLED_STATUSES, SessionStatus
 from redline.model.weekly_plan import active, blocking_gates, validate
 
@@ -65,7 +64,7 @@ def pain_signal(store, today: dt.date) -> bool:
 def _program() -> strength_program.Program | None:
     try:
         return strength_program.load(paths.vault_root())
-    except NoteError:
+    except strength_program.ProgramError:
         return None
 
 

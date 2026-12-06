@@ -13,8 +13,7 @@ from redline.model import (
     paths,
 )
 from redline.model.errors import InputError
-from redline.model.notes import NoteError
-from redline.model.program import load
+from redline.model.program import ProgramError, load
 from redline.model.strength_tables import refresh, target
 
 
@@ -26,7 +25,7 @@ def main() -> None:
 
     try:
         program = load(paths.vault_root())
-    except NoteError as exc:
+    except ProgramError as exc:
         raise InputError(f"unreadable program:\n{exc}") from exc
 
     drifted = refresh(paths.vault_root(), program, check=args.check)

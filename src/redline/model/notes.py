@@ -68,8 +68,8 @@ def frontmatter(path: Path) -> dict:
 def read(path: Path, schema: Schema) -> dict:
     """Frontmatter validated against `schema`, or NoteError naming every problem.
 
-    The file NAME is the key: `coaching/exercises/calf-raise-bent.md` is the exercise
-    `calf-raise-bent`. One less field to keep in sync with itself.
+    The file NAME is the key: `coaching/capabilities/knee.md` is the capability `knee`.
+    One less field to keep in sync with itself.
     """
     data = frontmatter(path)
     try:

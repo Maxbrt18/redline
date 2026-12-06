@@ -277,7 +277,7 @@ def test_items_read_priority_minutes_and_gates_from_the_plan():
     ]
     gates = [{"id": "g", "due": "2030-03-07", "when": "before", "holds": ["b"],
               "question": "pas de trace ce matin ?", "on_fail": "EF"}]
-    program = Program({"jumps": {"impact": True}, "calf": {}},
+    program = Program({"jumps": {"traits": ["plyometric"]}, "calf": {}},
                       {"a": {"exercises": ["jumps", "calf"], "duration_min": 30,
                              "min_gap_h": {"strength": 48}}})
     expected = {"a": 3.0, "c": 6.0}
@@ -295,7 +295,7 @@ def test_items_read_priority_minutes_and_gates_from_the_plan():
 
 
 def test_a_routine_jumps_until_its_jumps_are_dropped():
-    program = Program({"jumps": {"impact": True}, "calf": {}},
+    program = Program({"jumps": {"traits": ["plyometric"]}, "calf": {}},
                       {"a": {"exercises": ["jumps", {"exercise": "calf", "dose": {}}]}})
     assert program.impact("a")
     assert not program.impact("a", ("jumps",))

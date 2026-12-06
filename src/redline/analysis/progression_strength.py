@@ -2,23 +2,23 @@
 
 The report renders them with the run lineages (`redline.analysis.progression_runs`).
 
-Read-only. A lineage is declared in `[progression]` of the instance's `rulebook.toml`,
-one per exercise sheet. Its exposures come from the strength reports (`strength_results`
-and the counts of `strength_sets`); its current dose is the sheet's `dose`, as the
-strength page serves it. The proposals are handed to the coach, who cites them: nothing
+Read-only. A lineage is declared on its exercise, in the strength program
+(`redline.model.program`), and cites the parameters of `[progression]` in the instance's
+`rulebook.toml`. Its exposures come from the strength reports (`strength_results` and the
+counts of `strength_sets`); its current dose is the exercise's `dose`, as the strength page
+serves it. The proposals are handed to the coach, who cites them: nothing
 here writes a dose, and nothing refuses a prescription.
 
 Every exposure is read against the dose its session served: the session the app was
 given is kept with the report (`strength_sessions.prescription`), each exercise with its
-typed slots and the sheet's load. A report kept without it is read against the sheet's
-dose of today.
+typed slots and the exercise's load. A report kept without it is read against the
+exercise's dose of today.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Sequence
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -26,9 +26,7 @@ from redline.coach.fr import progression as text
 from redline.model import iso_week, program, rulebook
 from redline.model.cycles import LOW_KINDS
 from redline.model.dose import Dose as SheetDose
-from redline.model.errors import ConfigError
 from redline.model.progression import (
-    STRENGTH_FAMILIES,
     Dose,
     Exposure,
     Family,
@@ -46,40 +44,17 @@ from .progression import arbitrate, propose
 from .progression_readings import strength_exposure
 
 
-@dataclass(frozen=True)
-class Coverage:
-    """How the declared lineages and the exercise sheets match."""
-
-    #: Lineages naming no exercise sheet.
-    missing: tuple[str, ...] = ()
-    #: Lineages whose family does not follow their sheet's measure: (slug, family, measure).
-    mismatched: tuple[tuple[str, str, str], ...] = ()
-    #: Active sheets no lineage follows.
-    unlisted: tuple[str, ...] = ()
-
-    @property
-    def refused(self) -> list[str]:
-        return ([f"lineage {slug}: no sheet coaching/exercises/{slug}.md" for slug in self.missing]
-                + [f"lineage {slug}: family {family} does not follow a {measure} dose"
-                   for slug, family, measure in self.mismatched])
+def declared(root: Path) -> tuple[Lineages, dict[str, dict]]:
+    """The rulebook's lineages joined by the exercise lineages of the strength program, and
+    the program's exercises keyed by slug. Raises ConfigError on either declaration."""
+    found = program.load(root)
+    return rulebook.load(root).progression.with_exercises(found.lineages), found.exercises
 
 
-def coverage(declared: Lineages, sheets: dict[str, dict]) -> Coverage:
-    """The exercise lineages against the sheets, keyed by slug (`program.load(...).exercises`);
-    a run or a fuelling lineage follows no sheet."""
-    missing, mismatched = [], []
-    for lineage in declared.exercises:
-        sheet = sheets.get(lineage.slug)
-        if sheet is None:
-            missing.append(lineage.slug)
-            continue
-        measure = sheet["dose"]["measure"]
-        if STRENGTH_FAMILIES.get(measure) != lineage.family:
-            mismatched.append((lineage.slug, lineage.family, measure))
-    followed = {lineage.slug for lineage in declared.lineages}
-    unlisted = tuple(slug for slug, sheet in sorted(sheets.items())
-                     if sheet.get("status") == "active" and slug not in followed)
-    return Coverage(tuple(missing), tuple(mismatched), unlisted)
+def unlisted(sheets: dict[str, dict]) -> tuple[str, ...]:
+    """The active exercises no lineage follows: reported, never refused."""
+    return tuple(slug for slug, sheet in sorted(sheets.items())
+                 if sheet.get("status") == "active" and not sheet.get("progression"))
 
 
 def current_dose(sheet: dict, slug: str) -> Dose | None:
@@ -145,18 +120,12 @@ def _arbitrated(proposals: list[Proposal], declared: Lineages,
 
 
 def proposals(store: Any, root: Path, today: dt.date, week: str | None = None) -> list[Proposal]:
-    """One proposal per declared lineage, in declaration order, for `week`.
-
-    Raises ConfigError when a lineage names no sheet, or a sheet of another measure.
-    """
+    """One proposal per declared exercise lineage, in declaration order, for `week`."""
     book = rulebook.load(root)
-    declared = book.progression
-    exercises = declared.exercises
+    lineages, sheets = declared(root)
+    exercises = lineages.exercises
     if not exercises:
         return []
-    sheets = program.load(root).exercises
-    if refused := coverage(declared, sheets).refused:
-        raise ConfigError("\n  - ".join(["[progression] of rulebook.toml:", *refused]))
     families = default()
     rows = ledger.parse_ledger(store)
     zones = [zone.slug for zone in ledger.pain_zones(store)]
@@ -169,7 +138,7 @@ def proposals(store: Any, root: Path, today: dt.date, week: str | None = None) -
                              exposures(rows, history, lineage.slug, current, zones),
                              current=current, vetoes=vetoed, today=today,
                              lookback_days=book.parameters.transition_lookback_days))
-    return _arbitrated(found, declared, families)
+    return _arbitrated(found, lineages, families)
 
 
 def exposures(rows: Sequence[ledger.Row], history: Sequence[dict], slug: str,
@@ -244,17 +213,16 @@ def report(store: Any, root: Path, today: dt.date, week: str | None = None) -> l
 
     book = rulebook.load(root)
     return [*render([*proposals(store, root, today, week),
-                     *run_proposals(store, book, today, week)], book.progression),
+                     *run_proposals(store, book, today, week)], declared(root)[0]),
             *render_reviews(reviews(store, book, followed(store, root)))]
 
 
 def followed(store: Any, root: Path) -> list[tuple[Lineage, list[Exposure]]]:
     """Each declared exercise lineage with its reports, for the tally of its steps."""
-    book = rulebook.load(root)
-    exercises = book.progression.exercises
+    lineages, sheets = declared(root)
+    exercises = lineages.exercises
     if not exercises:
         return []
-    sheets = program.load(root).exercises
     rows = ledger.parse_ledger(store)
     zones = [zone.slug for zone in ledger.pain_zones(store)]
     history = store.strength_history()

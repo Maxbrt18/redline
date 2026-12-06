@@ -591,6 +591,16 @@ class CycleKind(StrEnum):
     REBUILD = "rebuild"
 
 
+class StrengthTrait(StrEnum):
+    """What the plan reads of an exercise of the strength program (`redline.model.program`):
+    a plyometric one jumps or lands, an eccentric one loads the muscle as it lengthens, an
+    isometric one holds a position."""
+
+    PLYOMETRIC = "plyometric"
+    ECCENTRIC = "eccentric"
+    ISOMETRIC = "isometric"
+
+
 class CycleVersionState(StrEnum):
     """Where a version of a cycle stands (`cycle_versions.state`): proposed to the athlete,
     the one in force, replaced by a newer version, a proposal left untaken, or ended by

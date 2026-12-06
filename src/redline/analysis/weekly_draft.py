@@ -47,7 +47,6 @@ from redline.model import (
 from redline.model import cycles as cycle_model
 from redline.model import program as strength_program
 from redline.model import race as race_model
-from redline.model.notes import NoteError
 from redline.model.pacing import Pacing
 from redline.model.plan_generator import Key, Trame, Week
 from redline.model.program import Program
@@ -346,7 +345,7 @@ def _previous(store: Any, week: str) -> list[dict]:
 def _program() -> Program | None:
     try:
         return strength_program.load(paths.vault_root())
-    except NoteError:
+    except strength_program.ProgramError:
         return None
 
 

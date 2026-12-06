@@ -30,9 +30,6 @@ ADHERENCE = Path("coaching/adherence.md")
 #: How each correction is replayed: a scenario of the bench, code, or nothing.
 CORRECTIONS_REPLAY = Path("coaching/corrections-replay.json")
 STRENGTH = Path("coaching/strength.md")
-#: One note per kind of session or strength routine.
-WORKOUTS = Path("coaching/workouts")
-EXERCISES = Path("coaching/exercises")
 #: The reasoning behind each tracked capability; its score lives in PostgreSQL.
 CAPABILITIES = Path("coaching/capabilities")
 

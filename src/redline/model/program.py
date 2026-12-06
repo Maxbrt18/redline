@@ -1,35 +1,49 @@
-"""The strength program: what an exercise note holds, what a session holds.
+"""The strength program: the exercises an instance prescribes and the routines that order
+them, declared in one TOML file.
 
-Two note shapes, both already native to the vault (`coaching/capabilities/cap*.md`
-and `coaching/workouts/*.md` do the same thing):
+An instance declares its own `strength.toml` at its vault root, which replaces the
+engine's `strength.default.toml` as a whole; `version` says which format it follows.
 
-  - `coaching/exercises/<slug>.md` -- one movement as it is PRESCRIBED TO THE ATHLETE.
-    Frontmatter: the dose. Body: why it is there, with its sources. The file name
-    is the slug; there is no `slug:` field to keep in sync with itself.
-  - `coaching/workouts/renfo-*.md` -- a session: its title, the rule printed at
-    the foot of its card, and the ORDER of its exercises.
+- `[[exercise]]` -- one movement as it is PRESCRIBED TO THE ATHLETE: what its card prints,
+  its dose, the traits the plan reads (`StrengthTrait`), and the lineage the progression
+  engine follows on it (`progression`, an `exercise_lineage_schema` entry).
+- `[[routine]]` -- a session: its title, the rule printed at the foot of its card, and the
+  ORDER of its exercises, each one a slug or a slug with the dose this routine prescribes
+  instead.
 
-WHERE A DOSE LIVES. On the exercise, because these notes are not a movement
-library: they are one athlete's prescriptions. A session may override a dose when
-it deliberately prescribes something else -- assimilation week holds the soleus
-lunge for 45 s where the degraded version asks 30-45 s. One sentence, one
-mechanism, and the exception says it is one.
+WHERE A DOSE LIVES. On the exercise, because this is not a movement library: it is one
+athlete's prescriptions. A routine may override a dose when it deliberately prescribes
+something else; the exception says it is one.
 
-No code reads the body. That is the whole rule.
+Why an exercise is there, and its sources, is prose: it lives in the vault's notes, which
+no code reads.
 """
 
 from __future__ import annotations
 
+import tomllib
 from dataclasses import dataclass, replace
+from functools import lru_cache
 from pathlib import Path
 
-from . import formats, session_kinds, vault_layout
+from . import formats, session_kinds
 from .dose import DOSE_SCHEMA, Dose
-from .notes import NoteError, frontmatter, read_all
-from .schema import Schema, field
+from .errors import ConfigError
+from .notes import NoteError
+from .progression import STRENGTH_FAMILIES, exercise_lineage_schema
+from .schema import Schema, SchemaError, field
+from .vocabulary import StrengthTrait
 
+DEFAULT = Path(__file__).with_name("strength.default.toml")
+INSTANCE_NAME = "strength.toml"
+VERSION = 1
 STATUSES = ("active", "retired")
 WEEK = r"W\d{2}"
+
+
+class ProgramError(ConfigError):
+    """Unreadable or non-conforming strength program."""
+
 
 LOAD_SCHEMA = Schema("charge", [
     field("kg", float, minimum=0, maximum=100),
@@ -43,9 +57,10 @@ DISPLAY_FIELDS = [
     field("load", dict, required=False, schema=LOAD_SCHEMA),
 ]
 
-EXERCISE_SCHEMA = Schema("exercise", [
+EXERCISE_SCHEMA = Schema("[[exercise]]", [
+    field("slug", str, pattern=formats.SLUG,
+          note="the id the ledger and the strength reports keep: never renamed"),
     *DISPLAY_FIELDS,
-    field("type", str, choices=("exercise",)),
     field("name", str, minimum=3, maximum=90,
           note="as it prints on the card, readable at arm's length"),
     field("target", str, required=False, maximum=60,
@@ -58,37 +73,35 @@ EXERCISE_SCHEMA = Schema("exercise", [
     field("since", str, required=False, pattern=WEEK,
           note="ISO week it entered the program, e.g. W32"),
     field("status", str, required=False, choices=STATUSES, default="active"),
-    field("aliases", list, required=False, item=field("alias", str)),
-    field("tags", list, required=False, item=field("tag", str)),
-    field("impact", bool, required=False,
-          note="the exercise jumps or lands: a routine that keeps it weighs on the legs "
-               "like an impact, and is kept away from a demanding run"),
+    field("traits", list, required=False,
+          item=field("trait", str, choices=tuple(StrengthTrait)),
+          note="what the plan reads of the exercise: a plyometric one jumps or lands, and "
+               "weighs on the legs like an impact"),
+    field("progression", dict, required=False, schema=exercise_lineage_schema(),
+          note="the lineage the progression engine follows on this exercise"),
 ])
 
-# These keys are the shared contract of the workout notes and of any Obsidian base built
-# on them, so they are validated strictly here.
-SESSION_SCHEMA = Schema("session", [
-    field("type", str, choices=("workout",)),
+ROUTINE_SCHEMA = Schema("[[routine]]", [
+    field("slug", str, pattern=formats.SLUG,
+          note="the routine's id, the one the plan and the ledger cite"),
     field("title", str, note="the title printed at the top of the card"),
     field("rule", str, minimum=10, maximum=200,
           note=("the rule printed at the foot of the card -- what the athlete reads DURING the "
                 "session")),
     field("exercises", list, minimum=1, item=field("exercise", object),
           note="the slugs, IN ORDER (the order is not negotiable)"),
-    field("aliases", list, required=False, item=field("alias", str)),
-    field("capabilities", list, required=False, item=field("cap", str)),
     field("duration_min", int, required=False, minimum=5, maximum=120),
-    field("phase", list, required=False, item=field("phase", str)),
-    field("contraindications", list, required=False, item=field("ci", str)),
-    field("execution_rule", str, required=False,
-          note="programming guidance, for the coach -- not the card's rule"),
     field("variants", dict, required=False,
           note="the declared variants, e.g. degraded"),
-    field("status", str, required=False, choices=STATUSES),
-    field("routine", str, pattern=formats.SLUG,
-          note="the routine's id, the one the program and the ledger cite"),
+    field("status", str, required=False, choices=STATUSES, default="active"),
     field("min_gap_h", dict, required=False,
           note="minimum gap in hours from other sessions, by type: {long: 48}"),
+])
+
+DECLARATION = Schema(INSTANCE_NAME, [
+    field("version", int),
+    field("exercise", list, minimum=1, item=field("exercise", dict)),
+    field("routine", list, minimum=1, item=field("routine", dict)),
 ])
 
 # An entry of `exercises:` is a slug, or a slug plus the dose this session
@@ -199,12 +212,26 @@ class Program:
             raise NoteError(f'unknown session {key!r} (known: {known})')
         return self.sessions[key]
 
+    def slugs(self, key: str) -> list[str]:
+        """The routine's exercises, in order."""
+        return [entry if isinstance(entry, str) else entry.get("exercise")
+                for entry in self.session(key)["exercises"]]
+
+    def traits(self, slug: str) -> frozenset[StrengthTrait]:
+        return frozenset(StrengthTrait(trait)
+                         for trait in self.exercises.get(slug, {}).get("traits") or ())
+
     def impact(self, key: str, drop: tuple[str, ...] = ()) -> bool:
         """Whether the routine still jumps or lands once `drop` is taken out of it."""
-        slugs = [entry if isinstance(entry, str) else entry.get("exercise")
-                 for entry in self.session(key)["exercises"]]
-        return any(self.exercises.get(slug, {}).get("impact") for slug in slugs
-                   if slug not in drop)
+        return any(StrengthTrait.PLYOMETRIC in self.traits(slug)
+                   for slug in self.slugs(key) if slug not in drop)
+
+    @property
+    def lineages(self) -> dict[str, dict]:
+        """The lineage each exercise declares on itself, keyed by its slug
+        (`Lineages.with_exercises`)."""
+        return {slug: exercise["progression"] for slug, exercise in self.exercises.items()
+                if exercise.get("progression")}
 
     def prescriptions(self, key: str) -> list:
         """The session, resolved, in order."""
@@ -299,58 +326,77 @@ class Program:
         }
 
 
-#: The keys a workout note uses to say what it describes. A strength routine declares
-#: `routine:` (its slug); any other note declares the session `kinds:` it covers.
-NOTE_KINDS_SCHEMA = Schema("workout note", [
-    field("kinds", list, required=False, item=field("type", str, choices=session_kinds.RECORDED)),
-    field("routine", str, required=False, pattern=formats.SLUG),
-], extra=True)
-
-
-def _workout_notes(vault: Path) -> list[tuple[Path, dict]]:
-    """Every workout note with what it declares; raises NoteError on a bad declaration."""
-    notes, problems = [], []
-    for path in sorted((vault / vault_layout.WORKOUTS).glob("*.md")):
-        data = frontmatter(path)
+def parse(text: str, source: Path) -> Program:
+    """The program of a declaration. Raises ProgramError naming every problem -- never a
+    partial program."""
+    try:
+        payload = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise ProgramError(f"{source} unreadable: {exc}") from None
+    if payload.get("version") != VERSION:
+        raise ProgramError(f"{source}: version {payload.get('version')}; this engine reads "
+                           f"version {VERSION} of the strength program: rewrite the file in "
+                           f"version {VERSION}")
+    try:
+        DECLARATION.validate(payload, str(source))
+    except SchemaError as exc:
+        raise ProgramError(str(exc)) from None
+    problems: list[str] = []
+    exercises: dict[str, dict] = {}
+    for index, raw in enumerate(payload["exercise"]):
         try:
-            NOTE_KINDS_SCHEMA.validate(data, path.name)
-        except Exception as exc:
-            problems.append(f"{path.name} : {exc}")
+            clean = EXERCISE_SCHEMA.validate(raw, f"exercise[{index}]")
+        except SchemaError as exc:
+            problems.extend(exc.problems)
             continue
-        if "routine" in data and "kinds" in data:
-            problems.append(f'{path.name}: a routine is a strength session, it declares no kinds')
+        if clean["slug"] in exercises:
+            problems.append(f"exercise {clean['slug']!r} declared twice")
+        exercises[clean["slug"]] = clean
+    sessions: dict[str, dict] = {}
+    for index, raw in enumerate(payload["routine"]):
+        try:
+            clean = ROUTINE_SCHEMA.validate(raw, f"routine[{index}]")
+        except SchemaError as exc:
+            problems.extend(exc.problems)
             continue
-        notes.append((path, data))
+        routine = clean["slug"]
+        if routine in sessions:
+            problems.append(f"routine {routine!r} declared twice")
+        gaps = clean.get("min_gap_h") or {}
+        problems += [f"routine {routine}: min_gap_h expects {{planned type: hours}} "
+                     f"({kind}: {hours})" for kind, hours in gaps.items()
+                     if kind not in session_kinds.PLANNED or type(hours) is not int or hours < 1]
+        sessions[routine] = clean
+    found = Program(exercises, sessions)
+    for routine in sessions:
+        try:
+            found.prescriptions(routine)
+        except NoteError as exc:
+            problems.append(str(exc))
+    for slug, exercise in exercises.items():
+        family = (exercise.get("progression") or {}).get("family")
+        measure = exercise["dose"]["measure"]
+        if family is not None and STRENGTH_FAMILIES.get(measure) != family:
+            problems.append(f"exercise {slug}: family {family} does not follow a {measure} dose")
     if problems:
-        raise NoteError("\n".join(problems))
-    return notes
+        raise ProgramError("\n  - ".join([f"{source}:", *problems]))
+    return found
+
+
+@lru_cache(maxsize=8)
+def _read(path: Path, _mtime_ns: int) -> Program:
+    """A declaration read once while its file is unchanged."""
+    return parse(path.read_text(encoding="utf-8"), path)
+
+
+def location(vault: Path) -> Path:
+    """The instance's program if it declares one, else the engine's."""
+    own = vault / INSTANCE_NAME
+    return own if own.is_file() else DEFAULT
 
 
 def load(vault: Path) -> Program:
-    """Every exercise and routine note, validated. Raises NoteError listing every
-    broken note -- never a partial program."""
-    exercises = read_all(vault / vault_layout.EXERCISES, EXERCISE_SCHEMA)
-    sessions = {}
-    problems = []
-    for path, data in _workout_notes(vault):
-        if "routine" not in data:
-            continue
-        routine = data["routine"]
-        if routine in sessions:
-            problems.append(f'{path.name}: routine {routine!r} already declared')
-            continue
-        gaps = data.get("min_gap_h") or {}
-        bad = [f"{kind}: {hours}" for kind, hours in gaps.items()
-               if kind not in session_kinds.PLANNED or type(hours) is not int or hours < 1]
-        if bad:
-            problems.append(f"{path.name}: min_gap_h expects {{planned type: hours}} ({", ".join(bad)})")
-            continue
-        try:
-            sessions[routine] = SESSION_SCHEMA.validate(data, path.name)
-        except NoteError as exc:
-            problems.append(str(exc))
-        except Exception as exc:
-            problems.append(f"{path.name} : {exc}")
-    if problems:
-        raise NoteError("\n".join(problems))
-    return Program(exercises, sessions)
+    """The instance's strength program when it declares one, else the engine's. Raises
+    ProgramError listing every problem."""
+    path = location(vault)
+    return _read(path, path.stat().st_mtime_ns)
