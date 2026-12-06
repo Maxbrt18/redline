@@ -601,6 +601,16 @@ class StrengthTrait(StrEnum):
     ISOMETRIC = "isometric"
 
 
+class StrengthDose(StrEnum):
+    """How much of its routine a strength session serves (`cycle_templates.StrengthPlan`):
+    all of it, one set fewer everywhere at the same load, or an activation without damage
+    (isometric holds, no jump, no eccentric)."""
+
+    FULL = "full"
+    REDUCED = "reduced"
+    MINIMAL = "minimal"
+
+
 class StrengthCompanion(StrEnum):
     """What a strength session may share a day with (`program.Placement`): an easy session,
     or a demanding one (a key session, a long run, a race)."""

@@ -60,10 +60,10 @@ def test_cycle_templates_of_an_older_version_stop_the_release(tmp_path):
     vault = _declarations(tmp_path)
     templates = (FIXTURE / "cycle_templates.toml").read_text(encoding="utf-8")
     (vault / "cycle_templates.toml").write_text(
-        templates.replace("version = 8", "version = 7", 1), encoding="utf-8")
+        templates.replace("version = 9", "version = 8", 1), encoding="utf-8")
     done = _check(vault)
     assert done.returncode == 1
-    assert "version 7" in done.stderr
+    assert "version 8" in done.stderr
 
 
 def test_an_instance_catalogue_the_engine_cannot_read_stops_the_release(tmp_path):
