@@ -663,7 +663,11 @@ levels_hold = true
 # al. 2011), and distance alone foretells the damage poorly (Saugy et al. 2013): the
 # weeks, the shares and the hour are conventions of the method. A recovery is lengthened
 # a week at a time, up to its longest, while a zone's morning trace stays above its base;
-# it ends after its early weeks when every signal is clean.
+# it ends after its early weeks when every signal is clean. Those signals tell soreness,
+# which is gone within 3 to 5 days, not function: after a marathon, jump power and knee
+# strength are still lower at day 5 (Petersen et al. 2007), strength and work capacity at
+# day 7 (Sherman et al. 1984), and the fibres are repaired by 3 to 4 weeks (Warhol et al.
+# 1985); so no recovery ends early within two weeks of a marathon or a longer race.
 
 [[recovery]]
 distance_km = 10
@@ -684,7 +688,7 @@ strength = [{ sessions = 1, dose = "minimal" }, { sessions = 1, dose = "reduced"
 [[recovery]]
 distance_km = 42.2
 weeks = [2, 3]
-early_weeks = 1
+early_weeks = 2
 volume_pct = [30, 50]
 run_minutes_max = 60
 strength = [{ sessions = 1, dose = "minimal" }, { sessions = 1, dose = "reduced" }]
