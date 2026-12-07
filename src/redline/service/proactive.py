@@ -118,6 +118,8 @@ class ProactiveScheduler:
         # None until the first ping: the monotonic clock starts near zero at boot, so a
         # zero start would hold the first pulse for up to HEALTH_PING_SECONDS.
         self._last_health_ping: float | None = None
+        # Why the last tick failed; empty once a tick succeeds. It withholds the pulse.
+        self._tick_failure = ""
         self._last_maintenance = 0.0
         self._last_block = ""  # last budget-block reason logged (log only on change)
         self._wake_checked_on = ""  # one board read per morning, not one per tick
@@ -147,18 +149,26 @@ class ProactiveScheduler:
             self._nudge.clear()
             if self._stop.is_set():
                 return
-            self._ping_healthcheck()  # independent of proactivity: it is the service's pulse
-            try:
-                self._tick()
-            except Exception:
-                log.exception("Proactive tick failed")
+            self._beat()
+
+    def _beat(self) -> None:
+        """One pass of the loop: the pulse, then the tick, whose failure withholds the
+        next pulse until a tick succeeds."""
+        self._ping_healthcheck()  # independent of proactivity: it is the service's pulse
+        try:
+            self._tick()
+            self._tick_failure = ""
+        except Exception as exc:
+            self._tick_failure = f"proactive tick failing: {type(exc).__name__}: {exc}"
+            log.exception("Proactive tick failed")
 
     def _ping_healthcheck(self) -> None:
         """Outgoing heartbeat: healthchecks.io alerts the athlete if the pings stop
         (service dead, VPS down, worker stopped or stuck). Silent and harmless otherwise.
 
         The pulse is the worker's, not this thread's: a scheduler that ticks while
-        nothing answers the athlete must not report the service as up.
+        nothing answers the athlete must not report the service as up. Nor does a loop
+        whose last tick failed: its jobs are no longer materialized.
         """
         url = self._config.healthcheck_ping_url
         if not url:
@@ -168,7 +178,7 @@ class ProactiveScheduler:
                 and now - self._last_health_ping < self.HEALTH_PING_SECONDS):
             return
         self._last_health_ping = now
-        stall = self._bot.stall()
+        stall = self._bot.stall() or self._tick_failure
         if stall:
             log.error("Heartbeat withheld: %s", stall)
             return

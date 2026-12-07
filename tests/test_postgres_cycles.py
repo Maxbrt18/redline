@@ -475,6 +475,36 @@ def test_a_week_that_starts_without_a_plan_gets_the_engine_s_draft_once(store):
     assert store.load_plan("2030-W13") is None, "only the week that started"
 
 
+def test_a_draft_the_increase_guard_refuses_leaves_the_week_to_its_repair(store, caplog):
+    from test_weekly_plan import revision, session
+    _apply(store, _ruled_general(), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
+    store.append_plan_revision("2030-W11", revision(
+        computed_at="2030-03-10T19:10:00+01:00",
+        sessions=[session("w11-mar-ef", date="2030-03-12")]))
+    state = PostgresStateStore(store.database)
+    monday = dt.datetime(2030, 3, 18, 6, tzinfo=dt.UTC)
+    state.materialize_intelligence(monday)
+    state.materialize_intelligence(monday + dt.timedelta(hours=1))
+    assert store.load_plan("2030-W12") is None, "a rise no challenged prediction allows"
+    assert [job for job in state.proactive.jobs(active_only=True)
+            if job["kind"] == "missed_session"], "the rest of the pass is written"
+    refused = [record for record in caplog.records
+               if "draft of 2030-W12 was refused" in record.getMessage()]
+    assert len(refused) == 1, "logged once per week"
+
+
+def test_a_cause_that_fails_is_rolled_back_alone(store, monkeypatch):
+    _apply(store, _ruled_general(), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(PostgresStateStore, "_materialize_gear", staticmethod(broken))
+    PostgresStateStore(store.database).materialize_intelligence(
+        dt.datetime(2030, 3, 18, 6, tzinfo=dt.UTC))
+    assert store.load_plan("2030-W12") is not None, "the causes after it still run"
+
+
 def test_a_week_the_coach_wrote_is_left_to_the_coach(store):
     from test_weekly_plan import revision, session
     _apply(store, _general(), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)

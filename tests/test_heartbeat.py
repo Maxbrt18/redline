@@ -77,6 +77,22 @@ def test_the_heartbeat_is_withheld_while_the_worker_is_stalled(make_config, make
     assert pings == []
 
 
+def test_the_heartbeat_is_withheld_while_the_proactive_tick_fails(make_config, make_bot, store,
+                                                                   monkeypatch):
+    scheduler, pings = _scheduler(make_config, store, _running(make_bot()), monkeypatch)
+    monkeypatch.setattr(scheduler, "_tick", MagicMock(side_effect=RuntimeError("boom")))
+    scheduler._beat()
+    assert pings == [PING_URL], "the tick runs after the pulse"
+    scheduler._last_health_ping = None
+    scheduler._beat()
+    assert pings == [PING_URL], "withheld after a failed tick"
+    monkeypatch.setattr(scheduler, "_tick", MagicMock())
+    scheduler._beat()
+    scheduler._last_health_ping = None
+    scheduler._beat()
+    assert pings == [PING_URL, PING_URL], "back once a tick succeeds"
+
+
 def test_the_first_heartbeat_goes_out_right_after_boot(make_config, make_bot, store,
                                                         monkeypatch):
     """The monotonic clock starts near zero when the host boots."""
