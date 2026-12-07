@@ -1,19 +1,24 @@
 import RedlineKit
 import SwiftUI
 
-/// The weeks to come, phase by phase: each phase a titled group with its dates.
+/// The weeks to come, cycle by cycle and phase by phase: each phase a titled group with its
+/// dates. A cycle not yet in force says so on its first group: forecast, or waiting to be
+/// taken. Every week opens: its program once written, the engine's draft before.
 struct ComingWeeks: View {
-    let weeks: [Notebook.PlanWeek]
+    let cycles: [(cycle: Notebook.PlanCycle, weeks: [Notebook.PlanWeek])]
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.section) {
             ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
-                if let first = group.first, let last = group.last {
+                if let first = group.weeks.first, let last = group.weeks.last {
                     VStack(alignment: .leading, spacing: 0) {
+                        if let cycle = group.heads {
+                            CycleHead(cycle: cycle, certainty: first.certainty)
+                        }
                         SectionTitle(text: PlanWords.phase(first.phase).capitalized(with: Locale(identifier: "fr_FR")),
                                      meta: PlanWords.dates(from: first.monday, through: last.monday))
                         VStack(spacing: 0) {
-                            ForEach(Array(group.enumerated()), id: \.element.week) { index, week in
+                            ForEach(Array(group.weeks.enumerated()), id: \.element.week) { index, week in
                                 if index > 0 { Divider() }
                                 WeekRow(week: week)
                             }
@@ -26,31 +31,52 @@ struct ComingWeeks: View {
         }
     }
 
-    /// The weeks cut where their phase changes.
-    private var groups: [[Notebook.PlanWeek]] {
-        var start = 0
-        return PlanWords.runs(of: weeks).map { run in
-            defer { start += run.count }
-            return Array(weeks[start..<start + run.count])
+    /// Each cycle's weeks cut where their phase changes; the first group of a cycle not in
+    /// force carries its head.
+    private var groups: [(heads: Notebook.PlanCycle?, weeks: [Notebook.PlanWeek])] {
+        cycles.flatMap { cycle, weeks in
+            var start = 0
+            return PlanWords.runs(of: weeks).map { run in
+                defer { start += run.count }
+                let unsure = start == 0 && [.forecast, .proposed].contains(weeks[0].certainty)
+                return (unsure ? cycle : nil, Array(weeks[start..<start + run.count]))
+            }
         }
     }
 }
 
+/// A cycle not yet in force, over its weeks: its title and how sure it is.
+private struct CycleHead: View {
+    let cycle: Notebook.PlanCycle
+    let certainty: Notebook.PlanWeek.Certainty
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+            Text(cycle.race.map { "\(PlanWords.title(of: cycle)), \($0.name)" } ?? PlanWords.title(of: cycle))
+                .textRole(.secondary).fontWeight(.semibold)
+            Spacer(minLength: Space.xs)
+            Text(certainty == .proposed ? "À valider" : "Prévisionnel v1")
+                .font(.caption2.weight(.semibold)).textCase(.uppercase)
+                .padding(.horizontal, Space.xs).padding(.vertical, 3)
+                .overlay(Capsule().strokeBorder(Palette.muted, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                .foregroundStyle(Palette.muted)
+        }
+        .padding(.bottom, Space.xs)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// A week on its line: its Monday and whether it deloads, its key sessions, its volume (run
-/// against planned once run). A week whose program is written opens it.
+/// against planned once run). It opens the week.
 private struct WeekRow: View {
     let week: Notebook.PlanWeek
 
     var body: some View {
-        if week.written {
-            NavigationLink(value: WeekLink(label: week.week)) { row(chevron: true) }
-                .buttonStyle(.plain)
-        } else {
-            row(chevron: false)
-        }
+        NavigationLink(value: WeekLink(label: week.week)) { row }
+            .buttonStyle(.plain)
     }
 
-    private func row(chevron: Bool) -> some View {
+    private var row: some View {
         HStack(alignment: .top, spacing: Space.s) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(PlanWords.monday(week.monday)).textRole(.secondary).fontWeight(.semibold)
@@ -72,10 +98,8 @@ private struct WeekRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(1)
             volume.fixedSize()
-            if chevron {
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.faint)
-                    .padding(.top, 4)
-            }
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.faint)
+                .padding(.top, 4)
         }
         .padding(.vertical, Space.s)
         .contentShape(.rect)

@@ -1,10 +1,11 @@
 import RedlineKit
 import SwiftUI
 
-/// The cycle, Programme's second scale, on paper. The head says what the cycle is for (its
-/// race opens the race screen) and whether it holds: the share of the planned volume run so
-/// far. Then the proposal waiting to be taken, the trame (planned in bars, run in dots), the
-/// weeks to come phase by phase, and what follows the cycle.
+/// The cycle, Programme's second scale, on paper. The head says what the plan runs to (the
+/// goal's race opens the race screen) and whether the cycle holds: the share of the planned
+/// volume run so far. Then what changed against the first version, the proposal waiting to
+/// be taken, the trame to the horizon (planned in bars, forecast hatched, run in dots), the
+/// weeks to come phase by phase, each as sure as it is, and what follows.
 struct PlanScreen: View {
     let session: NotebookSession
     /// The view Programme keeps loaded.
@@ -29,7 +30,10 @@ private struct PlanHero: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             if let cycle = plan.cycle {
-                if let race = cycle.race {
+                if let goal = plan.goal {
+                    NavigationLink(value: RaceLink()) { Objective(race: goal, when: when(goal: goal)) }
+                        .buttonStyle(.plain)
+                } else if cycle.kind == .preparation, let race = cycle.race {
                     NavigationLink(value: RaceLink()) { Objective(race: race, when: when(of: cycle)) }
                         .buttonStyle(.plain)
                 } else {
@@ -53,6 +57,20 @@ private struct PlanHero: View {
     private func headline(of cycle: Notebook.PlanCycle) -> String {
         let title = PlanWords.title(of: cycle)
         return cycle.race.map { "\(title), \($0.name)" } ?? title
+    }
+
+    /// `Dimanche 21 mars, dans 15 semaines`: the goal's day and the weeks left to it.
+    private func when(goal: Notebook.PlanRace) -> String? {
+        guard let day = PlanWords.raceDay(goal), let race = Day(goal.date) else { return nil }
+        let head = day.prefix(1).uppercased() + day.dropFirst()
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let left = (calendar.dateComponents([.day], from: Day(.now).date, to: race.date).day ?? 0) / 7
+        switch left {
+        case ..<1: return "\(head), cette semaine"
+        case 1: return "\(head), la semaine prochaine"
+        default: return "\(head), dans \(left) semaines"
+        }
     }
 
     /// `Dimanche 6 décembre, dans 8 semaines`; without a race, the cycle's dates.
@@ -113,13 +131,22 @@ private struct PlanContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.section) {
+            if let cycle = plan.cycle, !plan.changes.isEmpty {
+                ChangesBanner(cycle: cycle, changes: plan.changes)
+            }
             if let proposal = plan.proposal {
                 ProposalBanner(proposal: proposal) { showingProposal = true }
             }
             if let cycle = plan.cycle {
-                trame(cycle)
-                ComingWeeks(weeks: cycle.weeks.filter { $0.state == .upcoming })
-                Text(PlanWords.next(of: cycle)).textRole(.secondary).foregroundStyle(Palette.muted)
+                let kept = held(cycle)
+                trame(cycle, weeks: kept + plan.horizon.flatMap(\.weeks))
+                if !plan.horizon.isEmpty {
+                    FirstVersionNote()
+                }
+                ComingWeeks(cycles: [(cycle, kept.filter { $0.state == .upcoming })]
+                            + plan.horizon.map { ($0, $0.weeks) })
+                Text(PlanWords.next(of: plan.horizon.last ?? cycle)).textRole(.secondary)
+                    .foregroundStyle(Palette.muted)
             }
         }
         .sheet(isPresented: $showingProposal) {
@@ -127,12 +154,20 @@ private struct PlanContent: View {
         }
     }
 
-    private func trame(_ cycle: Notebook.PlanCycle) -> some View {
+    /// The cycle's weeks the horizon leaves it: a general block gives way to the goal's
+    /// preparation from its first week.
+    private func held(_ cycle: Notebook.PlanCycle) -> [Notebook.PlanWeek] {
+        guard let first = plan.horizon.first?.weeks.first?.week else { return cycle.weeks }
+        return cycle.weeks.filter { $0.week < first }
+    }
+
+    private func trame(_ cycle: Notebook.PlanCycle, weeks: [Notebook.PlanWeek]) -> some View {
         let capped = cycle.risks.first { $0.kind == .timeBound }
         return VStack(alignment: .leading, spacing: Space.s) {
-            SectionTitle(text: "La trame", meta: "km par semaine")
-            TrameBars(weeks: cycle.weeks, allowed: capped?.reference)
-            TrameLegend(weeks: cycle.weeks)
+            SectionTitle(text: plan.goal == nil || plan.horizon.isEmpty ? "La trame" : "Le plan jusqu’à l’objectif",
+                         meta: "km par semaine")
+            TrameBars(weeks: weeks, allowed: capped?.reference)
+            TrameLegend(weeks: weeks)
             if !cycle.risks.isEmpty {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     ForEach(Array(cycle.risks.enumerated()), id: \.offset) { _, risk in
@@ -217,5 +252,75 @@ private struct ProposalBanner: View {
             .background(Palette.done, in: .rect(cornerRadius: Radius.card))
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// What the cycle opened in place of its forecast changed, in ink, while its first week
+/// runs: each week moved, its volume before and now, the key sessions it had before. It
+/// stays until the athlete says it is read, once per cycle.
+private struct ChangesBanner: View {
+    let cycle: Notebook.PlanCycle
+    let changes: [Notebook.PlanWeekChange]
+    @AppStorage("plan.readChanges") private var read = ""
+
+    var body: some View {
+        if read != key {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text("Ton plan a bougé").font(TextRole.caption.font.weight(.semibold))
+                    .foregroundStyle(Palette.onDoneAlert)
+                Text(PlanWords.title(of: cycle)).textRole(.heading)
+                Text("Le cycle s’est écrit à son ouverture, sur ce que tu as couru. "
+                     + "Ce qui change par rapport à la première version :")
+                    .textRole(.secondary).opacity(0.86)
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    ForEach(changes, id: \.week) { change in
+                        Text(line(change)).textRole(.secondary)
+                    }
+                }
+                .padding(.top, Space.xxs)
+                Button("Compris") { read = key }
+                    .textRole(.body).bold()
+                    .padding(.horizontal, Space.m).padding(.vertical, Space.s)
+                    .background(Palette.accent, in: .capsule)
+                    .foregroundStyle(Palette.bg)
+                    .buttonStyle(.plain)
+                    .padding(.top, Space.xxs)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Space.m)
+            .foregroundStyle(Palette.onDone)
+            .background(Palette.done, in: .rect(cornerRadius: Radius.card))
+        }
+    }
+
+    /// The cycle, by its first week and its kind.
+    private var key: String { "\(cycle.weeks.first?.week ?? ""):\(cycle.kind.rawValue)" }
+
+    /// A week changed: its volume before and now, and the key sessions it had before.
+    private func line(_ change: Notebook.PlanWeekChange) -> String {
+        var text = "Semaine du \(PlanWords.day(change.monday)) : "
+            + "\(Numbers.text(change.volumeKmBefore)) → \(Numbers.text(change.volumeKm))\u{00a0}km"
+        if change.keysChanged {
+            let before = change.keysBefore.map { PlanWords.name(of: $0) }
+            text += before.isEmpty ? ", des séances clés en plus"
+                : ", séances clés revues (avant : \(before.joined(separator: ", ")))"
+        }
+        return text
+    }
+}
+
+/// What the horizon is: a first version of the whole plan, rewritten as it comes.
+private struct FirstVersionNote: View {
+    var body: some View {
+        Label {
+            Text("Une première version de tout ton plan, écrite par le moteur. Les semaines hachurées "
+                 + "changeront : chaque cycle est réécrit à son ouverture, sur ce que tu auras couru.")
+        } icon: {
+            Image(systemName: "pencil.and.outline")
+        }
+        .textRole(.secondary)
+        .padding(Space.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.panel, in: .rect(cornerRadius: Radius.surface))
     }
 }

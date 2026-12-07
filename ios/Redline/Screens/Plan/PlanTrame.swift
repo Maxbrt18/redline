@@ -4,7 +4,8 @@ import SwiftUI
 /// The trame: each week's planned volume in a bar and, once the week has begun, what it ran:
 /// a dot for a week run, red when it lies off the trame's tolerance, the bar filled in red
 /// up to the km run for the week in progress.
-/// Deloads and the taper are paler; a flagship session puts a star over its week; a peak the
+/// Deloads and the taper are paler; a week not yet in force (forecast, or proposed) is
+/// hatched; a flagship session puts a star over its week; a peak the
 /// athlete's time caps shows the volume the ramp allowed in a dashed outline. The phases run
 /// under it, each under its weeks.
 struct TrameBars: View {
@@ -12,6 +13,8 @@ struct TrameBars: View {
     var height: CGFloat = 150
     /// The peak volume the ramp allowed, when the athlete's time caps it lower.
     var allowed: Double?
+    /// Whether a week not yet in force is hatched: not where the proposal is the subject.
+    var hatched = true
 
     /// Room left over the highest mark for a star.
     private let headroom: CGFloat = 18
@@ -48,6 +51,10 @@ struct TrameBars: View {
                     .fill(Palette.accent)
                     .frame(height: min(bar, (week.doneKm ?? 0) * scale))
                 shape.strokeBorder(Palette.accent, lineWidth: 1.5).frame(height: bar)
+            } else if hatched && week.unsure {
+                shape.fill(Palette.panel).frame(height: bar)
+                Hatch().stroke(week.deload || week.phase == .taper ? Palette.grid : Palette.ghost, lineWidth: 1.5)
+                    .clipShape(shape).frame(height: bar)
             } else {
                 shape.fill(week.state == .upcoming && (week.deload || week.phase == .taper) ? Palette.panel : Palette.ghost)
                     .frame(height: bar)
@@ -107,6 +114,14 @@ struct TrameLegend: View {
     var body: some View {
         HStack(spacing: Space.m) {
             item("prévu") { RoundedRectangle(cornerRadius: 2).fill(Palette.ghost).frame(width: 9, height: 13) }
+            if weeks.contains(where: \.unsure) {
+                item("prévisionnel") {
+                    let shape = RoundedRectangle(cornerRadius: 2)
+                    shape.fill(Palette.panel)
+                        .overlay(Hatch().stroke(Palette.ghost, lineWidth: 1.5).clipShape(shape))
+                        .frame(width: 9, height: 13)
+                }
+            }
             if weeks.contains(where: { $0.state == .done }) {
                 item("couru") { Circle().fill(Palette.ink).frame(width: 9, height: 9) }
             }
@@ -129,5 +144,26 @@ struct TrameLegend: View {
             mark()
             Text(label)
         }
+    }
+}
+
+extension Notebook.PlanWeek {
+    /// The week belongs to a cycle not yet in force: forecast, or waiting to be taken.
+    var unsure: Bool { certainty == .forecast || certainty == .proposed }
+}
+
+/// Diagonal strokes across a rectangle, for what is not yet sure.
+private nonisolated struct Hatch: Shape {
+    var spacing: CGFloat = 4
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        var x = rect.minX - rect.height
+        while x < rect.maxX {
+            path.move(to: CGPoint(x: x, y: rect.maxY))
+            path.addLine(to: CGPoint(x: x + rect.height, y: rect.minY))
+            x += spacing
+        }
+        return path
     }
 }

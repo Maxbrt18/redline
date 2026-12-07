@@ -52,7 +52,7 @@ struct ProposalSheet: View {
                     figure(proposal.peakKm, "km au pic")
                     figure(proposal.longRunKm, "km de sortie longue au plus")
                 }
-                TrameBars(weeks: proposal.weeks, height: 84)
+                TrameBars(weeks: proposal.weeks, height: 84, hatched: false)
             }
             .padding(Space.m)
             .background(Palette.card, in: .rect(cornerRadius: Radius.card))
