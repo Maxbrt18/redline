@@ -175,9 +175,26 @@ def test_a_cycle_opening_later_reads_the_weeks_between_at_their_planned_volume(m
     assert found.start_long_km == 20.0
     low = [dataclasses.replace(week, deload=True) for week in planned]
     closed = [iso_week.shift(origin, -offset)
-              for offset in range(1, parameters.cycle_start_weeks + 1)]
+              for offset in range(2, parameters.cycle_start_weeks + 2)]
     kept = [30.0 for label in closed if label < "2030-W12"] or [60.0] * len(closed)
     floor = 60.0 * TEMPLATES.rebuild.floor_pct / 100
     shown = PROJECTED(_Ledger(), TEMPLATES, TODAY, low, origin)
     assert shown.start_km == round(max(sum(kept) / len(kept), floor), 1), (
         "a week planned low is left out of the start")
+
+
+def test_a_cycle_opening_next_week_reads_what_the_planner_reads_on_this_week_s_last_day(
+        monkeypatch):
+    rows = [ledger.Row(iso_week.monday(iso_week.shift("2030-W12", -offset)), "easy",
+                       km=20.0 + 5 * offset) for offset in range(1, 30)]
+    monkeypatch.setattr(cycle_inputs.ledger, "parse_ledger", lambda _store: rows)
+    monkeypatch.setattr(cycle_inputs, "inputs",
+                        lambda _store, _templates, _today: _inputs("2030-W13"))
+    planned = [dataclasses.replace(week, volume_km=10.0)
+               for week in _recovery("2030-W12").trame.weeks[:1]]
+    sunday = iso_week.monday("2030-W12") + dt.timedelta(days=6)
+    found = PROJECTED(_Ledger(), TEMPLATES, TODAY, planned, "2030-W13")
+    read = cycle_inputs.standing(_Ledger(), TEMPLATES, sunday, set())
+    assert read.start_km is not None
+    assert found.start_km == round(max(read.start_km, read.floor_km), 1), (
+        "the week in progress is not closed yet")

@@ -230,8 +230,10 @@ def _planned_longest(week: Week) -> float:
 
 def projected(store: Any, templates: CycleTemplates, today: dt.date, planned: Sequence[Week],
               origin: str) -> Inputs:
-    """The inputs of a cycle opening in `origin`, as the planner would read them then: the
-    closed weeks as run and the weeks from today's to `origin` at their planned volume and
+    """The inputs of a cycle opening in `origin`, as the planner reads them on the last day
+    before it: the week before `origin` still runs then, so the start and the held volume
+    read the weeks closed before it, and the longest run the days up to that last day. The
+    closed weeks count as run and the weeks from today's on at their planned volume and
     longest run, the weeks a cycle plans low left out as `inputs` leaves them; the habits
     of `origin`'s week; the rest as today."""
     base = inputs(store, templates, today)
@@ -247,17 +249,22 @@ def projected(store: Any, templates: CycleTemplates, today: dt.date, planned: Se
     def before(count: int) -> list[str]:
         return [iso_week.shift(origin, -offset) for offset in range(1, count + 1)]
 
+    def closed_before(count: int) -> list[str]:
+        return [iso_week.shift(origin, -offset) for offset in range(2, count + 2)]
+
     low = set(store.planned_low_weeks()) | {
         week.label for week in ahead.values() if week.deload or week.phase in LOW_PHASES}
-    closed = before(parameters.cycle_start_weeks)
-    held = max((volume(label) for label in before(parameters.cycle_held_weeks)), default=0.0)
+    closed = closed_before(parameters.cycle_start_weeks)
+    held = max((volume(label) for label in closed_before(parameters.cycle_held_weeks)),
+               default=0.0)
     start = max(statistics.fmean(volume(label)
                                  for label in [w for w in closed if w not in low] or closed),
                 held * templates.rebuild.floor_pct / 100)
     days = parameters.transition_lookback_days
     monday = iso_week.monday(origin)
+    last = monday - dt.timedelta(days=1)
     run = [row.km or 0.0 for row in rows if row.type in ledger.RUN_TYPES and row.km
-           and row.date <= today and 0 <= (monday - row.date).days < days]
+           and row.date <= today and 0 <= (last - row.date).days < days]
     longest = max([*run, *(_planned_longest(ahead[label])
                            for label in before(math.ceil(days / 7)) if label in ahead)],
                   default=0.0)
