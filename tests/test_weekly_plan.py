@@ -605,10 +605,37 @@ def test_a_week_with_a_plan_and_no_journal_gets_one(tmp_path):
     assert text.startswith("---\ntype: weekly-review\nweek: 2026-W39\nupdated: 2026-09-27\n---")
     assert "# Bilan 2026-W39 (21-27 septembre)" in text
     assert "<!-- WEEK_PLAN_START -->\n<!-- WEEK_PLAN_END -->" in text
-    assert existing.read_text(encoding="utf-8") == "déjà écrit par le bilan"
+    assert existing.read_text(encoding="utf-8") == (
+        "<!-- WEEK_PLAN_START -->\n<!-- WEEK_PLAN_END -->\n\ndéjà écrit par le bilan")
     # A week spanning two months names both.
     assert "(28 septembre - 4 octobre)" in weekly_plan.journal_skeleton(
         "2026-W40", dt.date(2026, 9, 27))
+
+
+def test_a_journal_written_before_its_program_gets_the_block_under_its_title(tmp_path):
+    from redline.storage.projector import ensure_journals
+
+    week = "2026-W40"
+    plan = {"week": week, "revisions": []}
+
+    class Store:
+        def load_plan(self, label):
+            return plan if label == week else None
+
+    journal = tmp_path / "athlete" / "journal" / "2026-w40.md"
+    journal.parent.mkdir(parents=True)
+    written = "# Bilan 2026-W40\n\n## Intention d'ouverture\nRemettre du volume.\n"
+    journal.write_text(written, encoding="utf-8")
+    assert ensure_journals(Store(), tmp_path, today=dt.date(2026, 9, 30)) == []
+    assert journal.read_text(encoding="utf-8") == (
+        "# Bilan 2026-W40\n\n<!-- WEEK_PLAN_START -->\n<!-- WEEK_PLAN_END -->\n\n"
+        "## Intention d'ouverture\nRemettre du volume.\n")
+    once = journal.read_text(encoding="utf-8")
+    ensure_journals(Store(), tmp_path, today=dt.date(2026, 9, 30))
+    assert journal.read_text(encoding="utf-8") == once, "added once"
+    assert weekly_plan.with_block("---\nweek: 2026-W40\n---\nTexte") == (
+        "---\nweek: 2026-W40\n---\n\n<!-- WEEK_PLAN_START -->\n<!-- WEEK_PLAN_END -->\n\n"
+        "Texte"), "under the frontmatter without a title"
 
 
 def test_a_running_week_states_its_volume_in_a_number():

@@ -106,16 +106,24 @@ def _plan_projections(store: OperationalStore, root: Path):
 
 def ensure_journals(store: OperationalStore, root: Path,
                     today: dt.date | None = None) -> list[Path]:
-    """Create the journal for the current and next week when a program exists.
+    """Create the journal for the current and next week when a program exists, and give
+    one written before its program the empty program block; the paths created.
 
-    A projection targets an existing file (see `_plan_projections`): without a journal
-    the program would stay invisible in Obsidian. An existing file is never rewritten.
+    A projection targets an existing file and its block (see `_plan_projections`):
+    without them the program would stay invisible in Obsidian, and the projection of
+    every journal would stop at the first one without a block. What an existing journal
+    says is never rewritten.
     """
     day = today or dt.date.today()
     created = []
     for week in (iso_week.of(day), iso_week.of(day + dt.timedelta(days=7))):
         path = root / vault_layout.journal(week)
-        if path.exists() or store.load_plan(week) is None:
+        if store.load_plan(week) is None:
+            continue
+        if path.exists():
+            journal = path.read_text(encoding="utf-8")
+            if weekly_plan.with_block(journal) != journal:
+                _atomic(path, weekly_plan.with_block(journal))
             continue
         _atomic(path, weekly_plan.journal_skeleton(week, day))
         created.append(path)

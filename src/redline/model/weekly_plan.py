@@ -47,6 +47,8 @@ from .vocabulary import (
 
 STAMP_RE = r"20\d{2}-\d{2}-\d{2}T.+"
 BLOCK = "WEEK_PLAN"
+#: The program block of a journal before the projection fills it.
+EMPTY_BLOCK = f"<!-- {BLOCK}_START -->\n<!-- {BLOCK}_END -->"
 
 KINDS = tuple(dict.fromkeys(session_kinds.family(slug) for slug in session_kinds.PLANNED))
 WORKOUTS = session_kinds.PLANNED
@@ -932,7 +934,27 @@ def journal_skeleton(week: str, today: dt.date) -> str:
             else f"{dates.day_month(monday)} - {dates.day_month(sunday)}")
     frontmatter = f"---\ntype: weekly-review\nweek: {week}\nupdated: {today.isoformat()}\n---\n\n"
     return frontmatter + text.JOURNAL_SKELETON.format(
-        week=week, span=span, block=f"<!-- {BLOCK}_START -->\n<!-- {BLOCK}_END -->")
+        week=week, span=span, block=EMPTY_BLOCK)
+
+
+def with_block(journal: str) -> str:
+    """`journal` with an empty program block where the skeleton puts it, under its title,
+    when it has none: a journal written before the week had a program. Nothing else in
+    it moves."""
+    if f"<!-- {BLOCK}_START -->" in journal:
+        return journal
+    lines = journal.split("\n")
+    title = next((index for index, line in enumerate(lines) if line.startswith("# ")), None)
+    if title is not None:
+        at = title + 1
+    elif lines[0] == "---" and "---" in lines[1:]:
+        at = lines.index("---", 1) + 1
+    else:
+        at = 0
+    head, rest = lines[:at], lines[at:]
+    while rest and not rest[0]:
+        rest = rest[1:]
+    return "\n".join([*head, *([""] if head else []), EMPTY_BLOCK, "", *rest])
 
 
 def render_hot_cache(plan: dict) -> str:
