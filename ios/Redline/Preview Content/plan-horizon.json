@@ -1,0 +1,435 @@
+{
+  "current_week": "2026-W41",
+  "cycle": {
+    "kind": "general",
+    "level": "maintain",
+    "version": 1,
+    "candidate": "",
+    "race": null,
+    "weeks": [
+      {
+        "week": "2026-W41",
+        "monday": "2026-10-05",
+        "phase": "general",
+        "deload": false,
+        "volume_km": 31.0,
+        "done_km": 14.1,
+        "on_trame": null,
+        "long_run_km": 11.0,
+        "qualities": 1,
+        "segment_km": null,
+        "segment_domain": null,
+        "segment_rising": false,
+        "segment_pace_s": null,
+        "keys": [
+          {
+            "position": 1,
+            "workout": "threshold",
+            "role": "key",
+            "reps": 3,
+            "rep_seconds": 360,
+            "recovery_seconds": 60,
+            "pace_s": [
+              264.0,
+              252.0
+            ],
+            "rpe": null,
+            "transition": null,
+            "blocks": null
+          }
+        ],
+        "state": "current",
+        "written": true,
+        "certainty": "written"
+      },
+      {
+        "week": "2026-W42",
+        "monday": "2026-10-12",
+        "phase": "general",
+        "deload": false,
+        "volume_km": 34.0,
+        "done_km": null,
+        "on_trame": null,
+        "long_run_km": 12.0,
+        "qualities": 1,
+        "segment_km": null,
+        "segment_domain": null,
+        "segment_rising": false,
+        "segment_pace_s": null,
+        "keys": [
+          {
+            "position": 1,
+            "workout": "hills",
+            "role": "key",
+            "reps": 8,
+            "rep_seconds": 45,
+            "recovery_seconds": 60,
+            "pace_s": null,
+            "rpe": [
+              7.0,
+              8.0
+            ],
+            "transition": null,
+            "blocks": null
+          }
+        ],
+        "state": "upcoming",
+        "written": true,
+        "certainty": "written"
+      },
+      {
+        "week": "2026-W43",
+        "monday": "2026-10-19",
+        "phase": "general",
+        "deload": false,
+        "volume_km": 33.0,
+        "done_km": null,
+        "on_trame": null,
+        "long_run_km": 12.0,
+        "qualities": 1,
+        "segment_km": null,
+        "segment_domain": null,
+        "segment_rising": false,
+        "segment_pace_s": null,
+        "keys": [
+          {
+            "position": 1,
+            "workout": "mixed",
+            "role": "key",
+            "reps": null,
+            "rep_seconds": null,
+            "recovery_seconds": null,
+            "pace_s": null,
+            "rpe": [
+              7.0,
+              8.0
+            ],
+            "transition": null,
+            "blocks": [
+              {
+                "repeat": 1,
+                "segments": [
+                  {
+                    "domain": "by_duration",
+                    "seconds": 480,
+                    "metres": null,
+                    "pace_s": [
+                      276.0,
+                      265.0
+                    ],
+                    "recovery": {
+                      "kind": "jog",
+                      "seconds": 120,
+                      "metres": null,
+                      "pace_s": null
+                    }
+                  }
+                ]
+              },
+              {
+                "repeat": 3,
+                "segments": [
+                  {
+                    "domain": "by_duration",
+                    "seconds": 180,
+                    "metres": null,
+                    "pace_s": [
+                      268.0,
+                      258.0
+                    ],
+                    "recovery": {
+                      "kind": "jog",
+                      "seconds": 90,
+                      "metres": null,
+                      "pace_s": null
+                    }
+                  }
+                ]
+              },
+              {
+                "repeat": 5,
+                "segments": [
+                  {
+                    "domain": "by_duration",
+                    "seconds": 60,
+                    "metres": null,
+                    "pace_s": [
+                      250.0,
+                      240.0
+                    ],
+                    "recovery": {
+                      "kind": "jog",
+                      "seconds": 60,
+                      "metres": null,
+                      "pace_s": null
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "state": "upcoming",
+        "written": false,
+        "certainty": "draft"
+      },
+      {
+        "week": "2026-W44",
+        "monday": "2026-10-26",
+        "phase": "general",
+        "deload": true,
+        "volume_km": 29.0,
+        "done_km": null,
+        "on_trame": null,
+        "long_run_km": 11.0,
+        "qualities": 0,
+        "segment_km": null,
+        "segment_domain": null,
+        "segment_rising": false,
+        "segment_pace_s": null,
+        "keys": [],
+        "state": "upcoming",
+        "written": false,
+        "certainty": "draft"
+      }
+    ],
+    "risks": [],
+    "next": "block"
+  },
+  "proposal": null,
+  "goal": {
+    "name": "Semi des Berges",
+    "date": "2026-12-06"
+  },
+  "horizon": [
+    {
+      "kind": "preparation",
+      "level": null,
+      "version": 1,
+      "candidate": "balanced",
+      "race": {
+        "name": "Semi des Berges",
+        "date": "2026-12-06"
+      },
+      "weeks": [
+        {
+          "week": "2026-W45",
+          "monday": "2026-11-02",
+          "phase": "specific",
+          "deload": false,
+          "volume_km": 34.5,
+          "done_km": null,
+          "on_trame": null,
+          "long_run_km": 10.9,
+          "qualities": 1,
+          "segment_km": 3.0,
+          "segment_domain": "goal_pace",
+          "segment_rising": false,
+          "segment_pace_s": [
+            259.0,
+            251.0
+          ],
+          "keys": [
+            {
+              "position": 1,
+              "workout": "race-pace",
+              "role": "key",
+              "reps": null,
+              "rep_seconds": null,
+              "recovery_seconds": null,
+              "pace_s": [
+                258.0,
+                254.0
+              ],
+              "rpe": null,
+              "transition": null,
+              "blocks": [
+                {
+                  "repeat": 12,
+                  "segments": [
+                    {
+                      "domain": "goal_pace",
+                      "seconds": 60,
+                      "metres": null,
+                      "pace_s": [
+                        258.0,
+                        254.0
+                      ],
+                      "recovery": {
+                        "kind": "float",
+                        "seconds": 60,
+                        "metres": null,
+                        "pace_s": [
+                          301.0,
+                          286.0
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "state": "upcoming",
+          "written": false,
+          "certainty": "forecast"
+        },
+        {
+          "week": "2026-W46",
+          "monday": "2026-11-09",
+          "phase": "specific",
+          "deload": true,
+          "volume_km": 25.9,
+          "done_km": null,
+          "on_trame": null,
+          "long_run_km": 8.2,
+          "qualities": 1,
+          "segment_km": null,
+          "segment_domain": null,
+          "segment_rising": false,
+          "segment_pace_s": null,
+          "keys": [
+            {
+              "position": 1,
+              "workout": "race-pace",
+              "role": "key",
+              "reps": 3,
+              "rep_seconds": 900,
+              "recovery_seconds": 60,
+              "pace_s": [
+                258.0,
+                254.0
+              ],
+              "rpe": null,
+              "transition": null,
+              "blocks": null
+            }
+          ],
+          "state": "upcoming",
+          "written": false,
+          "certainty": "forecast"
+        },
+        {
+          "week": "2026-W47",
+          "monday": "2026-11-16",
+          "phase": "specific",
+          "deload": false,
+          "volume_km": 36.0,
+          "done_km": null,
+          "on_trame": null,
+          "long_run_km": 12.0,
+          "qualities": 1,
+          "segment_km": 3.0,
+          "segment_domain": "goal_pace",
+          "segment_rising": false,
+          "segment_pace_s": [
+            259.0,
+            251.0
+          ],
+          "keys": [
+            {
+              "position": 1,
+              "workout": "race-pace",
+              "role": "flagship",
+              "reps": 2,
+              "rep_seconds": 1500,
+              "recovery_seconds": 60,
+              "pace_s": [
+                258.0,
+                254.0
+              ],
+              "rpe": null,
+              "transition": null,
+              "blocks": null
+            }
+          ],
+          "state": "upcoming",
+          "written": false,
+          "certainty": "forecast"
+        },
+        {
+          "week": "2026-W48",
+          "monday": "2026-11-23",
+          "phase": "taper",
+          "deload": false,
+          "volume_km": 21.2,
+          "done_km": null,
+          "on_trame": null,
+          "long_run_km": 7.1,
+          "qualities": 1,
+          "segment_km": null,
+          "segment_domain": null,
+          "segment_rising": false,
+          "segment_pace_s": null,
+          "keys": [
+            {
+              "position": 1,
+              "workout": "race-pace",
+              "role": "key",
+              "reps": 3,
+              "rep_seconds": 480,
+              "recovery_seconds": 60,
+              "pace_s": [
+                258.0,
+                254.0
+              ],
+              "rpe": null,
+              "transition": null,
+              "blocks": null
+            }
+          ],
+          "state": "upcoming",
+          "written": false,
+          "certainty": "forecast"
+        },
+        {
+          "week": "2026-W49",
+          "monday": "2026-11-30",
+          "phase": "taper",
+          "deload": false,
+          "volume_km": 14.4,
+          "done_km": null,
+          "on_trame": null,
+          "long_run_km": 0.0,
+          "qualities": 0,
+          "segment_km": null,
+          "segment_domain": null,
+          "segment_rising": false,
+          "segment_pace_s": null,
+          "keys": [],
+          "state": "upcoming",
+          "written": false,
+          "certainty": "forecast"
+        }
+      ],
+      "risks": [],
+      "next": "recovery"
+    }
+  ],
+  "changes": [
+    {
+      "week": "2026-W41",
+      "monday": "2026-10-05",
+      "volume_km_before": 33.0,
+      "volume_km": 31.0,
+      "keys_before": [
+        {
+          "position": 1,
+          "workout": "threshold",
+          "role": "key",
+          "reps": 3,
+          "rep_seconds": 480,
+          "recovery_seconds": 60,
+          "pace_s": [
+            264.0,
+            252.0
+          ],
+          "rpe": null,
+          "transition": null,
+          "blocks": null
+        }
+      ],
+      "keys_changed": true
+    }
+  ]
+}

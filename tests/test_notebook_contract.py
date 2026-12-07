@@ -399,6 +399,34 @@ def test_the_plan_shows_the_cycle_in_force_and_the_athlete_takes_the_proposal(st
 
 
 @needs_database
+def test_the_plan_and_a_week_to_come_show_the_forecast_after_the_cycle_in_force(store, connect):
+    from redline.model import cycle_templates
+    from redline.model import plan_generator as generator
+    from redline.model.cycles import Forecast
+    from redline.model.vocabulary import CycleCause, GeneralLevel
+    templates = cycle_templates.load(TEST_VAULT)
+    maintain = templates.general_at(GeneralLevel.MAINTAIN)
+
+    def block(origin):
+        return generator.general(maintain, generator.Inputs(origin, 30, 12, 40, 10, 10),
+                                 CATALOGUE)
+    client, _, _ = connect(dt.datetime(2026, 10, 7, 8, 0, tzinfo=PARIS))
+    with store.database.transaction() as connection:
+        active = store.apply_transition_in(connection, block("2026-W41"),
+                                           CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
+        later = iso_week.shift(active.last_week, 1)
+        store.forecast_cycles_in(connection, [Forecast(block(later), CycleCause.BLOCK_END,
+                                                       GeneralLevel.MAINTAIN)], "a")
+    plan = served(client, "plan")
+    assert contract.problems(views.PlanView, plan) == []
+    assert [cycle["weeks"][0]["week"] for cycle in plan["horizon"]] == [later]
+    week = served(client, f"week/{later}")
+    assert contract.problems(views.WeekView, week) == []
+    assert week["outlook"]["certainty"] == "forecast" and week["sessions"]
+    assert week["plan"]["message"] == "" and week["plan"]["revision"] is None
+
+
+@needs_database
 def test_today_names_the_week_to_prepare_until_it_is_written_and_the_latest_review(store, connect):
     seed_week(store)
     client, archive, psid = connect(dt.datetime(2026, 10, 7, 8, 0, tzinfo=PARIS))

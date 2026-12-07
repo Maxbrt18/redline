@@ -13,6 +13,10 @@ struct NotebookContractTests {
         try expectRoundTrip(Notebook.WeekView.self, fixture: "week")
     }
 
+    @Test func weekOutlook() throws {
+        try expectRoundTrip(Notebook.WeekView.self, fixture: "week-outlook")
+    }
+
     @Test func weeks() throws {
         try expectRoundTrip(Notebook.WeeksView.self, fixture: "weeks")
     }
@@ -35,6 +39,10 @@ struct NotebookContractTests {
 
     @Test func plan() throws {
         try expectRoundTrip(Notebook.PlanView.self, fixture: "plan")
+    }
+
+    @Test func planHorizon() throws {
+        try expectRoundTrip(Notebook.PlanView.self, fixture: "plan-horizon")
     }
 
     @Test func planProposal() throws {

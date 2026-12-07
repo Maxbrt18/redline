@@ -279,6 +279,18 @@ WEEK = {
     "strip": STRIP,
     "review": None,
     "next": None,
+    "outlook": None,
+}
+
+#: A week to come of the preparation the planner forecasts: the engine's draft of it.
+WEEK_OUTLOOK = {
+    **WEEK,
+    "week": "2026-W45",
+    "monday": "2026-11-02",
+    "plan": {"status": "invalid", "message": "", "revision": None},
+    "sessions": [ef("w45-mar-ef", "2026-11-03"), ef("w45-ven-ef", "2026-11-06")],
+    "outlook": {"certainty": "forecast", "kind": "preparation", "level": None,
+                "phase": "specific", "deload": False, "opens_on": "2026-11-02"},
 }
 
 INJURY = {
@@ -556,8 +568,10 @@ RUN_KM = {"2026-W37": 29.4, "2026-W38": 32.1, "2026-W39": 27.6, "2026-W40": 33.8
 TOLERANCE_PCT = 10
 
 
-def plan_week(week, phase, deload, volume, long_run, keys, *, current=CURRENT_WEEK):
+def plan_week(week, phase, deload, volume, long_run, keys, *, current=CURRENT_WEEK,
+              certainty="draft"):
     state = "done" if week < current else "current" if week == current else "upcoming"
+    written = certainty == "draft" and week in {CURRENT_WEEK, "2026-W42"}
     on_trame = (abs(RUN_KM[week] - volume) <= volume * TOLERANCE_PCT / 100
                 if state == "done" else None)
     return {"week": week, "monday": MONDAYS[week], "phase": phase, "deload": deload,
@@ -565,7 +579,9 @@ def plan_week(week, phase, deload, volume, long_run, keys, *, current=CURRENT_WE
             "on_trame": on_trame,
             "long_run_km": long_run, "qualities": len(keys),
             **_portion(phase, deload, week), "keys": keys,
-            "state": state, "written": week in {CURRENT_WEEK, "2026-W42"}}
+            "state": state, "written": written,
+            "certainty": ("written" if written or state == "done" else
+                          "draft" if certainty == "draft" else certainty)}
 
 
 def _portion(phase, deload, week):
@@ -591,10 +607,41 @@ PLAN = {
               "race": HALF, "weeks": [plan_week(*week) for week in PREPARATION],
               "risks": [TIME_BOUND], "next": "recovery"},
     "proposal": None,
+    "goal": HALF,
+    "horizon": [],
+    "changes": [],
+}
+#: A general block opened this week in place of its forecast, then the goal's preparation
+#: the planner forecasts.
+GENERAL_BLOCK = [
+    (CURRENT_WEEK, "general", False, 31.0, 11.0,
+     [plan_key(1, "threshold", 3, 360, pace=[264.0, 252.0])]),
+    ("2026-W42", "general", False, 34.0, 12.0, [plan_key(1, "hills", 8, 45, rpe=[7.0, 8.0])]),
+    ("2026-W43", "general", False, 33.0, 12.0, [plan_key(1, "mixed", None, None,
+                                                         rpe=[7.0, 8.0], blocks=LADDER)]),
+    ("2026-W44", "general", True, 29.0, 11.0, []),
+]
+PLAN_HORIZON = {
+    "current_week": CURRENT_WEEK,
+    "cycle": {"kind": "general", "level": "maintain", "version": 1, "candidate": "",
+              "race": None, "weeks": [plan_week(*week) for week in GENERAL_BLOCK],
+              "risks": [], "next": "block"},
+    "proposal": None,
+    "goal": HALF,
+    "horizon": [{"kind": "preparation", "level": None, "version": 1,
+                 "candidate": "balanced", "race": HALF,
+                 "weeks": [plan_week(*week, certainty="forecast")
+                           for week in PREPARATION[8:]],
+                 "risks": [], "next": "recovery"}],
+    "changes": [{"week": CURRENT_WEEK, "monday": "2026-10-05", "volume_km_before": 33.0,
+                 "volume_km": 31.0,
+                 "keys_before": [plan_key(1, "threshold", 3, 480, pace=[264.0, 252.0])],
+                 "keys_changed": True}],
 }
 CYCLE_PROPOSAL = {
     "id": "6b1d6c2e-5c3a-4a8e-9f00-1f2a3b4c5d6e", "candidate": "balanced", "race": HALF,
-    "weeks": [plan_week(*week, current="2026-W36") for week in PREPARATION],
+    "weeks": [plan_week(*week, current="2026-W36", certainty="proposed")
+              for week in PREPARATION],
     "peak_km": 36.0, "long_run_km": 12.0, "flagships": 1, "risks": [TIME_BOUND],
     "current": {"kind": "general", "volume_km": 32.0, "qualities": 1},
     "alternatives": [{"option": "cautious",
@@ -614,12 +661,14 @@ ANSWERED = {"status": "ok", "alert": True}
 SCREENS = {
     "today": (views.TodayView, TODAY),
     "week": (views.WeekView, WEEK),
+    "week-outlook": (views.WeekView, WEEK_OUTLOOK),
     "weeks": (views.WeeksView, WEEKS),
     "injury": (views.InjuryView, INJURY),
     "race": (views.RaceView, RACE),
     "session": (views.SessionView, DETAIL),
     "race-plan": (views.RacePlanView, RACE_PLAN_VIEW),
     "plan": (views.PlanView, PLAN),
+    "plan-horizon": (views.PlanView, PLAN_HORIZON),
     "plan-proposal": (views.CycleProposalView, CYCLE_PROPOSAL),
     "reorganize": (views.ReorganizeView, REORGANIZE),
     "habits": (views.HabitsView, HABITS),

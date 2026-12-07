@@ -970,6 +970,12 @@ class Board:
 
     def week_view(self, label: str, entries: list[views.Entry]) -> views.WeekView:
         week = self.week(label)
+        outlook: views.WeekOutlook | None = None
+        if week.revision is None and label > iso_week.of(self.today) and self.ops is not None:
+            found = plan_view.outlook(self.ops, label, self.today, self.now)
+            if found is not None:
+                outlook, drafted = found
+                week.revision = drafted
         strength_entries = {entry["period"]: entry["id"] for entry in entries
                             if entry["kind"] == "strength"}
         sessions = self.sessions(week, strength_entries)
@@ -979,8 +985,11 @@ class Board:
             "week": label, "monday": week.days[0].isoformat(),
             "current": iso_week.of(self.today),
             "plan": {"status": week.status.name.lower(),
-                     "message": PLAN_MESSAGES.get(week.status, "") if label >= iso_week.of(self.today) else "",
-                     "revision": (week.revision or {}).get("revision")},
+                     "message": (PLAN_MESSAGES.get(week.status, "")
+                                 if label >= iso_week.of(self.today) and outlook is None
+                                 else ""),
+                     "revision": None if outlook else (week.revision or {}).get("revision")},
+            "outlook": outlook,
             "sessions": sessions, "extra": self.unplanned(week),
             "pending": self.pending(week),
             "totals": self.totals(week, sessions),
