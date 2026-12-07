@@ -11,6 +11,7 @@ the planner writing them anew.
 from __future__ import annotations
 
 import datetime as dt
+import itertools
 import json
 import uuid
 from collections.abc import Iterable, Sequence
@@ -139,14 +140,25 @@ class Cycles(StoreBase):
             cycle_versions.c.athlete_id == self.athlete_id))).scalar_one()
 
     def planned_low_weeks_in(self, connection: Connection) -> set[str]:
-        """The weeks a taken version planned low: its tapers, its deloads, its recoveries
-        and its rebuilds."""
-        return set(connection.execute(sa.select(cycle_weeks.c.iso_week).join(
+        """The weeks a taken version planned low (its tapers, its deloads, its recoveries
+        and its rebuilds), each read under the version it was lived under: a version holds
+        its weeks up to the first week of the version taken after it, which replaced it;
+        the weeks from there on were not lived under it."""
+        rows = connection.execute(sa.select(
+            cycle_versions.c.id, cycle_versions.c.kind, cycle_weeks.c.iso_week,
+            cycle_weeks.c.deload, cycle_weeks.c.phase).join(
             cycle_versions, cycle_versions.c.id == cycle_weeks.c.cycle_version_id).where(
             cycle_versions.c.athlete_id == self.athlete_id,
-            cycle_versions.c.taken_at.is_not(None),
-            sa.or_(cycle_versions.c.kind.in_(LOW_KINDS), cycle_weeks.c.deload.is_(True),
-                   cycle_weeks.c.phase == PlanPhase.TAPER))).scalars())
+            cycle_versions.c.taken_at.is_not(None)).order_by(
+            cycle_versions.c.taken_at, cycle_versions.c.id, cycle_weeks.c.iso_week)).all()
+        taken: dict[uuid.UUID, list[sa.Row]] = {}
+        for row in rows:
+            taken.setdefault(row.id, []).append(row)
+        held = list(taken.values())
+        return {row.iso_week for weeks, after in itertools.zip_longest(held, held[1:])
+                for row in weeks
+                if (after is None or row.iso_week < after[0].iso_week)
+                and (row.kind in LOW_KINDS or row.deload or row.phase == PlanPhase.TAPER)}
 
     def planned_low_weeks(self) -> set[str]:
         with self.database.engine.connect() as connection:

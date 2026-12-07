@@ -3,6 +3,7 @@ the planner's pass keeps one in force and announces each transition but the take
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import json
 import os
@@ -190,6 +191,20 @@ def test_the_weeks_a_taken_version_planned_low_are_not_a_start(store):
     with store.database.engine.connect() as connection:
         assert store.planned_low_weeks_in(connection) == low | {"2030-W23"}
     assert found.kind == CycleKind.PREPARATION
+
+
+def test_a_week_a_replaced_version_planned_low_and_its_replacement_runs_is_not_low(store):
+    def deloads(trame, *weeks):
+        return dataclasses.replace(trame, weeks=tuple(
+            dataclasses.replace(week, deload=week.label in weeks) for week in trame.weeks))
+
+    _apply(store, deloads(_general("2030-W12"), "2030-W12", "2030-W14"), CycleCause.MIGRATION,
+           level=GeneralLevel.MAINTAIN)
+    _apply(store, deloads(_general("2030-W13"), "2030-W16"), CycleCause.BLOCK_END,
+           level=GeneralLevel.MAINTAIN)
+    with store.database.engine.connect() as connection:
+        assert store.planned_low_weeks_in(connection) == {"2030-W12", "2030-W16"}, (
+            "the first version holds its weeks up to the first week of the one after it")
 
 
 def test_a_week_is_held_by_the_version_whose_trame_has_it(store):
@@ -473,6 +488,36 @@ def test_a_week_that_starts_without_a_plan_gets_the_engine_s_draft_once(store):
     state.materialize_intelligence(monday + dt.timedelta(hours=6))
     assert len(store.load_plan("2030-W12")["revisions"]) == 1, "written once"
     assert store.load_plan("2030-W13") is None, "only the week that started"
+
+
+def test_a_draft_the_increase_guard_refuses_leaves_the_week_to_its_repair(store, caplog):
+    from test_weekly_plan import revision, session
+    _apply(store, _ruled_general(), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
+    store.append_plan_revision("2030-W11", revision(
+        computed_at="2030-03-10T19:10:00+01:00",
+        sessions=[session("w11-mar-ef", date="2030-03-12")]))
+    state = PostgresStateStore(store.database)
+    monday = dt.datetime(2030, 3, 18, 6, tzinfo=dt.UTC)
+    state.materialize_intelligence(monday)
+    state.materialize_intelligence(monday + dt.timedelta(hours=1))
+    assert store.load_plan("2030-W12") is None, "a rise no challenged prediction allows"
+    assert [job for job in state.proactive.jobs(active_only=True)
+            if job["kind"] == "missed_session"], "the rest of the pass is written"
+    refused = [record for record in caplog.records
+               if "draft of 2030-W12 was refused" in record.getMessage()]
+    assert len(refused) == 1, "logged once per week"
+
+
+def test_a_cause_that_fails_is_rolled_back_alone(store, monkeypatch):
+    _apply(store, _ruled_general(), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(PostgresStateStore, "_materialize_gear", staticmethod(broken))
+    PostgresStateStore(store.database).materialize_intelligence(
+        dt.datetime(2030, 3, 18, 6, tzinfo=dt.UTC))
+    assert store.load_plan("2030-W12") is not None, "the causes after it still run"
 
 
 def test_a_week_the_coach_wrote_is_left_to_the_coach(store):

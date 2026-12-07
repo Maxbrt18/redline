@@ -11,7 +11,7 @@ import re
 import time
 import uuid
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 import sqlalchemy as sa
@@ -104,6 +104,8 @@ from .state import Disposition, ProactiveState, StateStore
 JOB_KEEP = 100
 #: The markers of the forecasts written, by anchor (`plan_horizon.anchor`).
 FORECAST_PREFIX = "plan-horizon:"
+#: The markers of the weeks whose engine draft was refused, by ISO week: logged once.
+ENGINE_DRAFT_PREFIX = "engine-draft-refused:"
 
 log = logging.getLogger("redline")
 
@@ -685,7 +687,9 @@ class PostgresStateStore(StateStore):
     def materialize_intelligence(self, now: dt.datetime) -> int:
         """Turn typed facts into durable jobs, once per cause.
 
-        One transaction, one method per cause: each returns the number of jobs created.
+        One transaction, one method per cause, each in its own savepoint: a cause that
+        fails is logged and rolled back alone, and the others are still written, so that
+        no single fault stops the planner. Each returns the number of jobs created.
         """
         if now.tzinfo is None:
             now = now.replace(tzinfo=local_time.zone())
@@ -693,22 +697,46 @@ class PostgresStateStore(StateStore):
         utc = now.astimezone(dt.UTC)
         with self.database.transaction() as connection:
             store = OperationalStore(self.database)
-            store.reconcile_strength_cycles_in(connection)
-            # An attached prediction whose date passed with no observation was not
-            # tested: it leaves the debt as `void`, never as false.
-            store.settle_unobserved_predictions_in(connection, local.date(),
-                                                   actor="intelligence")
-            predictions = connection.execute(sa.select(coach_predictions).where(
-                coach_predictions.c.athlete_id == ATHLETE,
-                coach_predictions.c.status == "open")).mappings().all()
-            return (self._materialize_cycles(connection, store, local, utc)
-                    + self._materialize_races(connection, utc)
-                    + self._materialize_corrections(connection, utc)
-                    + self._materialize_challenges(connection, predictions, utc)
-                    + self._materialize_gear(connection, utc)
-                    + self._materialize_calibration(connection, store, local)
-                    + self._materialize_cycle(connection, store, local, utc)
-                    + self._materialize_week(connection, store, local))
+
+            def settle() -> int:
+                store.reconcile_strength_cycles_in(connection)
+                # An attached prediction whose date passed with no observation was not
+                # tested: it leaves the debt as `void`, never as false.
+                store.settle_unobserved_predictions_in(connection, local.date(),
+                                                       actor="intelligence")
+                return 0
+
+            def challenges() -> int:
+                predictions = connection.execute(sa.select(coach_predictions).where(
+                    coach_predictions.c.athlete_id == ATHLETE,
+                    coach_predictions.c.status == "open")).mappings().all()
+                return self._materialize_challenges(connection, predictions, utc)
+
+            causes: tuple[tuple[str, Callable[[], int]], ...] = (
+                ("settlement", settle),
+                ("session cycles", lambda: self._materialize_cycles(
+                    connection, store, local, utc)),
+                ("races", lambda: self._materialize_races(connection, utc)),
+                ("corrections", lambda: self._materialize_corrections(connection, utc)),
+                ("challenges", challenges),
+                ("gear", lambda: self._materialize_gear(connection, utc)),
+                ("calibration", lambda: self._materialize_calibration(
+                    connection, store, local)),
+                ("cycle", lambda: self._materialize_cycle(connection, store, local, utc)),
+                ("week", lambda: self._materialize_week(connection, store, local)),
+            )
+            return sum(self._isolated(connection, name, cause) for name, cause in causes)
+
+    @staticmethod
+    def _isolated(connection, name: str, cause: Callable[[], int]) -> int:
+        """One cause in its own savepoint: what it wrote is rolled back if it fails, and
+        the failure is logged, never raised into the causes after it."""
+        try:
+            with connection.begin_nested():
+                return cause()
+        except Exception:
+            log.exception("the planner's %s pass failed", name)
+            return 0
 
     @staticmethod
     def _materialize_cycles(connection, store: OperationalStore, local: dt.datetime,
@@ -893,7 +921,12 @@ class PostgresStateStore(StateStore):
         """The week that starts without a revision gets the engine's draft as its first
         one, decided `by` engine: a week is never left without a plan, nor written by hand
         outside its cycle version. The coach amends it like any revision. It creates no
-        job."""
+        job.
+
+        The draft is written and read back in a savepoint, as a turn's revision is. A
+        draft refused there (a rise no challenged prediction allows, a plan that does not
+        read back) leaves the week without a plan, logged once per week: its owner is the
+        week repair job, and the rest of the planner's pass goes on."""
         week = iso_week.of(local.date())
         if store.load_plan(week) is not None:
             return 0
@@ -906,10 +939,12 @@ class PostgresStateStore(StateStore):
         try:
             _, revision = plan_revision.checked(store, week, drafted, None, stamp=stamp,
                                                 warn=log.warning, engine=True)
+            with connection.begin_nested():
+                store.append_plan_revision_in(connection, week, revision, actor="engine")
+                store.validate_revised_in(connection, [week])
         except (SchemaError, RedlineError) as exc:
-            log.error("the engine's draft of %s was refused: %s", week, exc)
-            return 0
-        store.append_plan_revision_in(connection, week, revision, actor="engine")
+            if PostgresStateStore._mark(connection, ENGINE_DRAFT_PREFIX + week):
+                log.error("the engine's draft of %s was refused: %s", week, exc)
         return 0
 
     @staticmethod

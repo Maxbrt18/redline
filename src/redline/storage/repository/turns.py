@@ -146,7 +146,7 @@ class TurnCommands(StravaIntake, Strength, Proposals, Days, Cycles):
             raise StorageError(f"unknown command: {kind}")
         with self.database.transaction() as connection:
             result = self._applied(connection, kind, handler, _jsonable(payload), actor)
-            self._validate_revised(connection, self._revised_week(kind, payload))
+            self.validate_revised_in(connection, self._revised_week(kind, payload))
         return Submitted(staged=False, result=result)
 
     def _handlers(self) -> dict[str, Callable[[Connection, dict, str], object]]:
@@ -191,7 +191,7 @@ class TurnCommands(StravaIntake, Strength, Proposals, Days, Cycles):
     def _revised_week(kind: str, payload: dict) -> list[str]:
         return [payload["week"]] if kind in {commands.PLAN_REVISE, commands.PLAN_PROPOSE} else []
 
-    def _validate_revised(self, connection: Connection, weeks: list[str]) -> None:
+    def validate_revised_in(self, connection: Connection, weeks: list[str]) -> None:
         """Re-read the weeks a write revised: writing an invalid plan is a write fault.
 
         The state of a week that was not touched is unrelated to the facts just recorded.
@@ -222,7 +222,7 @@ class TurnCommands(StravaIntake, Strength, Proposals, Days, Cycles):
             revised_weeks += self._revised_week(row["kind"], row["payload"])
             connection.execute(turn_commands.update().where(
                 turn_commands.c.id == row["id"]).values(applied_at=sa.func.now()))
-        self._validate_revised(connection, revised_weeks)
+        self.validate_revised_in(connection, revised_weeks)
         return len(rows)
 
     def _apply_observation(self, connection: Connection, payload: dict,
