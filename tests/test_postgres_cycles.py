@@ -3,6 +3,7 @@ the planner's pass keeps one in force and announces each transition but the take
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import json
 import os
@@ -190,6 +191,20 @@ def test_the_weeks_a_taken_version_planned_low_are_not_a_start(store):
     with store.database.engine.connect() as connection:
         assert store.planned_low_weeks_in(connection) == low | {"2030-W23"}
     assert found.kind == CycleKind.PREPARATION
+
+
+def test_a_week_a_replaced_version_planned_low_and_its_replacement_runs_is_not_low(store):
+    def deloads(trame, *weeks):
+        return dataclasses.replace(trame, weeks=tuple(
+            dataclasses.replace(week, deload=week.label in weeks) for week in trame.weeks))
+
+    _apply(store, deloads(_general("2030-W12"), "2030-W12", "2030-W14"), CycleCause.MIGRATION,
+           level=GeneralLevel.MAINTAIN)
+    _apply(store, deloads(_general("2030-W13"), "2030-W16"), CycleCause.BLOCK_END,
+           level=GeneralLevel.MAINTAIN)
+    with store.database.engine.connect() as connection:
+        assert store.planned_low_weeks_in(connection) == {"2030-W12", "2030-W16"}, (
+            "the first version holds its weeks up to the first week of the one after it")
 
 
 def test_a_week_is_held_by_the_version_whose_trame_has_it(store):

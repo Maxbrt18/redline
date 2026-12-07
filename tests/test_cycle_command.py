@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
+from types import SimpleNamespace
 
 import pytest
 import trajectory
@@ -14,7 +15,14 @@ from redline.analysis import cycle_inputs, cycle_report, progression_runs
 from redline.model import cycle_templates, iso_week
 from redline.model.errors import InputError
 from redline.model.progression import Dose
-from redline.model.vocabulary import CycleKind, GeneralLevel, RaceState
+from redline.model.vocabulary import (
+    CycleKind,
+    DeadlineKind,
+    DeadlineStatus,
+    GeneralLevel,
+    RacePriority,
+    RaceState,
+)
 
 TODAY = iso_week.monday(trajectory.FIRST_WEEK) - dt.timedelta(days=1)
 TEMPLATES = cycle_templates.parse(cycle_templates.DEFAULT.read_text(encoding="utf-8"),
@@ -71,14 +79,42 @@ def test_a_start_under_the_floor_is_raised_to_it():
 
 
 def test_the_start_reads_as_many_closed_weeks_as_the_rulebook_declares(monkeypatch):
-    class Book:
-        parameters = dataclasses.replace(cycle_inputs.rulebook.current().parameters,
-                                         cycle_start_weeks=2)
-        progression = cycle_inputs.rulebook.current().progression
-
-    monkeypatch.setattr(cycle_inputs.rulebook, "current", lambda: Book())
+    real = cycle_inputs.rulebook.current()
+    book = dataclasses.replace(real, parameters=dataclasses.replace(real.parameters,
+                                                                    cycle_start_weeks=2))
+    monkeypatch.setattr(cycle_inputs.rulebook, "current", lambda: book)
     found = cycle_inputs.inputs(store(), TEMPLATES, TODAY)
     assert found.start_km == pytest.approx((34 + 28) / 2, abs=0.1), "the two weeks before"
+
+
+def _race_week_store(planned_low=frozenset(), planned_km=None):
+    """The closed weeks of `store()`, a B race run in the middle one, the weeks `planned_low`
+    a cycle planned low, today's week planned at `planned_km` by the cycle holding it."""
+    current, middle = iso_week.of(TODAY), iso_week.shift(trajectory.FIRST_WEEK, -3)
+    found = store({"deadline_key": "tune-up", "kind": DeadlineKind.RACE,
+                   "status": DeadlineStatus.DONE, "priority": RacePriority.B,
+                   "race_state": RaceState.RUN, "due_on": iso_week.monday(middle),
+                   "item": "10 km", "context": {"distance_km": 10.0, "terrain": "road"},
+                   "fact_owner": "athlete/goals.md", "blocks": None, "completed_on": None,
+                   "starts_on": None, "ends_on": None, "athlete_label": "10 km"})
+    week = SimpleNamespace(volume_km=planned_km)
+    holding = SimpleNamespace(week=lambda label: week if label == current else None)
+    found.planned_low_weeks = lambda: set(planned_low)
+    found.cycle_for_week = lambda label: holding if planned_km is not None else None
+    return found
+
+
+def test_the_week_of_a_b_race_is_left_out_of_the_start():
+    found = cycle_inputs.inputs(_race_week_store(), TEMPLATES, TODAY)
+    assert found.start_km == pytest.approx((30 + 28) / 2, abs=0.1), "the race distorts its week"
+
+
+def test_a_start_whose_closed_weeks_are_all_low_reads_the_last_week_that_is_not():
+    low = {iso_week.shift(trajectory.FIRST_WEEK, -back) for back in (2, 4)}
+    found = cycle_inputs.inputs(_race_week_store(low, planned_km=43.5), TEMPLATES, TODAY)
+    assert found.start_km == 43.5, "today's week as its cycle plans it, never a mean of lows"
+    found = cycle_inputs.inputs(_race_week_store(low), TEMPLATES, TODAY)
+    assert found.start_km == 17, "no week before them run: the floor, half of the 34 km held"
 
 
 def test_the_habits_give_the_days_a_week_left_open_to_a_run():
@@ -120,11 +156,8 @@ def test_a_lineage_gives_its_level_to_the_intent_it_follows(monkeypatch):
         def of(self, slug):
             return Lineage() if slug == "threshold-level" else None
 
-    class Book:
-        parameters = cycle_inputs.rulebook.current().parameters
-        progression = Progression()
-
-    monkeypatch.setattr(cycle_inputs.rulebook, "current", lambda: Book())
+    book = dataclasses.replace(cycle_inputs.rulebook.current(), progression=Progression())
+    monkeypatch.setattr(cycle_inputs.rulebook, "current", lambda: book)
     monkeypatch.setattr(progression_runs, "proposals", lambda store, book, today: [Proposal()])
     found = cycle_inputs.inputs(store(), TEMPLATES, TODAY)
     assert found.lineage("threshold") == 4

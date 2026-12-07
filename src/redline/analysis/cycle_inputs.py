@@ -3,10 +3,10 @@
 The only reader of the store for the plan generator (`redline.model.plan_generator`): it
 gathers, for a cycle starting the week after `today`,
 - where the athlete stands: the mean weekly running volume of the `cycle_start_weeks`
-  closed weeks before,
-  the weeks a cycle planned low left out (all of them when every one was), raised to the
-  rebuild's floor, and the longest
-  run of the last 30 days;
+  closed weeks before, the low weeks left out (the weeks a cycle planned low, the week of
+  a race of priority A or B); when every one is low, the volume of the last week before
+  the origin that is not, never a mean of low weeks; raised to the rebuild's floor; and
+  the longest run of the last 30 days;
 - the highest weekly volume held over `cycle_held_weeks` closed weeks;
 - the minutes the athlete's weekly habits leave for running, when every running day
   states them, and their easy pace over the recent weeks;
@@ -15,8 +15,8 @@ gathers, for a cycle starting the week after `today`,
 - the runs a week the athlete declares (`redline.model.week_settings`), else the days a
   week the habits leave open to a run, and those days.
 
-And where the athlete stands for the transitions (`standing`): the same start before its
-floor, without the weeks a cycle planned low. And the inputs a cycle opening later would
+And where the athlete stands for the transitions (`standing`): the closed weeks as run,
+the low weeks left out, before the floor. And the inputs a cycle opening later would
 read (`projected`), the weeks between at their planned volume: what the forecast of the
 cycles to come is generated from (`redline.analysis.plan_horizon`).
 """
@@ -26,19 +26,27 @@ from __future__ import annotations
 import datetime as dt
 import math
 import statistics
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import replace
 from typing import Any
 
 from redline.model import calibration as calibration_model
 from redline.model import iso_week, rulebook, session_kinds, week_days, week_settings
+from redline.model import race as race_model
 from redline.model.cycle_templates import CycleTemplates
 from redline.model.cycle_transitions import Standing
 from redline.model.hypotheses import ClosedWeek
 from redline.model.plan_generator import Goal, Inputs, Week
 from redline.model.progression import LEVEL
 from redline.model.race import Race
-from redline.model.vocabulary import CalibrationConfidence, DayKind, PlanPhase, SessionStatus
+from redline.model.vocabulary import (
+    CalibrationConfidence,
+    DayKind,
+    PlanPhase,
+    RacePriority,
+    RaceState,
+    SessionStatus,
+)
 
 from . import ledger, progression_runs
 
@@ -48,6 +56,10 @@ EASY_PACE_WEEKS = 6
 NO_RUN = frozenset({DayKind.OFF})
 #: The phases a planned week is low in, as a deload is.
 LOW_PHASES = frozenset({PlanPhase.RECOVERY, PlanPhase.REBUILD, PlanPhase.TAPER})
+#: The races whose week is low for the start: the race distorts the week's volume.
+LOW_RACE_PRIORITIES = frozenset({RacePriority.A, RacePriority.B})
+#: The states of a race run or still to run.
+RACE_RUN_OR_AHEAD = frozenset({RaceState.ACTIVE, RaceState.RUN, RaceState.ABANDONED})
 
 
 def _volumes(rows: list[ledger.Row], weeks: list[str]) -> list[float]:
@@ -163,15 +175,37 @@ def _mean(rows: list[ledger.Row], weeks: list[str]) -> float | None:
     return statistics.fmean(_volumes(rows, weeks)) if weeks else None
 
 
+def low_weeks(store: Any, planned_low: Collection[str]) -> set[str]:
+    """The weeks the start leaves out: `planned_low`, the weeks a cycle planned low, and the
+    week of a race of priority A or B, run or still to run."""
+    return set(planned_low) | {iso_week.of(race.on) for race in race_model.typed(store)
+                               if race.priority in LOW_RACE_PRIORITIES
+                               and race.state in RACE_RUN_OR_AHEAD}
+
+
+def _start(volume: Callable[[str], float | None], closed: Sequence[str],
+           before: Sequence[str], low: Collection[str], floor: float) -> float:
+    """The start of a cycle: the mean volume of the `closed` weeks that are not low; when
+    every one is, the volume of the first week of `before` (the weeks before the origin,
+    newest first) that is not low and has one; the floor under both."""
+    lived = [km for km in (volume(week) for week in closed if week not in low)
+             if km is not None]
+    if not lived:
+        lived = next(([km] for km in (volume(week) for week in before if week not in low)
+                      if km is not None), [])
+    return max(statistics.fmean(lived) if lived else 0.0, floor)
+
+
 def standing(store: Any, templates: CycleTemplates, today: dt.date,
              planned_low: Collection[str]) -> Standing:
     """Where the athlete stands on `today`; `planned_low`: the weeks a cycle planned low."""
     parameters = rulebook.current().parameters
     rows = ledger.parse_ledger(store)
     closed = _closed(today, parameters)
+    low = low_weeks(store, planned_low)
     floor = _held(rows, today, parameters) * templates.rebuild.floor_pct / 100
     return Standing(round(_mean(rows, closed) or 0.0, 1),
-                    _round(_mean(rows, [week for week in closed if week not in planned_low])),
+                    _round(_mean(rows, [week for week in closed if week not in low])),
                     round(floor, 1))
 
 
@@ -203,10 +237,20 @@ def inputs(store: Any, templates: CycleTemplates, today: dt.date) -> Inputs:
     rows = ledger.parse_ledger(store)
     current = iso_week.of(today)
     held = _held(rows, today, parameters)
-    closed = _closed(today, parameters)
-    planned_low = store.planned_low_weeks()
-    start = max(_mean(rows, [week for week in closed if week not in planned_low] or closed)
-                or 0.0, held * templates.rebuild.floor_pct / 100)
+    holding = store.cycle_for_week(current)
+    planned = holding.week(current) if holding is not None else None
+
+    def volume(label: str) -> float | None:
+        """A closed week as run, today's week as its cycle plans it."""
+        if label != current:
+            return _volumes(rows, [label])[0]
+        return planned.volume_km if planned is not None else None
+
+    start = _start(volume, _closed(today, parameters),
+                   [iso_week.shift(current, -offset)
+                    for offset in range(parameters.cycle_held_weeks)],
+                   low_weeks(store, store.planned_low_weeks()),
+                   held * templates.rebuild.floor_pct / 100)
     found = calibration_model.in_force(store.calibration_rows())
     fresh = parameters.calibration_fresh_weeks
     calibrated = (found is not None and found.confidence == CalibrationConfidence.MEASURED
@@ -234,8 +278,8 @@ def projected(store: Any, templates: CycleTemplates, today: dt.date, planned: Se
     before it: the week before `origin` still runs then, so the start and the held volume
     read the weeks closed before it, and the longest run the days up to that last day. The
     closed weeks count as run and the weeks from today's on at their planned volume and
-    longest run, the weeks a cycle plans low left out as `inputs` leaves them; the habits
-    of `origin`'s week; the rest as today."""
+    longest run, the low weeks left out as `inputs` leaves them, the weeks a cycle plans
+    low ahead with them; the habits of `origin`'s week; the rest as today."""
     base = inputs(store, templates, today)
     parameters = rulebook.current().parameters
     rows = ledger.parse_ledger(store)
@@ -252,14 +296,13 @@ def projected(store: Any, templates: CycleTemplates, today: dt.date, planned: Se
     def closed_before(count: int) -> list[str]:
         return [iso_week.shift(origin, -offset) for offset in range(2, count + 2)]
 
-    low = set(store.planned_low_weeks()) | {
+    low = low_weeks(store, store.planned_low_weeks()) | {
         week.label for week in ahead.values() if week.deload or week.phase in LOW_PHASES}
-    closed = closed_before(parameters.cycle_start_weeks)
     held = max((volume(label) for label in closed_before(parameters.cycle_held_weeks)),
                default=0.0)
-    start = max(statistics.fmean(volume(label)
-                                 for label in [w for w in closed if w not in low] or closed),
-                held * templates.rebuild.floor_pct / 100)
+    start = _start(volume, closed_before(parameters.cycle_start_weeks),
+                   before(parameters.cycle_held_weeks), low,
+                   held * templates.rebuild.floor_pct / 100)
     days = parameters.transition_lookback_days
     monday = iso_week.monday(origin)
     last = monday - dt.timedelta(days=1)

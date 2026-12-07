@@ -12,7 +12,7 @@ import pytest
 from conftest import VAULT_ROOT
 
 from redline.analysis import cycle_inputs, ledger, plan_horizon
-from redline.model import cycle_templates, iso_week, rulebook, session_types
+from redline.model import cycle_templates, iso_week, session_types
 from redline.model import plan_generator as generator
 from redline.model import race as race_model
 from redline.model.cycles import CycleVersion
@@ -147,10 +147,13 @@ def test_the_forecast_is_written_anew_when_what_it_follows_moves():
 
 class _Ledger:
     """What the projected inputs read besides the ledger: no week planned low before, no
-    habit, no declared week."""
+    race, no habit, no declared week."""
 
     def planned_low_weeks(self) -> set[str]:
         return set()
+
+    def deadline_rows(self) -> list[dict]:
+        return []
 
     def habits(self, _first, _last) -> list:
         return []
@@ -160,8 +163,7 @@ class _Ledger:
 
 
 def test_a_cycle_opening_later_reads_the_weeks_between_at_their_planned_volume(monkeypatch):
-    parameters = rulebook.current().parameters
-    rows = [ledger.Row(iso_week.monday(iso_week.shift("2030-W12", -offset)), "easy", km=30.0)
+    rows = [ledger.Row(iso_week.monday(iso_week.shift("2030-W12", -offset)), "easy", km=40.0)
             for offset in range(1, 12)]
     monkeypatch.setattr(cycle_inputs.ledger, "parse_ledger", lambda _store: rows)
     monkeypatch.setattr(cycle_inputs, "inputs",
@@ -174,13 +176,11 @@ def test_a_cycle_opening_later_reads_the_weeks_between_at_their_planned_volume(m
     assert found.start_km == 60.0 and found.held_km == 60.0, "the weeks ahead as planned"
     assert found.start_long_km == 20.0
     low = [dataclasses.replace(week, deload=True) for week in planned]
-    closed = [iso_week.shift(origin, -offset)
-              for offset in range(2, parameters.cycle_start_weeks + 2)]
-    kept = [30.0 for label in closed if label < "2030-W12"] or [60.0] * len(closed)
     floor = 60.0 * TEMPLATES.rebuild.floor_pct / 100
     shown = PROJECTED(_Ledger(), TEMPLATES, TODAY, low, origin)
-    assert shown.start_km == round(max(sum(kept) / len(kept), floor), 1), (
-        "a week planned low is left out of the start")
+    assert floor < 40.0 and shown.start_km == 40.0, (
+        "the weeks planned low are left out of the start, never averaged: the last week "
+        "before them as run")
 
 
 def test_a_cycle_opening_next_week_reads_what_the_planner_reads_on_this_week_s_last_day(
