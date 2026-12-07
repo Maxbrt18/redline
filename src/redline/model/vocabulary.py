@@ -621,14 +621,16 @@ class StrengthCompanion(StrEnum):
 
 class CycleVersionState(StrEnum):
     """Where a version of a cycle stands (`cycle_versions.state`): proposed to the athlete,
-    the one in force, replaced by a newer version, a proposal left untaken, or ended by
-    a transition to another cycle."""
+    the one in force, replaced by a newer version, a proposal left untaken, ended by a
+    transition to another cycle, or a cycle to come the planner wrote ahead
+    (`redline.analysis.plan_horizon`), never in force."""
 
     PROPOSED = "proposed"
     ACTIVE = "active"
     SUPERSEDED = "superseded"
     EXPIRED = "expired"
     CLOSED = "closed"
+    FORECAST = "forecast"
 
 
 #: The states a version leaves no more.

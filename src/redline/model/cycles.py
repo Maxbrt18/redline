@@ -3,7 +3,8 @@
 A cycle (`cycle_key`) lives through versions; a version holds its trame
 (`redline.model.plan_generator.Trame`) whole, with the inputs it was generated from, and
 never changes but by its state. At most one version is active at a time; the planner keeps
-one active (`redline.model.cycle_transitions`).
+one active (`redline.model.cycle_transitions`), and writes the cycles to come after it ahead
+as forecasts (`Forecast`, `redline.analysis.plan_horizon`), never in force.
 
 This module owns the translation between a trame and its three tables (`cycle_versions`,
 `cycle_weeks`, `cycle_key_sessions`): the rows are written from a trame and read back into
@@ -71,6 +72,8 @@ class CycleVersion:
     created_on: dt.date | None = None
     #: The day a proposal expires, in UTC; None for a version never proposed.
     expires_on: dt.date | None = None
+    #: The forecast the version was put in force in place of, if any.
+    forecast_id: uuid.UUID | None = None
 
     @property
     def kind(self) -> CycleKind:
@@ -85,6 +88,17 @@ class CycleVersion:
 
     def keys_of(self, label: str) -> list[Key]:
         return [key for key in self.trame.keys if key.week == label]
+
+
+@dataclass(frozen=True)
+class Forecast:
+    """A cycle to come as the planner writes it ahead: its trame, the transition that will
+    open it, its level, and the race it prepares or follows."""
+
+    trame: Trame
+    cause: CycleCause
+    level: GeneralLevel | None = None
+    race_key: str | None = None
 
 
 def starts_on(trame: Trame) -> dt.date:
@@ -331,4 +345,5 @@ def from_rows(version: dict, weeks: list[dict], keys: list[dict]) -> CycleVersio
         CycleCause(version["cause"]["kind"]), version.get("race_key"),
         GeneralLevel(version["level"]) if version.get("level") else None,
         created.astimezone(dt.UTC).date() if isinstance(created, dt.datetime) else None,
-        expires.astimezone(dt.UTC).date() if isinstance(expires, dt.datetime) else None)
+        expires.astimezone(dt.UTC).date() if isinstance(expires, dt.datetime) else None,
+        version.get("forecast_id"))
