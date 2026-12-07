@@ -1,8 +1,11 @@
 """The versions of the training cycles: the active one, the transitions that replace it,
-and the preparation proposed to the athlete until they take it.
+the preparation proposed to the athlete until they take it, and the cycles to come the
+planner forecasts after the active one.
 
 A version is written whole, trame included, in one transaction, and the one it replaces
-is settled in the same transaction: there is never a moment with two cycles in force.
+is settled in the same transaction: there is never a moment with two cycles in force. The
+forecasts give way whenever what they follow moves: a transition, a proposal, a take, or
+the planner writing them anew.
 """
 
 from __future__ import annotations
@@ -10,14 +13,14 @@ from __future__ import annotations
 import datetime as dt
 import json
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Connection
 
 from redline.model import cycles as cycle_model
-from redline.model.cycles import LOW_KINDS, CycleVersion
+from redline.model.cycles import LOW_KINDS, CycleVersion, Forecast
 from redline.model.plan_generator import Trame
 from redline.model.vocabulary import (
     CycleCause,
@@ -95,6 +98,41 @@ class Cycles(StoreBase):
                 cycle_versions.c.athlete_id == self.athlete_id,
                 cycle_versions.c.id == version_id)).scalar_one_or_none()
 
+    def forecasts_in(self, connection: Connection) -> list[CycleVersion]:
+        """The cycles to come as forecast, in their order."""
+        found = self._versions_in(connection,
+                                  cycle_versions.c.state == CycleVersionState.FORECAST)
+        return sorted(found, key=lambda version: version.trame.weeks[0].label)
+
+    def forecasts(self) -> list[CycleVersion]:
+        with self.database.engine.connect() as connection:
+            return self.forecasts_in(connection)
+
+    def _drop_forecasts_in(self, connection: Connection, now: dt.datetime) -> None:
+        connection.execute(cycle_versions.update().where(
+            cycle_versions.c.athlete_id == self.athlete_id,
+            cycle_versions.c.state == CycleVersionState.FORECAST).values(
+            state=CycleVersionState.SUPERSEDED, settled_at=now))
+
+    def forecast_cycles_in(self, connection: Connection, chain: Sequence[Forecast],
+                           anchor: str, *, actor: str = "application") -> list[CycleVersion]:
+        """The cycles to come written anew from `anchor`: the forecasts kept give way, and
+        each of `chain` is the first version of a cycle of its own, never in force."""
+        self._lock_in(connection)
+        self._drop_forecasts_in(connection, dt.datetime.now(dt.UTC))
+        written = []
+        for forecast in chain:
+            values = {"cycle_key": _uuid(None), "version": 1,
+                      "race_id": self._race_id_in(connection, forecast.race_key),
+                      "level": str(forecast.level) if forecast.level is not None else None,
+                      "state": CycleVersionState.FORECAST,
+                      "cause": {"kind": str(forecast.cause)}, "forecast_anchor": anchor}
+            found = self._insert_in(connection, forecast.trame, values)
+            _audit(connection, actor, "cycle.forecast", "cycle_version", found.id,
+                   _jsonable(values))
+            written.append(found)
+        return written
+
     def has_cycle_in(self, connection: Connection) -> bool:
         """Whether the instance ever had a version."""
         return connection.execute(sa.select(sa.exists().where(
@@ -151,6 +189,10 @@ class Cycles(StoreBase):
         now = dt.datetime.now(dt.UTC)
         active = self.active_cycle_in(connection)
         same = active is not None and cause in SAME_CYCLE
+        forecast = next((version for version in self.forecasts_in(connection)
+                         if version.kind == trame.kind
+                         and version.trame.weeks[0].label == trame.weeks[0].label), None)
+        self._drop_forecasts_in(connection, now)
         if active is not None:
             connection.execute(cycle_versions.update().where(
                 cycle_versions.c.id == active.id).values(
@@ -163,7 +205,7 @@ class Cycles(StoreBase):
                   "state": CycleVersionState.ACTIVE,
                   "cause": ({"kind": str(cause), "fallen": sorted(fallen)} if fallen
                             else {"kind": str(cause)}),
-                  "taken_at": now}
+                  "taken_at": now, "forecast_id": forecast.id if forecast else None}
         found = self._insert_in(connection, trame, values)
         _audit(connection, actor, "cycle.transition", "cycle_version", found.id,
                _jsonable(values))
@@ -184,6 +226,7 @@ class Cycles(StoreBase):
             cycle_versions.c.athlete_id == self.athlete_id,
             cycle_versions.c.state == CycleVersionState.PROPOSED).values(
             state=CycleVersionState.SUPERSEDED, settled_at=now))
+        self._drop_forecasts_in(connection, now)
         race_id = self._race_id_in(connection, race_key)
         if race_id is None:
             raise StorageError(f"no race {race_key} to propose a preparation for")
@@ -224,6 +267,7 @@ class Cycles(StoreBase):
             cycle_versions.c.expires_at > now)).scalar_one_or_none()
         if open_ is None:
             return None
+        self._drop_forecasts_in(connection, now)
         active = self.active_cycle_in(connection)
         if active is not None:
             connection.execute(cycle_versions.update().where(

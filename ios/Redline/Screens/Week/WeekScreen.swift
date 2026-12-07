@@ -8,7 +8,9 @@ struct WeekLink: Hashable {
 }
 
 /// A week: judged so far, and the rest prescribed. In Programme it shows the week chosen
-/// with the arrows, under the scale; opened from another screen, a week on its own.
+/// with the arrows, under the scale; opened from another screen, a week on its own. A week
+/// to come whose program is not written yet shows the engine's draft, and says how sure it
+/// is.
 struct WeekScreen: View {
     let session: NotebookSession
     var label: String = Day(.now).isoWeek
@@ -61,6 +63,9 @@ private struct WeekHero: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Semaine \(Int(week.week.suffix(2)) ?? 0)").textRole(.heading)
                     Text(weekSpan(monday: week.monday).capitalizedFirst).textRole(.body).foregroundStyle(Palette.muted)
+                    if let outlook = week.outlook {
+                        OutlookChip(outlook: outlook).padding(.top, Space.xxs)
+                    }
                 }
                 Spacer(minLength: Space.s)
                 if let shown, let monday = Day(week.monday) {
@@ -68,7 +73,8 @@ private struct WeekHero: View {
                     HStack(spacing: 0) {
                         StepButton(symbol: "chevron.left", label: "Semaine précédente") { shown.wrappedValue = monday.adding(-7).isoWeek }
                         StepButton(symbol: "chevron.right", label: "Semaine suivante") { shown.wrappedValue = next }
-                            .disabled(next > Day(.now).adding(7).isoWeek)
+                            // Past the horizon a week holds nothing: the steps stop there.
+                            .disabled(week.upcoming && week.outlook == nil && week.sessions.isEmpty)
                     }
                 }
             }
@@ -137,7 +143,9 @@ private struct WeekContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !week.plan.message.isEmpty {
+            if let outlook = week.outlook {
+                OutlookPanel(outlook: outlook).padding(.bottom, Space.m)
+            } else if !week.plan.message.isEmpty {
                 Label(week.plan.message, systemImage: "hourglass")
                     .textRole(.secondary)
                     .padding(Space.m)
@@ -176,6 +184,82 @@ private struct WeekContent: View {
         let today = Day(.now).text
         return week.open && week.plan.status == "valid"
             && week.sessions.contains { !["done", "cancelled"].contains($0.status) && $0.kind != "rest" && $0.date >= today }
+    }
+}
+
+/// How sure a week to come is, in a word.
+private struct OutlookChip: View {
+    let outlook: Notebook.WeekOutlook
+
+    var body: some View {
+        Text(OutlookWords.chip(outlook))
+            .font(.caption2.weight(.semibold)).textCase(.uppercase)
+            .padding(.horizontal, Space.xs).padding(.vertical, 3)
+            .overlay(Capsule().strokeBorder(Palette.muted, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+            .foregroundStyle(Palette.muted)
+    }
+}
+
+/// Why the week shows a draft, and when its program is written.
+private struct OutlookPanel: View {
+    let outlook: Notebook.WeekOutlook
+
+    var body: some View {
+        Label(OutlookWords.text(outlook), systemImage: "pencil.and.outline")
+            .textRole(.secondary)
+            .padding(Space.m)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.panel, in: .rect(cornerRadius: Radius.surface))
+    }
+}
+
+/// What the week screen says of a week to come.
+private enum OutlookWords {
+    static func chip(_ outlook: Notebook.WeekOutlook) -> String {
+        switch outlook.certainty {
+        case .draft: "Brouillon"
+        case .forecast: "Prévisionnel v1"
+        case .proposed: "À valider"
+        case .unknown(let value): value
+        }
+    }
+
+    static func text(_ outlook: Notebook.WeekOutlook) -> String {
+        let deload = outlook.deload ? " Semaine de décharge." : ""
+        switch outlook.certainty {
+        case .draft:
+            return "Brouillon du moteur : le programme s’écrit le dimanche d’avant, sur ce que tu auras couru."
+                + deload
+        case .forecast:
+            let opens = outlook.opensOn.map { "le \(PlanWords.day($0))" } ?? "plus tard"
+            return "Prévision : cette semaine appartient au cycle suivant, \(cycle(outlook)). "
+                + "Ce cycle s’ouvrira \(opens) ; il sera alors réécrit sur ce que tu auras couru." + deload
+        case .proposed:
+            return "Proposition à valider : cette semaine appartient à la préparation proposée. "
+                + "Elle ne s’écrira que si tu la prends." + deload
+        case .unknown(let value):
+            return value
+        }
+    }
+
+    /// `la préparation générale, maintenir`; `la préparation`.
+    private static func cycle(_ outlook: Notebook.WeekOutlook) -> String {
+        switch outlook.kind {
+        case .preparation: "la préparation"
+        case .general: "la préparation générale" + (outlook.level.map { ", \(level($0))" } ?? "")
+        case .recovery: "la récupération"
+        case .rebuild: "la reprise"
+        case .unknown(let value): value
+        }
+    }
+
+    private static func level(_ level: Notebook.WeekOutlook.Level) -> String {
+        switch level {
+        case .progress: "progresser"
+        case .maintain: "maintenir"
+        case .light: "détente"
+        case .unknown(let value): value
+        }
     }
 }
 

@@ -25,6 +25,7 @@ from redline.analysis import (
     cycle_review,
     ledger,
     pain_rules,
+    plan_horizon,
     triggered_deload,
     weekly_draft,
 )
@@ -101,6 +102,8 @@ from .relationship import SERVICE_LINE_PREFIXES, question_fingerprint, render_me
 from .state import Disposition, ProactiveState, StateStore
 
 JOB_KEEP = 100
+#: The markers of the forecasts written, by anchor (`plan_horizon.anchor`).
+FORECAST_PREFIX = "plan-horizon:"
 
 log = logging.getLogger("redline")
 
@@ -979,7 +982,32 @@ class PostgresStateStore(StateStore):
                 and active.race_key == goal.key and not proposal_open):
             created += PostgresStateStore._ask_replan(connection, store, templates, active,
                                                       goal, today, planned_low, utc)
+        PostgresStateStore._materialize_forecast(connection, store, templates, today, utc)
         return created
+
+    @staticmethod
+    def _materialize_forecast(connection, store: OperationalStore, templates, today: dt.date,
+                              utc: dt.datetime) -> None:
+        """The cycles to come after the one in force, written ahead whenever what they
+        follow moves (`plan_horizon.anchor`), and kept otherwise: a marker remembers each
+        anchor written, so that the same forecast is never generated twice. None while a
+        proposal is open: it stands for the preparation. A forecast the engine cannot write
+        is logged once, and none is kept until what it follows moves."""
+        active = store.active_cycle_in(connection)
+        proposal = store.open_cycle_proposal(utc)
+        goal = race_model.active_goal(store)
+        anchor = plan_horizon.anchor(active, proposal, goal)
+        if not PostgresStateStore._mark(connection, FORECAST_PREFIX + anchor):
+            return
+        chain: list = []
+        if proposal is None:
+            try:
+                chain = plan_horizon.chain(store, templates,
+                                           session_types.load(paths.vault_root()), today,
+                                           active, goal)
+            except RedlineError as exc:
+                log.error("the forecast of the cycles to come failed: %s", exc)
+        store.forecast_cycles_in(connection, chain, anchor, actor="intelligence")
 
     @staticmethod
     def _regenerate(connection, store: OperationalStore, active, today: dt.date,
@@ -998,12 +1026,17 @@ class PostgresStateStore(StateStore):
         return int(store.announce_cycle_in(connection, version, utc))
 
     @staticmethod
-    def _remember_review(connection, key: str) -> bool:
-        """A plan review asked, kept in a marker the purge never removes: finished jobs
-        are purged, the fact that the review was asked is not. False when it already was."""
+    def _mark(connection, key: str) -> bool:
+        """A marker the purge never removes; False when it was already set."""
         return connection.execute(pg_insert(proactive_markers).values(
             marker_key=key).on_conflict_do_nothing().returning(
             proactive_markers.c.marker_key)).scalar_one_or_none() is not None
+
+    @staticmethod
+    def _remember_review(connection, key: str) -> bool:
+        """A plan review asked, kept in a marker the purge never removes: finished jobs
+        are purged, the fact that the review was asked is not. False when it already was."""
+        return PostgresStateStore._mark(connection, key)
 
     @staticmethod
     def _reviewed(connection, prefix: str) -> bool:

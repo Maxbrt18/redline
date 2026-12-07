@@ -1018,6 +1018,11 @@ cycle_versions = sa.Table(
     sa.Column("taken_at", sa.DateTime(timezone=True)),
     sa.Column("settled_at", sa.DateTime(timezone=True)),
     sa.Column("expires_at", sa.DateTime(timezone=True)),
+    #: What a forecast was written from (`redline.analysis.plan_horizon.anchor`): the
+    #: planner writes the forecasts anew when it changes.
+    sa.Column("forecast_anchor", sa.Text),
+    #: The forecast a version was put in force in place of: what it changes against it.
+    sa.Column("forecast_id", UUID_PK, sa.ForeignKey("redline.cycle_versions.id")),
     sa.CheckConstraint("version >= 1", name="ck_cycle_versions_number"),
     sa.CheckConstraint("generation >= 0", name="ck_cycle_versions_generation"),
     sa.CheckConstraint(f"kind IN ({voc.sql_values(voc.CycleKind)})",
@@ -1037,6 +1042,8 @@ cycle_versions = sa.Table(
                        name="ck_cycle_versions_cause"),
     sa.CheckConstraint("state <> 'proposed' OR expires_at IS NOT NULL",
                        name="ck_cycle_versions_expiry"),
+    sa.CheckConstraint("state <> 'forecast' OR forecast_anchor IS NOT NULL",
+                       name="ck_cycle_versions_forecast"),
     sa.UniqueConstraint("cycle_key", "version", name="uq_cycle_versions_number"),
 )
 

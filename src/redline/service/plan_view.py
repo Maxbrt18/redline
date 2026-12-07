@@ -2,9 +2,16 @@
 
 The cycle in force is shown whole, week by week: what each week may reach, what each week
 begun has run so far, and its key sessions, numbered as a session links to them, with
-today's intensities rendered from the calibration in force (`redline.model.pacing`). The week in progress and the two after it say whether their program
-is written, which the Week screen opens; beyond, the trame alone. A proposal still open is
-shown whole too, against the cycle it would replace, with the options the coach set aside.
+today's intensities rendered from the calibration in force (`redline.model.pacing`). The
+week in progress and the two after it say whether their program is written; every week
+says how sure it is. After it comes the horizon, to the goal's race: the cycles the planner
+forecasts (`redline.analysis.plan_horizon`), or the proposal still open. In the first week
+of a cycle opened in place of its forecast, the weeks that changed against it. A proposal
+still open is shown whole too, against the cycle it would replace, with the options the
+coach set aside.
+
+A week to come whose program is not written opens on the engine's draft of the version
+that holds it (`outlook`), whether in force, forecast or proposed.
 """
 
 from __future__ import annotations
@@ -14,7 +21,7 @@ import uuid
 from collections.abc import Mapping
 from typing import Any
 
-from redline.analysis import cycle_report, ledger
+from redline.analysis import cycle_report, ledger, weekly_draft
 from redline.model import iso_week, rulebook, session_types, transitions
 from redline.model import notebook_views as views
 from redline.model import race as race_model
@@ -26,6 +33,8 @@ from redline.model.vocabulary import CycleKind, KeyRole, PlanPhase
 
 #: The weeks from the current one whose written program the screen points to.
 DETAILED_WEEKS = 3
+#: The least change of a week's volume that a cycle opened in place of its forecast shows.
+VOLUME_STEP_KM = 0.5
 #: What follows each kind of cycle.
 NEXT = {CycleKind.PREPARATION: "recovery", CycleKind.GENERAL: "block",
         CycleKind.RECOVERY: "general", CycleKind.REBUILD: "general"}
@@ -90,8 +99,10 @@ def _on_trame(planned: float, done: float, tolerance_pct: int) -> bool | None:
 
 
 def _week(week: Week, trame: Trame, pacing: Pacing, current: str,
-          written: set[str], rows: list[ledger.Row]) -> views.PlanWeek:
+          written: set[str], rows: list[ledger.Row], certainty: str) -> views.PlanWeek:
     state = "done" if week.label < current else "current" if week.label == current else "upcoming"
+    sure = ("written" if week.label in written or state == "done" else "draft"
+            if certainty == "draft" else certainty)
     done = None if state == "upcoming" else _done_km(rows, week.label)
     tolerance = rulebook.current().parameters.cycle_week_tolerance_pct
     return {"week": week.label, "monday": iso_week.monday(week.label).isoformat(),
@@ -109,7 +120,8 @@ def _week(week: Week, trame: Trame, pacing: Pacing, current: str,
                                if week.segment is not None else None),
             "keys": [_key(key, trame, pacing) for key in trame.keys
                      if key.week == week.label],
-            "state": _slug(state), "written": week.label in written}
+            "state": _slug(state), "written": week.label in written,
+            "certainty": _slug(sure)}
 
 
 def key_place(trame: Trame, week: str, position: int) -> tuple[Key, PlanPhase, int, int] | None:
@@ -170,29 +182,126 @@ def _race(ops: Any, key: str | None) -> views.PlanRace | None:
     return None if race is None else {"name": race.name, "date": race.on.isoformat()}
 
 
-def _weeks(ops: Any, version: CycleVersion, today: dt.date) -> list[views.PlanWeek]:
-    current = iso_week.of(today)
-    near = {iso_week.shift(current, offset) for offset in range(DETAILED_WEEKS)}
-    written = {label for label in near if ops.load_plan(label) is not None}
+class _Reading:
+    """What every week of the screen is read against, read once: the current week, the
+    near weeks whose program is written, the calibration in force and the ledger."""
+
+    def __init__(self, ops: Any, today: dt.date) -> None:
+        self.current = iso_week.of(today)
+        near = {iso_week.shift(self.current, offset) for offset in range(DETAILED_WEEKS)}
+        self.written = {label for label in near if ops.load_plan(label) is not None}
+        goal = race_model.active_goal(ops)
+        self.pacing = cycle_report.pacing(ops, goal.goal if goal is not None else None)
+        self.rows = ledger.parse_ledger(ops)
+
+    def weeks(self, version: CycleVersion, certainty: str) -> list[views.PlanWeek]:
+        written = self.written if certainty == "draft" else set()
+        return [_week(week, version.trame, self.pacing, self.current, written, self.rows,
+                      certainty) for week in version.trame.weeks]
+
+
+def _weeks(ops: Any, version: CycleVersion, today: dt.date,
+           certainty: str = "draft") -> list[views.PlanWeek]:
+    return _Reading(ops, today).weeks(version, certainty)
+
+
+def _cycle(ops: Any, version: CycleVersion, reading: _Reading,
+           certainty: str) -> views.PlanCycle:
+    return {"kind": _slug(version.kind),
+            "level": _slug(version.level) if version.level else None,
+            "version": version.version, "candidate": version.trame.candidate,
+            "race": _race(ops, version.race_key), "weeks": reading.weeks(version, certainty),
+            "risks": _risks(version.trame), "next": _slug(NEXT[version.kind])}
+
+
+def _keys(trame: Trame, week: str) -> list[tuple]:
+    """What makes a week's key sessions what they are, to compare two trames."""
+    return [(key.workout, key.role, key.session_type, key.level, key.size,
+             key.dose.values if key.dose else None, key.blocks)
+            for key in trame.keys if key.week == week]
+
+
+def changes(ops: Any, version: CycleVersion, reading: _Reading) -> list[views.PlanWeekChange]:
+    """The weeks of the cycle in force that changed against the forecast it opened in place
+    of, from the current week on, while its first week runs; none otherwise."""
+    if version.forecast_id is None or version.trame.weeks[0].label != reading.current:
+        return []
+    forecast = ops.cycle_version(version.forecast_id)
+    if forecast is None:
+        return []
+    found: list[views.PlanWeekChange] = []
+    for week in version.trame.weeks:
+        before = forecast.trame.week(week.label)
+        if before is None:
+            continue
+        moved = abs(before.volume_km - week.volume_km) >= VOLUME_STEP_KM
+        rekeyed = _keys(forecast.trame, week.label) != _keys(version.trame, week.label)
+        if moved or rekeyed:
+            found.append({"week": week.label,
+                          "monday": iso_week.monday(week.label).isoformat(),
+                          "volume_km_before": before.volume_km, "volume_km": week.volume_km,
+                          "keys_before": [_key(key, forecast.trame, reading.pacing)
+                                          for key in forecast.keys_of(week.label)],
+                          "keys_changed": rekeyed})
+    return found
+
+
+def _goal(ops: Any, today: dt.date) -> views.PlanRace | None:
     goal = race_model.active_goal(ops)
-    pacing = cycle_report.pacing(ops, goal.goal if goal is not None else None)
-    rows = ledger.parse_ledger(ops)
-    return [_week(week, version.trame, pacing, current, written, rows)
-            for week in version.trame.weeks]
+    if goal is None or goal.on < today:
+        return None
+    return {"name": goal.name, "date": goal.on.isoformat()}
 
 
 def view(ops: Any, today: dt.date, now: dt.datetime) -> views.PlanView:
-    """The Plan screen: the cycle in force and the proposal still open."""
+    """The Plan screen: the cycle in force, the horizon after it, and the proposal still
+    open."""
     version = ops.active_cycle()
-    cycle: views.PlanCycle | None = None
-    if version is not None:
-        cycle = {"kind": _slug(version.kind),
-                 "level": _slug(version.level) if version.level else None,
-                 "version": version.version, "candidate": version.trame.candidate,
-                 "race": _race(ops, version.race_key), "weeks": _weeks(ops, version, today),
-                 "risks": _risks(version.trame), "next": _slug(NEXT[version.kind])}
-    return {"current_week": iso_week.of(today), "cycle": cycle,
-            "proposal": proposal_summary(ops, today, now)}
+    reading = _Reading(ops, today)
+    proposal = ops.open_cycle_proposal(now)
+    horizon: list[views.PlanCycle] = []
+    if proposal is not None:
+        horizon = [_cycle(ops, proposal, reading, "proposed")]
+    elif version is not None:
+        horizon = [_cycle(ops, forecast, reading, "forecast") for forecast in ops.forecasts()]
+    return {"current_week": reading.current,
+            "cycle": _cycle(ops, version, reading, "draft") if version is not None else None,
+            "proposal": proposal_summary(ops, today, now), "goal": _goal(ops, today),
+            "horizon": horizon,
+            "changes": changes(ops, version, reading) if version is not None else []}
+
+
+def _holding(ops: Any, week: str, now: dt.datetime) -> tuple[CycleVersion, str] | None:
+    """The version that holds a week to come, and how sure it is: a version taken, else
+    the proposal still open, else a forecast."""
+    taken = ops.cycle_for_week(week)
+    if taken is not None:
+        return taken, "draft"
+    proposal = ops.open_cycle_proposal(now)
+    if proposal is not None and proposal.week(week) is not None:
+        return proposal, "proposed"
+    forecast = next((found for found in ops.forecasts() if found.week(week) is not None), None)
+    return (forecast, "forecast") if forecast is not None else None
+
+
+def outlook(ops: Any, week: str, today: dt.date,
+            now: dt.datetime) -> tuple[views.WeekOutlook, dict] | None:
+    """A week to come whose program is not written: what holds it, and the engine's draft
+    of it, a whole revision; None when no version holds it or its draft cannot be framed."""
+    held = _holding(ops, week, now)
+    if held is None:
+        return None
+    version, certainty = held
+    bound = version.week(week)
+    frame = weekly_draft.frame(ops, week, today, version)
+    if bound is None or frame is None:
+        return None
+    opens = (None if certainty == "draft"
+             else iso_week.monday(version.trame.weeks[0].label).isoformat())
+    return ({"certainty": _slug(certainty), "kind": _slug(version.kind),
+             "level": _slug(version.level) if version.level else None,
+             "phase": _slug(bound.phase), "deload": bound.deload, "opens_on": opens},
+            weekly_draft.draft(frame, now.isoformat(timespec="seconds")))
 
 
 def proposal_summary(ops: Any, today: dt.date, now: dt.datetime) -> views.PlanProposalSummary | None:
@@ -217,7 +326,8 @@ def proposal_view(ops: Any, today: dt.date, now: dt.datetime) -> views.CycleProp
     decision = ops.cycle_decision(proposal.id) or {}
     return {
         "id": str(proposal.id), "candidate": trame.candidate,
-        "race": _race(ops, proposal.race_key), "weeks": _weeks(ops, proposal, today),
+        "race": _race(ops, proposal.race_key),
+        "weeks": _weeks(ops, proposal, today, "proposed"),
         "peak_km": max(week.volume_km for week in trame.weeks),
         "long_run_km": max(week.long_run_km for week in trame.weeks),
         "flagships": sum(1 for key in trame.keys if key.role == KeyRole.FLAGSHIP),

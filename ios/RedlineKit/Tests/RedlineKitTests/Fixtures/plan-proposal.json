@@ -35,7 +35,8 @@
         }
       ],
       "state": "upcoming",
-      "written": false
+      "written": false,
+      "certainty": "proposed"
     },
     {
       "week": "2026-W38",
@@ -69,7 +70,8 @@
         }
       ],
       "state": "upcoming",
-      "written": false
+      "written": false,
+      "certainty": "proposed"
     },
     {
       "week": "2026-W39",
@@ -164,7 +166,8 @@
         }
       ],
       "state": "upcoming",
-      "written": false
+      "written": false,
+      "certainty": "proposed"
     },
     {
       "week": "2026-W40",
@@ -213,7 +216,8 @@
         }
       ],
       "state": "upcoming",
-      "written": false
+      "written": false,
+      "certainty": "proposed"
     },
     {
       "week": "2026-W41",
@@ -250,7 +254,8 @@
         }
       ],
       "state": "upcoming",
-      "written": true
+      "written": false,
+      "certainty": "proposed"
     },
     {
       "week": "2026-W42",
@@ -284,7 +289,8 @@
         }
       ],
       "state": "upcoming",
-      "written": true
+      "written": false,
+      "certainty": "proposed"
     },
     {
       "week": "2026-W43",
@@ -321,7 +327,8 @@
         }
       ],
       "state": "upcoming",
-      "written": false
+      "written": false,
+      "certainty": "proposed"
     },
     {
       "week": "2026-W44",
@@ -373,7 +380,8 @@
         }
       ],
       "state": "upcoming",
-      "written": false
+      "written": false,
+      "certainty": "proposed"
     },
     {
       "week": "2026-W45",
@@ -434,7 +442,8 @@
         }
       ],
       "state": "upcoming",
-      "written": false
+      "written": false,
+      "certainty": "proposed"
     },
     {
       "week": "2026-W46",
@@ -468,7 +477,8 @@
         }
       ],
       "state": "upcoming",
-      "written": false
+      "written": false,
+      "certainty": "proposed"
     },
     {
       "week": "2026-W47",
@@ -505,7 +515,8 @@
         }
       ],
       "state": "upcoming",
-      "written": false
+      "written": false,
+      "certainty": "proposed"
     },
     {
       "week": "2026-W48",
@@ -539,7 +550,8 @@
         }
       ],
       "state": "upcoming",
-      "written": false
+      "written": false,
+      "certainty": "proposed"
     },
     {
       "week": "2026-W49",
@@ -557,7 +569,8 @@
       "segment_pace_s": null,
       "keys": [],
       "state": "upcoming",
-      "written": false
+      "written": false,
+      "certainty": "proposed"
     }
   ],
   "peak_km": 36.0,

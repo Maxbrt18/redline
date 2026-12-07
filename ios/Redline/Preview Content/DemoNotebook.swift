@@ -53,7 +53,7 @@ struct DemoTransport: HTTPTransport {
     }
 
     private func answer(_ request: URLRequest, name: String) async throws -> (Data, URLResponse) {
-        let fixture = Bundle.main.url(forResource: name, withExtension: "json")
+        let fixture = Bundle.main.url(forResource: DemoPlan.fixture(for: name), withExtension: "json")
         try await Task.sleep(for: .milliseconds(300))
         var body = fixture.flatMap { try? Data(contentsOf: $0) } ?? Data(#"{"error": "Pas de démo pour cette page."}"#.utf8)
         if name == "today" { body = DemoDay.variant(of: body) }
@@ -141,8 +141,18 @@ private struct DemoTokenStore: DeviceTokenStore {
 }
 
 /// `-RedlinePlan proposal` with the demo opens the Plan screen with the proposal fixture
-/// waiting to be taken.
+/// waiting to be taken; `-RedlinePlan horizon`, with the cycles forecast after the one in
+/// force, every week opening on a week to come.
 nonisolated enum DemoPlan {
+    static func fixture(for name: String) -> String {
+        guard UserDefaults.standard.string(forKey: "RedlinePlan") == "horizon" else { return name }
+        switch name {
+        case "plan": return "plan-horizon"
+        case "week": return "week-outlook"
+        default: return name
+        }
+    }
+
     static func variant(of data: Data) -> Data {
         guard UserDefaults.standard.string(forKey: "RedlinePlan") == "proposal",
               var plan = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],

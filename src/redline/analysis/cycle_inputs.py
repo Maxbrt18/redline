@@ -16,14 +16,18 @@ gathers, for a cycle starting the week after `today`,
   week the habits leave open to a run, and those days.
 
 And where the athlete stands for the transitions (`standing`): the same start before its
-floor, without the weeks a cycle planned low.
+floor, without the weeks a cycle planned low. And the inputs a cycle opening later would
+read (`projected`), the weeks between at their planned volume: what the forecast of the
+cycles to come is generated from (`redline.analysis.plan_horizon`).
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import math
 import statistics
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
+from dataclasses import replace
 from typing import Any
 
 from redline.model import calibration as calibration_model
@@ -31,10 +35,10 @@ from redline.model import iso_week, rulebook, session_kinds, week_days, week_set
 from redline.model.cycle_templates import CycleTemplates
 from redline.model.cycle_transitions import Standing
 from redline.model.hypotheses import ClosedWeek
-from redline.model.plan_generator import Goal, Inputs
+from redline.model.plan_generator import Goal, Inputs, Week
 from redline.model.progression import LEVEL
 from redline.model.race import Race
-from redline.model.vocabulary import CalibrationConfidence, DayKind, SessionStatus
+from redline.model.vocabulary import CalibrationConfidence, DayKind, PlanPhase, SessionStatus
 
 from . import ledger, progression_runs
 
@@ -42,6 +46,8 @@ from . import ledger, progression_runs
 EASY_PACE_WEEKS = 6
 #: Habits that leave no running that day.
 NO_RUN = frozenset({DayKind.OFF})
+#: The phases a planned week is low in, as a deload is.
+LOW_PHASES = frozenset({PlanPhase.RECOVERY, PlanPhase.REBUILD, PlanPhase.TAPER})
 
 
 def _volumes(rows: list[ledger.Row], weeks: list[str]) -> list[float]:
@@ -214,3 +220,48 @@ def inputs(store: Any, templates: CycleTemplates, today: dt.date) -> Inputs:
                   lineages(store, book, today), parameters.quality_sessions_per_week,
                   parameters.transitions_per_week, types_run(store),
                   *week_runs(store, iso_week.monday(origin)))
+
+
+def _planned_longest(week: Week) -> float:
+    """The longest run a planned week holds: its long run, else the longest of its easy
+    runs."""
+    return week.long_run_km or week.run_km_max or 0.0
+
+
+def projected(store: Any, templates: CycleTemplates, today: dt.date, planned: Sequence[Week],
+              origin: str) -> Inputs:
+    """The inputs of a cycle opening in `origin`, as the planner would read them then: the
+    closed weeks as run and the weeks from today's to `origin` at their planned volume and
+    longest run, the weeks a cycle plans low left out as `inputs` leaves them; the habits
+    of `origin`'s week; the rest as today."""
+    base = inputs(store, templates, today)
+    parameters = rulebook.current().parameters
+    rows = ledger.parse_ledger(store)
+    current = iso_week.of(today)
+    ahead = {week.label: week for week in planned if current <= week.label < origin}
+
+    def volume(label: str) -> float:
+        week = ahead.get(label)
+        return week.volume_km if week is not None else _volumes(rows, [label])[0]
+
+    def before(count: int) -> list[str]:
+        return [iso_week.shift(origin, -offset) for offset in range(1, count + 1)]
+
+    low = set(store.planned_low_weeks()) | {
+        week.label for week in ahead.values() if week.deload or week.phase in LOW_PHASES}
+    closed = before(parameters.cycle_start_weeks)
+    held = max((volume(label) for label in before(parameters.cycle_held_weeks)), default=0.0)
+    start = max(statistics.fmean(volume(label)
+                                 for label in [w for w in closed if w not in low] or closed),
+                held * templates.rebuild.floor_pct / 100)
+    days = parameters.transition_lookback_days
+    monday = iso_week.monday(origin)
+    run = [row.km or 0.0 for row in rows if row.type in ledger.RUN_TYPES and row.km
+           and row.date <= today and 0 <= (monday - row.date).days < days]
+    longest = max([*run, *(_planned_longest(ahead[label])
+                           for label in before(math.ceil(days / 7)) if label in ahead)],
+                  default=0.0)
+    runs, opened = week_runs(store, monday)
+    return replace(base, origin=origin, start_km=round(start, 1), start_long_km=longest,
+                   held_km=round(held, 1), minutes_per_week=minutes(store, monday),
+                   runs_per_week=runs, days_open=opened)

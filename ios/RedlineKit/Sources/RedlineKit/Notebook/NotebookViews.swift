@@ -3043,11 +3043,211 @@ public extension Notebook {
         }
     }
 
+    struct WeekOutlook: Codable, Hashable, Sendable {
+        public let certainty: Certainty
+        public let kind: Kind
+        public let level: Level?
+        public let phase: Phase
+        public let deload: Bool
+        public let opensOn: String?
+
+        public enum Certainty: Codable, Hashable, Sendable {
+            case draft
+            case forecast
+            case proposed
+            /// A value this build does not know yet: the server is newer than the app.
+            case unknown(String)
+    
+            public init(rawValue: String) {
+                switch rawValue {
+                case "draft": self = .draft
+                case "forecast": self = .forecast
+                case "proposed": self = .proposed
+                default: self = .unknown(rawValue)
+                }
+            }
+    
+            public var rawValue: String {
+                switch self {
+                case .draft: "draft"
+                case .forecast: "forecast"
+                case .proposed: "proposed"
+                case .unknown(let rawValue): rawValue
+                }
+            }
+    
+            public init(from decoder: any Decoder) throws {
+                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+            }
+    
+            public func encode(to encoder: any Encoder) throws {
+                var container = encoder.singleValueContainer()
+                try container.encode(rawValue)
+            }
+        }
+
+        public enum Kind: Codable, Hashable, Sendable {
+            case preparation
+            case general
+            case recovery
+            case rebuild
+            /// A value this build does not know yet: the server is newer than the app.
+            case unknown(String)
+    
+            public init(rawValue: String) {
+                switch rawValue {
+                case "preparation": self = .preparation
+                case "general": self = .general
+                case "recovery": self = .recovery
+                case "rebuild": self = .rebuild
+                default: self = .unknown(rawValue)
+                }
+            }
+    
+            public var rawValue: String {
+                switch self {
+                case .preparation: "preparation"
+                case .general: "general"
+                case .recovery: "recovery"
+                case .rebuild: "rebuild"
+                case .unknown(let rawValue): rawValue
+                }
+            }
+    
+            public init(from decoder: any Decoder) throws {
+                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+            }
+    
+            public func encode(to encoder: any Encoder) throws {
+                var container = encoder.singleValueContainer()
+                try container.encode(rawValue)
+            }
+        }
+
+        public enum Level: Codable, Hashable, Sendable {
+            case progress
+            case maintain
+            case light
+            /// A value this build does not know yet: the server is newer than the app.
+            case unknown(String)
+    
+            public init(rawValue: String) {
+                switch rawValue {
+                case "progress": self = .progress
+                case "maintain": self = .maintain
+                case "light": self = .light
+                default: self = .unknown(rawValue)
+                }
+            }
+    
+            public var rawValue: String {
+                switch self {
+                case .progress: "progress"
+                case .maintain: "maintain"
+                case .light: "light"
+                case .unknown(let rawValue): rawValue
+                }
+            }
+    
+            public init(from decoder: any Decoder) throws {
+                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+            }
+    
+            public func encode(to encoder: any Encoder) throws {
+                var container = encoder.singleValueContainer()
+                try container.encode(rawValue)
+            }
+        }
+
+        public enum Phase: Codable, Hashable, Sendable {
+            case recovery
+            case development
+            case specific
+            case taper
+            case general
+            case rebuild
+            /// A value this build does not know yet: the server is newer than the app.
+            case unknown(String)
+    
+            public init(rawValue: String) {
+                switch rawValue {
+                case "recovery": self = .recovery
+                case "development": self = .development
+                case "specific": self = .specific
+                case "taper": self = .taper
+                case "general": self = .general
+                case "rebuild": self = .rebuild
+                default: self = .unknown(rawValue)
+                }
+            }
+    
+            public var rawValue: String {
+                switch self {
+                case .recovery: "recovery"
+                case .development: "development"
+                case .specific: "specific"
+                case .taper: "taper"
+                case .general: "general"
+                case .rebuild: "rebuild"
+                case .unknown(let rawValue): rawValue
+                }
+            }
+    
+            public init(from decoder: any Decoder) throws {
+                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+            }
+    
+            public func encode(to encoder: any Encoder) throws {
+                var container = encoder.singleValueContainer()
+                try container.encode(rawValue)
+            }
+        }
+
+        public init(certainty: Certainty, kind: Kind, level: Level? = nil, phase: Phase, deload: Bool, opensOn: String? = nil) {
+            self.certainty = certainty
+            self.kind = kind
+            self.level = level
+            self.phase = phase
+            self.deload = deload
+            self.opensOn = opensOn
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case certainty = "certainty"
+            case kind = "kind"
+            case level = "level"
+            case phase = "phase"
+            case deload = "deload"
+            case opensOn = "opens_on"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            certainty = try container.decode(Certainty.self, forKey: .certainty)
+            kind = try container.decode(Kind.self, forKey: .kind)
+            level = try container.decode(Level?.self, forKey: .level)
+            phase = try container.decode(Phase.self, forKey: .phase)
+            deload = try container.decode(Bool.self, forKey: .deload)
+            opensOn = try container.decode(String?.self, forKey: .opensOn)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(certainty, forKey: .certainty)
+            try container.encode(kind, forKey: .kind)
+            try container.encode(level, forKey: .level)
+            try container.encode(phase, forKey: .phase)
+            try container.encode(deload, forKey: .deload)
+            try container.encode(opensOn, forKey: .opensOn)
+        }
+    }
+
     struct WeekView: Codable, Hashable, Sendable {
         public let week: String
         public let monday: String
         public let current: String
         public let plan: WeekPlan
+        public let outlook: WeekOutlook?
         public let sessions: [SessionItem]
         public let extra: [UnplannedFact]
         public let pending: [PendingActivity]
@@ -3056,11 +3256,12 @@ public extension Notebook {
         public let review: Entry?
         public let next: NextWeek?
 
-        public init(week: String, monday: String, current: String, plan: WeekPlan, sessions: [SessionItem], extra: [UnplannedFact], pending: [PendingActivity], totals: Totals, strip: [StripDay], review: Entry? = nil, next: NextWeek? = nil) {
+        public init(week: String, monday: String, current: String, plan: WeekPlan, outlook: WeekOutlook? = nil, sessions: [SessionItem], extra: [UnplannedFact], pending: [PendingActivity], totals: Totals, strip: [StripDay], review: Entry? = nil, next: NextWeek? = nil) {
             self.week = week
             self.monday = monday
             self.current = current
             self.plan = plan
+            self.outlook = outlook
             self.sessions = sessions
             self.extra = extra
             self.pending = pending
@@ -3075,6 +3276,7 @@ public extension Notebook {
             case monday = "monday"
             case current = "current"
             case plan = "plan"
+            case outlook = "outlook"
             case sessions = "sessions"
             case extra = "extra"
             case pending = "pending"
@@ -3090,6 +3292,7 @@ public extension Notebook {
             monday = try container.decode(String.self, forKey: .monday)
             current = try container.decode(String.self, forKey: .current)
             plan = try container.decode(WeekPlan.self, forKey: .plan)
+            outlook = try container.decode(WeekOutlook?.self, forKey: .outlook)
             sessions = try container.decode([SessionItem].self, forKey: .sessions)
             extra = try container.decode([UnplannedFact].self, forKey: .extra)
             pending = try container.decode([PendingActivity].self, forKey: .pending)
@@ -3105,6 +3308,7 @@ public extension Notebook {
             try container.encode(monday, forKey: .monday)
             try container.encode(current, forKey: .current)
             try container.encode(plan, forKey: .plan)
+            try container.encode(outlook, forKey: .outlook)
             try container.encode(sessions, forKey: .sessions)
             try container.encode(extra, forKey: .extra)
             try container.encode(pending, forKey: .pending)
@@ -6188,6 +6392,7 @@ public extension Notebook {
         public let keys: [PlanKey]
         public let state: State
         public let written: Bool
+        public let certainty: Certainty
 
         public enum Phase: Codable, Hashable, Sendable {
             case recovery
@@ -6309,7 +6514,45 @@ public extension Notebook {
             }
         }
 
-        public init(week: String, monday: String, phase: Phase, deload: Bool, volumeKm: Double, doneKm: Double? = nil, onTrame: Bool? = nil, longRunKm: Double, qualities: Int, segmentKm: Double? = nil, segmentDomain: SegmentDomain? = nil, segmentRising: Bool, segmentPaceS: [Double]? = nil, keys: [PlanKey], state: State, written: Bool) {
+        public enum Certainty: Codable, Hashable, Sendable {
+            case written
+            case draft
+            case forecast
+            case proposed
+            /// A value this build does not know yet: the server is newer than the app.
+            case unknown(String)
+    
+            public init(rawValue: String) {
+                switch rawValue {
+                case "written": self = .written
+                case "draft": self = .draft
+                case "forecast": self = .forecast
+                case "proposed": self = .proposed
+                default: self = .unknown(rawValue)
+                }
+            }
+    
+            public var rawValue: String {
+                switch self {
+                case .written: "written"
+                case .draft: "draft"
+                case .forecast: "forecast"
+                case .proposed: "proposed"
+                case .unknown(let rawValue): rawValue
+                }
+            }
+    
+            public init(from decoder: any Decoder) throws {
+                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+            }
+    
+            public func encode(to encoder: any Encoder) throws {
+                var container = encoder.singleValueContainer()
+                try container.encode(rawValue)
+            }
+        }
+
+        public init(week: String, monday: String, phase: Phase, deload: Bool, volumeKm: Double, doneKm: Double? = nil, onTrame: Bool? = nil, longRunKm: Double, qualities: Int, segmentKm: Double? = nil, segmentDomain: SegmentDomain? = nil, segmentRising: Bool, segmentPaceS: [Double]? = nil, keys: [PlanKey], state: State, written: Bool, certainty: Certainty) {
             self.week = week
             self.monday = monday
             self.phase = phase
@@ -6326,6 +6569,7 @@ public extension Notebook {
             self.keys = keys
             self.state = state
             self.written = written
+            self.certainty = certainty
         }
 
         enum CodingKeys: String, CodingKey {
@@ -6345,6 +6589,7 @@ public extension Notebook {
             case keys = "keys"
             case state = "state"
             case written = "written"
+            case certainty = "certainty"
         }
 
         public init(from decoder: any Decoder) throws {
@@ -6365,6 +6610,7 @@ public extension Notebook {
             keys = try container.decode([PlanKey].self, forKey: .keys)
             state = try container.decode(State.self, forKey: .state)
             written = try container.decode(Bool.self, forKey: .written)
+            certainty = try container.decode(Certainty.self, forKey: .certainty)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -6385,6 +6631,7 @@ public extension Notebook {
             try container.encode(keys, forKey: .keys)
             try container.encode(state, forKey: .state)
             try container.encode(written, forKey: .written)
+            try container.encode(certainty, forKey: .certainty)
         }
     }
 
@@ -6675,6 +6922,53 @@ public extension Notebook {
         }
     }
 
+    struct PlanWeekChange: Codable, Hashable, Sendable {
+        public let week: String
+        public let monday: String
+        public let volumeKmBefore: Double
+        public let volumeKm: Double
+        public let keysBefore: [PlanKey]
+        public let keysChanged: Bool
+
+        public init(week: String, monday: String, volumeKmBefore: Double, volumeKm: Double, keysBefore: [PlanKey], keysChanged: Bool) {
+            self.week = week
+            self.monday = monday
+            self.volumeKmBefore = volumeKmBefore
+            self.volumeKm = volumeKm
+            self.keysBefore = keysBefore
+            self.keysChanged = keysChanged
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case week = "week"
+            case monday = "monday"
+            case volumeKmBefore = "volume_km_before"
+            case volumeKm = "volume_km"
+            case keysBefore = "keys_before"
+            case keysChanged = "keys_changed"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            week = try container.decode(String.self, forKey: .week)
+            monday = try container.decode(String.self, forKey: .monday)
+            volumeKmBefore = try container.decode(Double.self, forKey: .volumeKmBefore)
+            volumeKm = try container.decode(Double.self, forKey: .volumeKm)
+            keysBefore = try container.decode([PlanKey].self, forKey: .keysBefore)
+            keysChanged = try container.decode(Bool.self, forKey: .keysChanged)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(week, forKey: .week)
+            try container.encode(monday, forKey: .monday)
+            try container.encode(volumeKmBefore, forKey: .volumeKmBefore)
+            try container.encode(volumeKm, forKey: .volumeKm)
+            try container.encode(keysBefore, forKey: .keysBefore)
+            try container.encode(keysChanged, forKey: .keysChanged)
+        }
+    }
+
     struct PlanProposalSummary: Codable, Hashable, Sendable {
         public let id: String
         public let race: PlanRace?
@@ -6845,17 +7139,26 @@ public extension Notebook {
         public let currentWeek: String
         public let cycle: PlanCycle?
         public let proposal: PlanProposalSummary?
+        public let goal: PlanRace?
+        public let horizon: [PlanCycle]
+        public let changes: [PlanWeekChange]
 
-        public init(currentWeek: String, cycle: PlanCycle? = nil, proposal: PlanProposalSummary? = nil) {
+        public init(currentWeek: String, cycle: PlanCycle? = nil, proposal: PlanProposalSummary? = nil, goal: PlanRace? = nil, horizon: [PlanCycle], changes: [PlanWeekChange]) {
             self.currentWeek = currentWeek
             self.cycle = cycle
             self.proposal = proposal
+            self.goal = goal
+            self.horizon = horizon
+            self.changes = changes
         }
 
         enum CodingKeys: String, CodingKey {
             case currentWeek = "current_week"
             case cycle = "cycle"
             case proposal = "proposal"
+            case goal = "goal"
+            case horizon = "horizon"
+            case changes = "changes"
         }
 
         public init(from decoder: any Decoder) throws {
@@ -6863,6 +7166,9 @@ public extension Notebook {
             currentWeek = try container.decode(String.self, forKey: .currentWeek)
             cycle = try container.decode(PlanCycle?.self, forKey: .cycle)
             proposal = try container.decode(PlanProposalSummary?.self, forKey: .proposal)
+            goal = try container.decode(PlanRace?.self, forKey: .goal)
+            horizon = try container.decode([PlanCycle].self, forKey: .horizon)
+            changes = try container.decode([PlanWeekChange].self, forKey: .changes)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -6870,6 +7176,9 @@ public extension Notebook {
             try container.encode(currentWeek, forKey: .currentWeek)
             try container.encode(cycle, forKey: .cycle)
             try container.encode(proposal, forKey: .proposal)
+            try container.encode(goal, forKey: .goal)
+            try container.encode(horizon, forKey: .horizon)
+            try container.encode(changes, forKey: .changes)
         }
     }
 

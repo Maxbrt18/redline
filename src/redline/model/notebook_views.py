@@ -557,11 +557,26 @@ class NextWeek(TypedDict):
     runs_planned: int
 
 
+class WeekOutlook(TypedDict):
+    """A week to come whose program is not written yet: its sessions are the engine's
+    draft of the version that holds it, a cycle in force, forecast or proposed."""
+
+    certainty: Literal["draft", "forecast", "proposed"]
+    kind: Literal["preparation", "general", "recovery", "rebuild"]
+    level: Literal["progress", "maintain", "light"] | None
+    phase: Literal["recovery", "development", "specific", "taper", "general", "rebuild"]
+    deload: bool
+    #: The Monday its cycle opens, for a forecast or a proposal; None in the cycle in force.
+    opens_on: str | None
+
+
 class WeekView(TypedDict):
     week: str
     monday: str
     current: str
     plan: WeekPlan
+    #: None for a week written, begun or held by no version.
+    outlook: WeekOutlook | None
     sessions: list[SessionItem]
     extra: list[UnplannedFact]
     pending: list[PendingActivity]
@@ -1136,8 +1151,11 @@ class PlanWeek(TypedDict):
     segment_pace_s: list[float] | None
     keys: list[PlanKey]
     state: Literal["done", "current", "upcoming"]
-    #: The week's program is written: the Week screen opens it.
+    #: The week's program is written: the Week screen opens it with the coach's sessions.
     written: bool
+    #: How sure the week is: its program written, the engine's draft of the cycle in
+    #: force, a cycle to come the planner forecasts, or a proposal still to take.
+    certainty: Literal["written", "draft", "forecast", "proposed"]
 
 
 class PlanRisk(TypedDict):
@@ -1169,6 +1187,18 @@ class PlanCycle(TypedDict):
     next: Literal["block", "recovery", "general"]
 
 
+class PlanWeekChange(TypedDict):
+    """A week of the cycle in force that changed against the forecast it opened in place
+    of: its volume and its key sessions as forecast."""
+
+    week: str
+    monday: str
+    volume_km_before: float
+    volume_km: float
+    keys_before: list[PlanKey]
+    keys_changed: bool
+
+
 class PlanProposalSummary(TypedDict):
     id: str
     race: PlanRace | None
@@ -1198,6 +1228,15 @@ class PlanView(TypedDict):
     #: None before the planner writes the first version.
     cycle: PlanCycle | None
     proposal: PlanProposalSummary | None
+    #: The goal's race ahead the horizon runs to; None without one.
+    goal: PlanRace | None
+    #: The cycles to come after the one in force, in their order: the forecasts, or the
+    #: proposal still open. The first may start within the cycle in force: a general block
+    #: gives way to the goal's preparation.
+    horizon: list[PlanCycle]
+    #: In the first week of a cycle opened in place of its forecast, its weeks that changed
+    #: against it; empty otherwise.
+    changes: list[PlanWeekChange]
 
 
 class PlanAlternative(TypedDict):

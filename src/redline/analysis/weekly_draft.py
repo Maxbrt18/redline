@@ -55,6 +55,7 @@ from redline.model import (
 from redline.model import cycles as cycle_model
 from redline.model import program as strength_program
 from redline.model import race as race_model
+from redline.model.cycles import CycleVersion
 from redline.model.pacing import Pacing
 from redline.model.plan_generator import Key, Trame, Week
 from redline.model.program import DAMAGING, Program
@@ -473,10 +474,11 @@ def _segment_pace(pacing: Pacing, trame: Trame, week: str
     return pace
 
 
-def frame(store: Any, week: str, today: dt.date) -> Frame | None:
-    """The frame of `week`'s draft, read from the store; None when no cycle version holds
-    the week."""
-    version = store.cycle_for_week(week)
+def frame(store: Any, week: str, today: dt.date,
+          version: CycleVersion | None = None) -> Frame | None:
+    """The frame of `week`'s draft, read from the store; from the taken version that holds
+    the week, else from `version` (a forecast or a proposal); None when neither holds it."""
+    version = store.cycle_for_week(week) or version
     bound = version.week(week) if version is not None else None
     if version is None or bound is None:
         return None

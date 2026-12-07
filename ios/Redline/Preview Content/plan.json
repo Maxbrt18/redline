@@ -39,7 +39,8 @@
           }
         ],
         "state": "done",
-        "written": false
+        "written": false,
+        "certainty": "written"
       },
       {
         "week": "2026-W38",
@@ -73,7 +74,8 @@
           }
         ],
         "state": "done",
-        "written": false
+        "written": false,
+        "certainty": "written"
       },
       {
         "week": "2026-W39",
@@ -168,7 +170,8 @@
           }
         ],
         "state": "done",
-        "written": false
+        "written": false,
+        "certainty": "written"
       },
       {
         "week": "2026-W40",
@@ -217,7 +220,8 @@
           }
         ],
         "state": "done",
-        "written": false
+        "written": false,
+        "certainty": "written"
       },
       {
         "week": "2026-W41",
@@ -254,7 +258,8 @@
           }
         ],
         "state": "current",
-        "written": true
+        "written": true,
+        "certainty": "written"
       },
       {
         "week": "2026-W42",
@@ -288,7 +293,8 @@
           }
         ],
         "state": "upcoming",
-        "written": true
+        "written": true,
+        "certainty": "written"
       },
       {
         "week": "2026-W43",
@@ -325,7 +331,8 @@
           }
         ],
         "state": "upcoming",
-        "written": false
+        "written": false,
+        "certainty": "draft"
       },
       {
         "week": "2026-W44",
@@ -377,7 +384,8 @@
           }
         ],
         "state": "upcoming",
-        "written": false
+        "written": false,
+        "certainty": "draft"
       },
       {
         "week": "2026-W45",
@@ -438,7 +446,8 @@
           }
         ],
         "state": "upcoming",
-        "written": false
+        "written": false,
+        "certainty": "draft"
       },
       {
         "week": "2026-W46",
@@ -472,7 +481,8 @@
           }
         ],
         "state": "upcoming",
-        "written": false
+        "written": false,
+        "certainty": "draft"
       },
       {
         "week": "2026-W47",
@@ -509,7 +519,8 @@
           }
         ],
         "state": "upcoming",
-        "written": false
+        "written": false,
+        "certainty": "draft"
       },
       {
         "week": "2026-W48",
@@ -543,7 +554,8 @@
           }
         ],
         "state": "upcoming",
-        "written": false
+        "written": false,
+        "certainty": "draft"
       },
       {
         "week": "2026-W49",
@@ -561,7 +573,8 @@
         "segment_pace_s": null,
         "keys": [],
         "state": "upcoming",
-        "written": false
+        "written": false,
+        "certainty": "draft"
       }
     ],
     "risks": [
@@ -575,5 +588,11 @@
     ],
     "next": "recovery"
   },
-  "proposal": null
+  "proposal": null,
+  "goal": {
+    "name": "Semi des Berges",
+    "date": "2026-12-06"
+  },
+  "horizon": [],
+  "changes": []
 }

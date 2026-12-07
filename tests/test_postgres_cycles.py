@@ -15,6 +15,7 @@ from writes import write
 
 from redline.model import commands, cycle_templates, paths, session_types
 from redline.model import plan_generator as generator
+from redline.model.cycles import Forecast
 from redline.model.vocabulary import CycleCause, CycleKind, GeneralLevel
 from redline.service.postgres_state import PostgresStateStore
 from redline.service.proactive_messages import compose_closed_proactive
@@ -58,6 +59,14 @@ def _states(store) -> list[tuple[int, str]]:
         return [(row.version, row.state) for row in connection.execute(sa.select(
             cycle_versions.c.version, cycle_versions.c.state).order_by(
             cycle_versions.c.created_at))]
+
+
+def _taken_states(store) -> list[tuple[int, str]]:
+    """The versions in force or once in force, without the forecasts."""
+    with store.database.engine.connect() as connection:
+        return [(row.version, row.state) for row in connection.execute(sa.select(
+            cycle_versions.c.version, cycle_versions.c.state).where(
+            cycle_versions.c.taken_at.is_not(None)).order_by(cycle_versions.c.created_at))]
 
 
 def test_a_transition_puts_its_version_in_force_and_settles_the_one_before(store):
@@ -129,7 +138,7 @@ def test_the_planner_takes_over_silently_then_announces_each_transition(store):
     found = store.active_cycle()
     assert found is not None and found.kind == CycleKind.GENERAL
     assert (found.cause, found.level) == (CycleCause.MIGRATION, GeneralLevel.MAINTAIN)
-    assert len(_states(store)) == 1
+    assert len(_taken_states(store)) == 1
     assert not [job for job in state.proactive.jobs(active_only=True)
                 if job["kind"] == "cycle_transition"]
     race = {"deadline_key": "ten", "due_on": NOW.date(), "item": "Dix", "fact_owner": "test",
@@ -137,7 +146,7 @@ def test_the_planner_takes_over_silently_then_announces_each_transition(store):
             "context": {"distance_km": 10}}
     write(store, commands.DEADLINE_UPSERT, race)
     state.materialize_intelligence(NOW)
-    assert len(_states(store)) == 1, "a race ahead changes nothing"
+    assert len(_taken_states(store)) == 1, "a race ahead changes nothing"
     write(store, commands.DEADLINE_UPSERT, {**race, "race_state": "run"})
     state.materialize_intelligence(NOW)
     recovery = store.active_cycle()
@@ -556,3 +565,104 @@ def test_a_recovery_the_running_engine_has_closed_gives_way_to_the_general(store
     found = store.active_cycle()
     assert found.kind == CycleKind.GENERAL and found.cycle_key != old.cycle_key
     assert (found.cause, found.trame.weeks[0].label) == (CycleCause.TRANSITION, "2030-W12")
+
+
+def _forecast(store, chain, anchor="a"):
+    with store.database.transaction() as connection:
+        return store.forecast_cycles_in(connection, chain, anchor, actor="test")
+
+
+def test_forecasts_are_never_in_force_and_give_way_when_written_anew(store):
+    active = _apply(store, _general(), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
+    later = [Forecast(_general("2030-W20"), CycleCause.BLOCK_END, GeneralLevel.MAINTAIN),
+             Forecast(_general("2030-W16"), CycleCause.BLOCK_END, GeneralLevel.MAINTAIN)]
+    first = _forecast(store, later)
+    assert [version.trame.weeks[0].label for version in store.forecasts()] == [
+        "2030-W16", "2030-W20"], "in their order"
+    assert {version.state for version in first} == {"forecast"}
+    with store.database.engine.connect() as connection:
+        anchors = connection.execute(sa.select(cycle_versions.c.forecast_anchor).where(
+            cycle_versions.c.state == "forecast")).scalars().all()
+    assert set(anchors) == {"a"}
+    assert store.active_cycle() == active
+    assert store.cycle_for_week("2030-W16") is None, "a forecast holds no week"
+    again = _forecast(store, later[:1], anchor="b")
+    assert [version.id for version in store.forecasts()] == [again[0].id]
+    assert [state for _, state in _states(store)] == [
+        "active", "superseded", "superseded", "forecast"]
+
+
+def test_a_forecast_only_ever_gives_way(store):
+    _apply(store, _general(), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
+    _forecast(store, [Forecast(_general("2030-W16"), CycleCause.BLOCK_END,
+                               GeneralLevel.MAINTAIN)])
+    with store.database.engine.begin() as connection, pytest.raises(
+            sa.exc.DBAPIError, match="does not move from forecast to active"):
+        connection.execute(sa.text("UPDATE redline.cycle_versions SET state = 'active' "
+                                   "WHERE state = 'forecast'"))
+    with store.database.engine.begin() as connection, pytest.raises(
+            sa.exc.IntegrityError, match="ck_cycle_versions_forecast"):
+        connection.execute(sa.text(
+            "INSERT INTO redline.cycle_versions (id, athlete_id, cycle_key, version, kind, "
+            "level, state, starts_on, ends_on, template, hypotheses, cause) SELECT "
+            "gen_random_uuid(), athlete_id, gen_random_uuid(), 1, kind, level, 'forecast', "
+            "starts_on, ends_on, template, hypotheses, cause FROM redline.cycle_versions "
+            "WHERE state = 'active'"))
+
+
+def test_a_cycle_opens_in_place_of_its_forecast_and_the_others_give_way(store):
+    _apply(store, _general(), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
+    recovery = generator.recovery(TEMPLATES.recovery_after(10), _inputs("2030-W20"))
+    [block, _] = _forecast(store, [
+        Forecast(_general("2030-W16"), CycleCause.BLOCK_END, GeneralLevel.MAINTAIN),
+        Forecast(recovery, CycleCause.TRANSITION)])
+    opened = _apply(store, _general("2030-W16"), CycleCause.BLOCK_END,
+                    level=GeneralLevel.MAINTAIN)
+    assert opened.forecast_id == block.id and store.forecasts() == []
+    unforeseen = _apply(store, recovery, CycleCause.TRANSITION)
+    assert unforeseen.forecast_id is None, "its forecast gave way with the block"
+
+
+def test_a_proposal_and_a_take_drop_the_forecasts(store):
+    _apply(store, _general(), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
+    write(store, commands.DEADLINE_UPSERT, {
+        "deadline_key": "half", "due_on": dt.date(2030, 6, 1), "item": "Semi",
+        "fact_owner": "test", "kind": "race", "priority": "a", "race_state": "active",
+        "context": {"distance_km": 21.1, "terrain": "road"}})
+    template = TEMPLATES.preparation_for(21.1, "road")
+    trame = generator.candidates(template, generator.Goal(dt.date(2030, 6, 1), 21.1),
+                                 _inputs("2030-W12"), CATALOGUE)[1]
+    general = Forecast(_general("2030-W16"), CycleCause.BLOCK_END, GeneralLevel.MAINTAIN)
+    _forecast(store, [general])
+    with store.database.transaction() as connection:
+        proposed = store.propose_cycle_in(connection, trame, {"by": "test"}, "half",
+                                          NOW + dt.timedelta(days=7), actor="test")
+    assert store.forecasts() == []
+    _forecast(store, [general], anchor="b")
+    with store.database.transaction() as connection:
+        assert store.take_cycle_in(connection, proposed.id, NOW, actor="test") is not None
+    assert store.forecasts() == []
+
+
+def test_the_planner_forecasts_the_cycles_to_come_once_per_anchor(store):
+    state = PostgresStateStore(store.database)
+    state.materialize_intelligence(NOW)
+    takeover = store.active_cycle()
+    forecast = store.forecasts()
+    assert forecast and forecast[0].trame.weeks[0].label == "2030-W16"
+    assert {version.kind for version in forecast} == {CycleKind.GENERAL}
+    assert forecast[-1].trame.weeks[-1].label >= "2030-W19", "to the horizon"
+    state.materialize_intelligence(NOW)
+    assert [version.id for version in store.forecasts()] == [
+        version.id for version in forecast], "kept while what it follows holds"
+    write(store, commands.DEADLINE_UPSERT, {
+        "deadline_key": "half", "due_on": dt.date(2030, 9, 1), "item": "Semi",
+        "fact_owner": "test", "kind": "race", "priority": "a", "race_state": "active",
+        "context": {"distance_km": 21.1, "terrain": "road"}})
+    state.materialize_intelligence(NOW)
+    *general, preparation = store.forecasts()
+    assert preparation.kind == CycleKind.PREPARATION and preparation.race_key == "half"
+    assert preparation.trame.candidate == "balanced"
+    assert preparation.trame.weeks[-1].label == "2030-W35"
+    assert general and general[-1].trame.weeks[-1].label < preparation.trame.weeks[0].label
+    assert store.active_cycle() == takeover
