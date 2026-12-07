@@ -594,6 +594,21 @@ def test_intelligence_ignores_a_confirmed_intentional_cadence_jump(store):
     assert state.daily_signals(now) == []
 
 
+def test_a_long_run_portion_reads_back_as_the_float_the_plan_declares(store):
+    from test_weekly_plan import revision as build_revision
+    from test_weekly_plan import session
+
+    from redline.model import weekly_plan
+
+    long_run = session("w33-dim-sl", date="2026-08-16", workout="long", portion_km=3.0,
+                       portion_domain="effort_marathon")
+    write(store, commands.PLAN_REVISE, {"week": "2026-W33", "revision": build_revision(
+        sessions=[long_run], computed_at="2026-08-09T19:10:00+02:00")})
+
+    read = weekly_plan.active(store.load_plan("2026-W33"))["sessions"][0]
+    assert type(read["portion_km"]) is float and read["portion_km"] == 3.0
+
+
 def test_a_removed_gate_requires_an_existing_canonical_observation(store):
     from test_weekly_plan import revision as build_revision
 

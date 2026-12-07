@@ -33,6 +33,11 @@ from ..schema import (
 )
 from ._common import StoreBase, _audit, _request_projection, _uuid
 
+#: The session columns PostgreSQL returns as `Decimal`: read back as the `float` the weekly
+#: plan declares, or the plan read back fails its own validation.
+DECIMAL_COLUMNS = frozenset(column.name for column in planned_sessions.c
+                            if isinstance(column.type, sa.Numeric) and column.type.asdecimal)
+
 
 class Plans(StoreBase):
     def append_plan_revision(self, week: str, revision: dict,
@@ -341,15 +346,14 @@ class Plans(StoreBase):
                 }
                 if stored["start_time"] is not None:
                     session["start_time"] = stored["start_time"].strftime("%H:%M")
-                for key in ("distance_target_km", "distance_cap_km"):
-                    if stored[key] is not None:
-                        session[key] = float(stored[key])
-                for key in ("routine", "duration_cap_min", "rpe_min", "rpe_max", "hr_zone",
+                for key in ("distance_target_km", "distance_cap_km", "routine",
+                            "duration_cap_min", "rpe_min", "rpe_max", "hr_zone",
                             "hr_cap_bpm", "cadence_target", "priority", "transition",
                             "location_label", "carbs_target_g_h", "carbs_mix", "note",
                             *prescription.FIELDS):
                     if stored[key] is not None:
-                        session[key] = stored[key]
+                        session[key] = (float(stored[key]) if key in DECIMAL_COLUMNS
+                                        else stored[key])
                 if stored["strength_spec"] is not None:
                     session["strength"] = dict(stored["strength_spec"])
                 if stored["key_session_id"] is not None:
