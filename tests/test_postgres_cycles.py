@@ -61,6 +61,14 @@ def _states(store) -> list[tuple[int, str]]:
             cycle_versions.c.created_at))]
 
 
+def _taken_states(store) -> list[tuple[int, str]]:
+    """The versions in force or once in force, without the forecasts."""
+    with store.database.engine.connect() as connection:
+        return [(row.version, row.state) for row in connection.execute(sa.select(
+            cycle_versions.c.version, cycle_versions.c.state).where(
+            cycle_versions.c.taken_at.is_not(None)).order_by(cycle_versions.c.created_at))]
+
+
 def test_a_transition_puts_its_version_in_force_and_settles_the_one_before(store):
     first = _apply(store, _general(), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
     assert store.active_cycle() == first and first.trame == _general()
@@ -130,7 +138,7 @@ def test_the_planner_takes_over_silently_then_announces_each_transition(store):
     found = store.active_cycle()
     assert found is not None and found.kind == CycleKind.GENERAL
     assert (found.cause, found.level) == (CycleCause.MIGRATION, GeneralLevel.MAINTAIN)
-    assert len(_states(store)) == 1
+    assert len(_taken_states(store)) == 1
     assert not [job for job in state.proactive.jobs(active_only=True)
                 if job["kind"] == "cycle_transition"]
     race = {"deadline_key": "ten", "due_on": NOW.date(), "item": "Dix", "fact_owner": "test",
@@ -138,7 +146,7 @@ def test_the_planner_takes_over_silently_then_announces_each_transition(store):
             "context": {"distance_km": 10}}
     write(store, commands.DEADLINE_UPSERT, race)
     state.materialize_intelligence(NOW)
-    assert len(_states(store)) == 1, "a race ahead changes nothing"
+    assert len(_taken_states(store)) == 1, "a race ahead changes nothing"
     write(store, commands.DEADLINE_UPSERT, {**race, "race_state": "run"})
     state.materialize_intelligence(NOW)
     recovery = store.active_cycle()
@@ -634,3 +642,27 @@ def test_a_proposal_and_a_take_drop_the_forecasts(store):
     with store.database.transaction() as connection:
         assert store.take_cycle_in(connection, proposed.id, NOW, actor="test") is not None
     assert store.forecasts() == []
+
+
+def test_the_planner_forecasts_the_cycles_to_come_once_per_anchor(store):
+    state = PostgresStateStore(store.database)
+    state.materialize_intelligence(NOW)
+    takeover = store.active_cycle()
+    forecast = store.forecasts()
+    assert forecast and forecast[0].trame.weeks[0].label == "2030-W16"
+    assert {version.kind for version in forecast} == {CycleKind.GENERAL}
+    assert forecast[-1].trame.weeks[-1].label >= "2030-W19", "to the horizon"
+    state.materialize_intelligence(NOW)
+    assert [version.id for version in store.forecasts()] == [
+        version.id for version in forecast], "kept while what it follows holds"
+    write(store, commands.DEADLINE_UPSERT, {
+        "deadline_key": "half", "due_on": dt.date(2030, 9, 1), "item": "Semi",
+        "fact_owner": "test", "kind": "race", "priority": "a", "race_state": "active",
+        "context": {"distance_km": 21.1, "terrain": "road"}})
+    state.materialize_intelligence(NOW)
+    *general, preparation = store.forecasts()
+    assert preparation.kind == CycleKind.PREPARATION and preparation.race_key == "half"
+    assert preparation.trame.candidate == "balanced"
+    assert preparation.trame.weeks[-1].label == "2030-W35"
+    assert general and general[-1].trame.weeks[-1].label < preparation.trame.weeks[0].label
+    assert store.active_cycle() == takeover
