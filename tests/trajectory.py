@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -285,17 +285,21 @@ def simulate(*, start_km: float = 30, start_long_km: float = 14,
              missed: Collection[int] = (), short: Mapping[int, float] | None = None,
              skip_firsts: bool = False, through: str | None = None, goal: dict = HALF,
              first: str = FIRST_WEEK, race_on: dt.date = RACE_ON,
-             planner: Planner | None = None) -> Preparation:
+             planner: Planner | None = None, history: Sequence[float] = (),
+             others: tuple[dict, ...] = ()) -> Preparation:
     """The preparation from its window's first week to the race week, or to `through`,
     lived by an athlete who ran `start_km` a week before it (`start_long_km` the long run),
-    took the balanced candidate the Sunday before, misses the weeks whose index is in
-    `missed`, runs only the share `short` gives of the weeks it names, and runs the race's
-    first times on the weeks that carry them, unless `skip_firsts`."""
+    or the volumes of `history`, oldest first, in the weeks before it; who has the races
+    `others` besides the goal, took the balanced candidate the Sunday before, misses the
+    weeks whose index is in `missed`, runs only the share `short` gives of the weeks it
+    names, and runs the race's first times on the weeks that carry them, unless
+    `skip_firsts`."""
     planner = planner or CyclePlanner()
-    store = Store(goal, race_on)
+    store = Store(goal, race_on, others)
     start = window_start(first, race_on)
-    for back in range(HISTORY_WEEKS, 0, -1):
-        run_week(store, iso_week.shift(start, -back), start_km, start_long_km)
+    volumes = list(history) or [start_km] * HISTORY_WEEKS
+    for back, km in zip(range(len(volumes), 0, -1), volumes, strict=True):
+        run_week(store, iso_week.shift(start, -back), km, start_long_km)
     take(store, start)
     last = through or iso_week.of(race_on)
     lived = []

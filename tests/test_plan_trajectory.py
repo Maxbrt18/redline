@@ -18,7 +18,16 @@ from trajectory import Lived
 
 from redline.model import iso_week
 from redline.model.plan_generator import BUILD_PHASES
-from redline.model.vocabulary import Decider, HypothesisKind, HypothesisOutcome, PlanPhase
+from redline.model.vocabulary import (
+    DeadlineKind,
+    DeadlineStatus,
+    Decider,
+    HypothesisKind,
+    HypothesisOutcome,
+    PlanPhase,
+    RacePriority,
+    RaceState,
+)
 from redline.service import plan_revision
 
 #: The order a preparation's phases come in.
@@ -166,3 +175,29 @@ def test_a_first_time_not_run_slides_and_replans_only_once_no_week_can_hold_it()
 def test_an_athlete_who_runs_the_first_time_never_drops_it(followed):
     assert not [item for item in followed
                 if HypothesisKind.FIRSTS in {found.kind for found in item.review.fallen}]
+
+
+def test_a_preparation_after_a_race_climbs_back_and_the_gate_accepts_every_week():
+    start = trajectory.window_start()
+    raced = iso_week.shift(start, -4)
+    race = {"deadline_key": "tune-up", "kind": DeadlineKind.RACE,
+            "status": DeadlineStatus.DONE, "priority": RacePriority.B,
+            "race_state": RaceState.RUN, "due_on": iso_week.sunday(raced), "item": "10 km",
+            "context": {"distance_km": 10.0, "terrain": "road"}, "fact_owner": "test",
+            "blocks": None, "completed_on": None, "starts_on": None, "ends_on": None,
+            "athlete_label": "10 km"}
+    # Training, a taper week, the race week, then three weeks of return.
+    lived = trajectory.simulate(history=(55, 56, 58, 30, 50, 30, 38, 40), others=(race,))
+    assert lived.store.cycle is not None
+    inputs = lived.store.cycle.trame.hypotheses
+    assert inputs.return_km == pytest.approx((30 + 58 + 56) / 3, abs=0.1)
+    assert inputs.start_km < inputs.return_km
+    shown = [week for week in lived.weeks if week.shown]
+    assert [(week.week, week.shown.volume_km, week.ceiling_km) for week in shown
+            if week.shown.volume_km > week.ceiling_km + ROUNDING_KM] == [], (
+        "the gate lets the athlete run every week of the climb back")
+    builds = [week for week in lived.store.cycle.trame.weeks
+              if week.phase in BUILD_PHASES and not week.deload]
+    assert all(after.volume_km <= before.volume_km * 1.1 + ROUNDING_KM
+               for before, after in itertools.pairwise(builds))
+    assert max(week.volume_km for week in builds) >= inputs.return_km
