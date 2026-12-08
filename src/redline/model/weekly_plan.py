@@ -319,7 +319,7 @@ REVISION_SCHEMA = Schema("weekly revision", [
     # Optional on read: older revisions do not carry it.
     # Required on write once the week is running (`typed_target_errors`).
     field("volume_target_km", float, required=False, minimum=1, maximum=200,
-          note="running volume targeted over the whole week, in km"),
+          note="running volume targeted over the whole week, in km, the race aside"),
     field("sessions", list, minimum=1,
           item=field("session", dict, schema=SESSION_SCHEMA)),
     # Optional on read: older revisions carry neither. Required on write
@@ -453,8 +453,8 @@ def typed_target_errors(revision: dict, where: str = "revision") -> list[str]:
     problems = []
     if runs and revision.get("volume_target_km") is None:
         problems.append(f"{where}.volume_target_km: missing -- the running volume targeted "
-                        "over the whole week, in km (sessions already done included), the "
-                        "one the constraints state in prose")
+                        "over the whole week, in km (sessions already done included, the "
+                        "race aside), the one the constraints state in prose")
     # Same for HR: "Z1-Z2, 130-157 bpm" is readable but not comparable. The logbook sets
     # the fact (Strava average HR) against this cap. It stays out of CHANGE_FIELDS: it
     # duplicates `hr_zone`, whose every change already requires evidence, and the first
@@ -466,6 +466,22 @@ def typed_target_errors(revision: dict, where: str = "revision") -> list[str]:
         if session.get("status") != SessionStatus.CANCELLED and session.get("hr_zone")
         and session.get("hr_cap_bpm") is None)
     return problems
+
+
+def race_km(sessions: list[dict]) -> float:
+    """The km of the races among a week's sessions, a cancelled one aside."""
+    return sum(session.get("distance_target_km") or 0.0 for session in sessions
+               if session.get("workout") == session_kinds.RACE
+               and session.get("status") != SessionStatus.CANCELLED)
+
+
+def expected_km(revision: Mapping) -> float | None:
+    """The km a week is expected to run: its volume target, which leaves the race aside as
+    the trame and the taper do, plus the race. What the week ran is read against it."""
+    target = revision.get("volume_target_km")
+    if target is None:
+        return None
+    return round(target + race_km(revision.get("sessions") or []), 1)
 
 
 def rpe_band_errors(current: dict, where: str = "revision") -> list[str]:

@@ -21,7 +21,7 @@ import uuid
 from collections.abc import Mapping
 from typing import Any
 
-from redline.analysis import cycle_report, ledger, weekly_draft
+from redline.analysis import cycle_report, ledger, taper, weekly_draft
 from redline.model import iso_week, rulebook, session_types, transitions
 from redline.model import notebook_views as views
 from redline.model import race as race_model
@@ -99,16 +99,20 @@ def _on_trame(planned: float, done: float, tolerance_pct: int) -> bool | None:
 
 
 def _week(week: Week, trame: Trame, pacing: Pacing, current: str,
-          written: set[str], rows: list[ledger.Row], certainty: str) -> views.PlanWeek:
+          written: set[str], rows: list[ledger.Row], certainty: str,
+          race_km: float = 0.0) -> views.PlanWeek:
+    """`race_km`: the race the week runs, which its trame volume leaves aside, as the taper
+    does, and which the km it ran include."""
     state = "done" if week.label < current else "current" if week.label == current else "upcoming"
+    volume = round(week.volume_km + race_km, 1)
     sure = ("written" if week.label in written or state == "done" else "draft"
             if certainty == "draft" else certainty)
     done = None if state == "upcoming" else _done_km(rows, week.label)
     tolerance = rulebook.current().parameters.cycle_week_tolerance_pct
     return {"week": week.label, "monday": iso_week.monday(week.label).isoformat(),
             "phase": _slug(week.phase), "deload": week.deload,
-            "volume_km": week.volume_km, "done_km": done,
-            "on_trame": (_on_trame(week.volume_km, done, tolerance)
+            "volume_km": volume, "done_km": done,
+            "on_trame": (_on_trame(volume, done, tolerance)
                          if state == "done" and done is not None else None),
             "long_run_km": week.long_run_km,
             "qualities": week.qualities,
@@ -193,11 +197,17 @@ class _Reading:
         goal = race_model.active_goal(ops)
         self.pacing = cycle_report.pacing(ops, goal.goal if goal is not None else None)
         self.rows = ledger.parse_ledger(ops)
+        self.races = race_model.typed(ops)
 
     def weeks(self, version: CycleVersion, certainty: str) -> list[views.PlanWeek]:
         written = self.written if certainty == "draft" else set()
+        race = next((race for race in self.races if race.key == version.race_key
+                     and race.state in taper.TAPERED), None) if version.race_key else None
         return [_week(week, version.trame, self.pacing, self.current, written, self.rows,
-                      certainty) for week in version.trame.weeks]
+                      certainty,
+                      race.run_km if race is not None and iso_week.of(race.on) == week.label
+                      else 0.0)
+                for week in version.trame.weeks]
 
 
 def _weeks(ops: Any, version: CycleVersion, today: dt.date,

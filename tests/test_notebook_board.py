@@ -392,6 +392,26 @@ def test_past_weeks_list_the_ledger_fact_and_the_planned_target(store):
                    "km_target": 40.0, "review": "bilan-40"}
 
 
+def test_a_past_race_week_expects_its_target_and_the_race(store):
+    """The target of a race week leaves the race aside: the week's km include it."""
+    seed_week(store)
+    store.append_plan_revision("2026-W40", revision(
+        sessions=[ef("w40-mar-ef", "2026-09-29", distance_target_km=4.0),
+                  session("w40-sam-course", date="2026-10-03", workout="race",
+                          title="Course", distance_target_km=30.0,
+                          distance_cap_km=30.0, demanding=True),
+                  session("w40-dim-course", date="2026-10-04", workout="race",
+                          title="Course annulée", distance_target_km=10.0,
+                          distance_cap_km=10.0, demanding=True,
+                          status="cancelled")],
+        computed_at="2026-09-27T20:00:00+02:00", volume_target_km=8.0))
+    store.add_observation({
+        "occurred_on": dt.date(2026, 10, 3), "kind": "race", "idempotency_key": "manual:w40",
+        "measurements": {"distance_km": {"state": "known", "value": 29.6}}})
+    [w40] = board(store).weeks_view({})
+    assert w40["km_target"] == 38.0
+
+
 def test_without_a_plan_nothing_is_prescribed_but_the_ledger_still_counts(store):
     store.add_observation({
         "occurred_on": dt.date(2026, 10, 6), "kind": "easy",
