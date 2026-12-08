@@ -6,6 +6,7 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 import itertools
+import math
 
 import pytest
 
@@ -44,14 +45,16 @@ FIRSTS = ("night", "reconnaissance")
 
 def _trames():
     for (distance, terrain), start, origin in itertools.product(
-            GOALS, ((25, 10), (40, 15), (60, 22)), ("2030-W30", "2031-W05")):
+            GOALS, ((25, 10, None), (40, 15, None), (60, 22, None), (25, 10, 45.0)),
+            ("2030-W30", "2031-W05")):
         template = TEMPLATES.preparation_for(distance, terrain)
         inputs = dataclasses.replace(INPUTS, origin=origin, start_km=start[0],
-                                     start_long_km=start[1])
+                                     start_long_km=start[1], return_km=start[2])
+        back = f"-back-to-{start[2]:g}km" if start[2] else ""
         for trame in generator.candidates(template, Goal(RACE, distance, firsts=FIRSTS),
                                           inputs, CATALOGUE):
-            yield pytest.param((template, trame),
-                               id=f"{template.slug}-{trame.candidate}-{start[0]}km-{origin}")
+            yield pytest.param((template, trame), id=f"{template.slug}-{trame.candidate}-"
+                                                     f"{start[0]}km{back}-{origin}")
 
 
 @pytest.fixture(params=list(_trames()))
@@ -288,6 +291,44 @@ def test_a_missing_or_stale_calibration_opens_the_window_with_a_test():
     first = [key for key in trame.keys if key.week == trame.weeks[0].label]
     assert first[0].role == KeyRole.TEST and first[0].dose is None
     assert all(key.role != KeyRole.TEST for key in _balanced().keys)
+
+
+def _rises(trame):
+    """The build weeks whose volume rises from the build week before."""
+    return [week.label for before, week in itertools.pairwise(_builds(trame))
+            if week.volume_km > before.volume_km + ROUNDING_KM / 2]
+
+
+def _development(trame):
+    return [week for week in _builds(trame) if week.phase == PlanPhase.DEVELOPMENT]
+
+
+def test_below_the_volume_held_before_a_race_every_volume_week_climbs_back():
+    low = dataclasses.replace(INPUTS, start_km=30, held_km=60)
+    back = _balanced(dataclasses.replace(low, return_km=39))
+    climbs = math.ceil(math.log(39 / 30) / math.log(1.1))
+    development = _development(back)
+    assert len(_rises(_balanced(low))) < climbs, "the alternation alone climbs fewer weeks"
+    assert _rises(back)[:climbs] == [week.label for week in development[1:climbs + 1]], (
+        "every build week climbs, one after the other, until the ramp brings it back")
+    assert development[climbs].volume_km >= 39
+    assert development[climbs + 1].volume_km == development[climbs].volume_km, (
+        "back at the level, the volume and the levels alternate again")
+
+
+def test_a_development_too_short_to_climb_back_climbs_every_build_week():
+    low = dataclasses.replace(INPUTS, start_km=30, held_km=60)
+    back = _balanced(dataclasses.replace(low, return_km=45))
+    assert [week.label for week in _development(back)[1:]] == \
+        [label for label in _rises(back) if label <= _development(back)[-1].label]
+    assert max(week.volume_km for week in back.weeks) < 45
+    assert max(week.volume_km for week in back.weeks) > \
+        max(week.volume_km for week in _balanced(low).weeks)
+
+
+def test_a_level_to_climb_back_to_under_the_start_changes_nothing():
+    assert _balanced(dataclasses.replace(INPUTS, return_km=INPUTS.start_km - 5)).weeks == \
+        _balanced().weeks
 
 
 def test_the_athlete_s_time_caps_the_peak_and_says_so():
