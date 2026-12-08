@@ -214,6 +214,15 @@ def test_the_race_takes_nothing_from_the_easy_runs_of_its_week():
     assert raced["volume_target_km"] == round(min(found.bound.volume_km, besides), 1)
 
 
+@pytest.mark.parametrize("offset", range(7))
+def test_the_race_keeps_its_day_whatever_the_placement_prefers(offset):
+    _, found = _frame()
+    race_day = iso_week.monday(found.week) + dt.timedelta(days=offset)
+    drafted = weekly_draft.draft(dataclasses.replace(found, race=(race_day, 21.1, "Semi")), STAMP)
+    [race] = [session for session in drafted["sessions"] if session["workout"] == "race"]
+    assert race["date"] == race_day.isoformat()
+
+
 def _strength(drafted):
     return [session for session in drafted["sessions"] if session["kind"] == "strength"]
 
