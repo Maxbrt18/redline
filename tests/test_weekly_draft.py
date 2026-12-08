@@ -194,6 +194,26 @@ def test_the_race_week_runs_the_race():
     assert "long" not in [session["workout"] for session in drafted["sessions"]]
 
 
+def test_the_race_takes_nothing_from_the_easy_runs_of_its_week():
+    """The trame's volume of a race week leaves the race aside, as the taper does: the
+    easy runs share what the other sessions leave of it, and so does the target."""
+    _, found = _frame()
+    race_day = iso_week.monday(found.week) + dt.timedelta(days=6)
+    raced = weekly_draft.draft(dataclasses.replace(found, race=(race_day, 21.1, "Semi")), STAMP)
+    plain = weekly_draft.draft(dataclasses.replace(
+        found, bound=dataclasses.replace(found.bound, long_run_km=0.0)), STAMP)
+
+    def easy_km(drafted):
+        return sum(session["distance_target_km"] for session in drafted["sessions"]
+                   if session["workout"] in ("easy", "strides"))
+
+    # The race holds one of the week's runs: one easy run fewer, the same kilometres.
+    assert easy_km(raced) == pytest.approx(easy_km(plain), abs=1.0) and easy_km(raced) > 0
+    besides = sum(session["distance_target_km"] for session in raced["sessions"]
+                  if session["kind"] == "run" and session["workout"] != "race")
+    assert raced["volume_target_km"] == round(min(found.bound.volume_km, besides), 1)
+
+
 def _strength(drafted):
     return [session for session in drafted["sessions"] if session["kind"] == "strength"]
 

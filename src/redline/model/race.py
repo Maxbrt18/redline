@@ -120,6 +120,11 @@ class Race:
     distance_km: float | None = None
     climb_m: float | None = None
 
+    @property
+    def run_km(self) -> float:
+        """The km the race runs: its distance, else its goal's, 0 when neither is said."""
+        return float(self.distance_km or (self.goal.distance_km if self.goal else 0.0))
+
 
 def _goal(context: dict) -> Goal | None:
     if context.get("distance_km") is None or context.get("terrain") is None:
