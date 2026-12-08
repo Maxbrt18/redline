@@ -16,6 +16,8 @@ SECOND = {"development": "dès le développement", "specific": "au spécifique"}
 
 HEADER = ("{kind} « {template} » à partir de la semaine {origin} : départ {start} km/sem, "
           "plus haut volume tenu {held} km/sem.")
+HEADER_RETURN = ("  Niveau d'avant la course : {level} km/sem ; le développement y remonte "
+                 "chaque semaine, à la rampe.")
 HEADER_GOAL = "  Objectif : course du {on:%d/%m/%Y}, {distance} km."
 HEADER_CALIBRATION = "  Allures rendues depuis la calibration du {on:%d/%m/%Y}."
 NO_CALIBRATION = "  Aucune calibration : les allures attendent un test."

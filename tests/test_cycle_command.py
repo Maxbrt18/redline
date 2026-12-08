@@ -87,16 +87,25 @@ def test_the_start_reads_as_many_closed_weeks_as_the_rulebook_declares(monkeypat
     assert found.start_km == pytest.approx((34 + 28) / 2, abs=0.1), "the two weeks before"
 
 
+#: The week of the race run before today: the middle one of the closed weeks the start reads.
+RACED = iso_week.shift(trajectory.FIRST_WEEK, -3)
+
+
+def _race(priority=RacePriority.B):
+    """A race run in `RACED`."""
+    return {"deadline_key": "tune-up", "kind": DeadlineKind.RACE,
+            "status": DeadlineStatus.DONE, "priority": priority,
+            "race_state": RaceState.RUN, "due_on": iso_week.monday(RACED),
+            "item": "10 km", "context": {"distance_km": 10.0, "terrain": "road"},
+            "fact_owner": "athlete/goals.md", "blocks": None, "completed_on": None,
+            "starts_on": None, "ends_on": None, "athlete_label": "10 km"}
+
+
 def _race_week_store(planned_low=frozenset(), planned_km=None):
     """The closed weeks of `store()`, a B race run in the middle one, the weeks `planned_low`
     a cycle planned low, today's week planned at `planned_km` by the cycle holding it."""
-    current, middle = iso_week.of(TODAY), iso_week.shift(trajectory.FIRST_WEEK, -3)
-    found = store({"deadline_key": "tune-up", "kind": DeadlineKind.RACE,
-                   "status": DeadlineStatus.DONE, "priority": RacePriority.B,
-                   "race_state": RaceState.RUN, "due_on": iso_week.monday(middle),
-                   "item": "10 km", "context": {"distance_km": 10.0, "terrain": "road"},
-                   "fact_owner": "athlete/goals.md", "blocks": None, "completed_on": None,
-                   "starts_on": None, "ends_on": None, "athlete_label": "10 km"})
+    current = iso_week.of(TODAY)
+    found = store(_race())
     week = SimpleNamespace(volume_km=planned_km)
     holding = SimpleNamespace(week=lambda label: week if label == current else None)
     found.planned_low_weeks = lambda: set(planned_low)
@@ -115,6 +124,36 @@ def test_a_start_whose_closed_weeks_are_all_low_reads_the_last_week_that_is_not(
     assert found.start_km == 43.5, "today's week as its cycle plans it, never a mean of lows"
     found = cycle_inputs.inputs(_race_week_store(low), TEMPLATES, TODAY)
     assert found.start_km == 17, "no week before them run: the floor, half of the 34 km held"
+
+
+#: Four training weeks, the race week, a week of rest, today's week.
+RETURNING = ((48, 15), (50, 15), (52, 16), (54, 16), (40, 20), (10, 5), (20, 8))
+
+
+def test_a_cycle_after_a_recent_race_climbs_back_to_the_training_weeks_before_it():
+    found = cycle_inputs.inputs(store(_race(), weeks=RETURNING), TEMPLATES, TODAY)
+    assert found.start_km == pytest.approx((10 + 54) / 2, abs=0.1), "where the athlete stands"
+    assert found.return_km == 52, "the three training weeks before the race"
+    lowered = store(_race(), weeks=RETURNING)
+    lowered.planned_low_weeks = lambda: {iso_week.shift(RACED, -2)}
+    assert cycle_inputs.inputs(lowered, TEMPLATES, TODAY).return_km == \
+        pytest.approx((54 + 50 + 48) / 3, abs=0.1), "a week a cycle planned low is left out"
+
+
+def test_no_level_to_climb_back_to_after_a_c_race_an_old_race_or_a_lower_one(monkeypatch):
+    def back(found):
+        return cycle_inputs.inputs(found, TEMPLATES, TODAY).return_km
+
+    assert back(store(weeks=RETURNING)) is None, "no race"
+    assert back(store(_race(RacePriority.C), weeks=RETURNING)) is None, "a race run for itself"
+    lower = ((20, 8), (22, 8), (24, 8), (24, 8), (40, 20), (30, 10), (20, 8))
+    assert back(store(_race(), weeks=lower)) is None, "the weeks before it under the start"
+    real = cycle_inputs.rulebook.current()
+    for weeks in (2, None):
+        book = dataclasses.replace(real, parameters=dataclasses.replace(
+            real.parameters, cycle_return_weeks=weeks))
+        monkeypatch.setattr(cycle_inputs.rulebook, "current", lambda book=book: book)
+        assert back(store(_race(), weeks=RETURNING)) is None, f"window of {weeks} weeks"
 
 
 def test_the_habits_give_the_days_a_week_left_open_to_a_run():

@@ -7,6 +7,9 @@ gathers, for a cycle starting the week after `today`,
   a race of priority A or B); when every one is low, the volume of the last week before
   the origin that is not, never a mean of low weeks; raised to the rebuild's floor; and
   the longest run of the last 30 days;
+- after a race of priority A or B at most `cycle_return_weeks` before the origin, the
+  mean volume of the training weeks before it, when above the start: the level the
+  preparation climbs back to;
 - the highest weekly volume held over `cycle_held_weeks` closed weeks;
 - the minutes the athlete's weekly habits leave for running, when every running day
   states them, and their easy pace over the recent weeks;
@@ -175,12 +178,39 @@ def _mean(rows: list[ledger.Row], weeks: list[str]) -> float | None:
     return statistics.fmean(_volumes(rows, weeks)) if weeks else None
 
 
+def _race_weeks(store: Any) -> set[str]:
+    """The weeks of the races of priority A or B, run or still to run."""
+    return {iso_week.of(race.on) for race in race_model.typed(store)
+            if race.priority in LOW_RACE_PRIORITIES and race.state in RACE_RUN_OR_AHEAD}
+
+
 def low_weeks(store: Any, planned_low: Collection[str]) -> set[str]:
     """The weeks the start leaves out: `planned_low`, the weeks a cycle planned low, and the
     week of a race of priority A or B, run or still to run."""
-    return set(planned_low) | {iso_week.of(race.on) for race in race_model.typed(store)
-                               if race.priority in LOW_RACE_PRIORITIES
-                               and race.state in RACE_RUN_OR_AHEAD}
+    return set(planned_low) | _race_weeks(store)
+
+
+def _return(store: Any, volume: Callable[[str], float | None], origin: str,
+            low: Collection[str], start: float,
+            parameters: rulebook.Parameters) -> float | None:
+    """The volume a preparation opening in `origin` climbs back to: the mean volume of the
+    `cycle_start_weeks` weeks not low before the last race of priority A or B, when that
+    race's week is at most `cycle_return_weeks` before `origin` and the mean is above
+    `start`; None otherwise. A reduction shorter than about four weeks keeps most of the
+    adaptations (Mujika & Padilla 2000)."""
+    weeks = parameters.cycle_return_weeks
+    if weeks is None:
+        return None
+    raced = [week for week in _race_weeks(store)
+             if iso_week.shift(origin, -weeks) <= week < origin]
+    if not raced:
+        return None
+    before = (iso_week.shift(max(raced), -offset)
+              for offset in range(1, parameters.cycle_held_weeks + 1))
+    trained = [km for km in (volume(week) for week in before if week not in low)
+               if km is not None][:parameters.cycle_start_weeks]
+    level = statistics.fmean(trained) if trained else 0.0
+    return round(level, 1) if level > start else None
 
 
 def _start(volume: Callable[[str], float | None], closed: Sequence[str],
@@ -246,11 +276,11 @@ def inputs(store: Any, templates: CycleTemplates, today: dt.date) -> Inputs:
             return _volumes(rows, [label])[0]
         return planned.volume_km if planned is not None else None
 
+    low = low_weeks(store, store.planned_low_weeks())
     start = _start(volume, _closed(today, parameters),
                    [iso_week.shift(current, -offset)
                     for offset in range(parameters.cycle_held_weeks)],
-                   low_weeks(store, store.planned_low_weeks()),
-                   held * templates.rebuild.floor_pct / 100)
+                   low, held * templates.rebuild.floor_pct / 100)
     found = calibration_model.in_force(store.calibration_rows())
     fresh = parameters.calibration_fresh_weeks
     calibrated = (found is not None and found.confidence == CalibrationConfidence.MEASURED
@@ -263,7 +293,8 @@ def inputs(store: Any, templates: CycleTemplates, today: dt.date) -> Inputs:
                   calibrated, found.adopted_on if found else None,
                   lineages(store, book, today), parameters.quality_sessions_per_week,
                   parameters.transitions_per_week, types_run(store),
-                  *week_runs(store, iso_week.monday(origin)))
+                  *week_runs(store, iso_week.monday(origin)),
+                  return_km=_return(store, volume, origin, low, start, parameters))
 
 
 def _planned_longest(week: Week) -> float:
@@ -279,7 +310,8 @@ def projected(store: Any, templates: CycleTemplates, today: dt.date, planned: Se
     read the weeks closed before it, and the longest run the days up to that last day. The
     closed weeks count as run and the weeks from today's on at their planned volume and
     longest run, the low weeks left out as `inputs` leaves them, the weeks a cycle plans
-    low ahead with them; the habits of `origin`'s week; the rest as today."""
+    low ahead with them; the level to climb back to read the same way; the habits of
+    `origin`'s week; the rest as today."""
     base = inputs(store, templates, today)
     parameters = rulebook.current().parameters
     rows = ledger.parse_ledger(store)
@@ -314,4 +346,5 @@ def projected(store: Any, templates: CycleTemplates, today: dt.date, planned: Se
     runs, opened = week_runs(store, monday)
     return replace(base, origin=origin, start_km=round(start, 1), start_long_km=longest,
                    held_km=round(held, 1), minutes_per_week=minutes(store, monday),
-                   runs_per_week=runs, days_open=opened)
+                   runs_per_week=runs, days_open=opened,
+                   return_km=_return(store, volume, origin, low, start, parameters))

@@ -183,6 +183,32 @@ def test_a_cycle_opening_later_reads_the_weeks_between_at_their_planned_volume(m
         "before them as run")
 
 
+class _Raced(_Ledger):
+    """A B race run in 2030-W10."""
+
+    def deadline_rows(self) -> list[dict]:
+        return [{"deadline_key": "tune-up", "kind": "race", "priority": "b",
+                 "race_state": "run", "status": "done", "due_on": iso_week.monday("2030-W10"),
+                 "item": "10 km", "context": {"distance_km": 10.0, "terrain": "road"}}]
+
+
+def test_a_cycle_opening_after_a_recent_race_reads_the_level_to_climb_back_to(monkeypatch):
+    rows = [ledger.Row(iso_week.monday(iso_week.shift("2030-W10", -offset)), "easy", km=50.0)
+            for offset in range(1, 8)]
+    rows += [ledger.Row(iso_week.monday("2030-W10"), "easy", km=30.0),
+             ledger.Row(iso_week.monday("2030-W11"), "easy", km=10.0)]
+    monkeypatch.setattr(cycle_inputs.ledger, "parse_ledger", lambda _store: rows)
+    monkeypatch.setattr(cycle_inputs, "inputs",
+                        lambda _store, _templates, _today: _inputs("2030-W13"))
+    planned = [dataclasses.replace(week, volume_km=25.0)
+               for week in _general("2030-W12").trame.weeks]
+    origin = iso_week.shift(planned[-1].label, 1)
+    found = PROJECTED(_Raced(), TEMPLATES, TODAY, planned, origin)
+    assert found.start_km == 25.0, "the weeks between at their planned volume"
+    assert found.return_km == 50.0, "the training weeks before the race, as run"
+    assert PROJECTED(_Ledger(), TEMPLATES, TODAY, planned, origin).return_km is None
+
+
 def test_a_cycle_opening_next_week_reads_what_the_planner_reads_on_this_week_s_last_day(
         monkeypatch):
     rows = [ledger.Row(iso_week.monday(iso_week.shift("2030-W12", -offset)), "easy",

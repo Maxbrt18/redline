@@ -90,6 +90,19 @@ def test_the_version_in_force_is_shown_whole():
     assert sum(1 for line in lines if line.startswith("  20")) == len(store.cycle.trame.weeks)
 
 
+def test_a_preparation_climbing_back_tells_the_level_before_the_race():
+    template = TEMPLATES.preparation_for(21.1, "road")
+    goal = generator.Goal(trajectory.RACE_ON, 21.1)
+    levers = generator.candidate_levers(template)["balanced"]
+    inputs = generator.Inputs(trajectory.FIRST_WEEK, 30, 12, 60, 10, 10)
+    told = text.HEADER_RETURN.format(level=text.number(45.0))
+    back = generator.preparation(template, goal, levers,
+                                 dataclasses.replace(inputs, return_km=45.0), CATALOGUE)
+    assert told in cycle_report.header(back)
+    assert told not in cycle_report.header(
+        generator.preparation(template, goal, levers, inputs, CATALOGUE))
+
+
 @pytest.mark.parametrize("cause", list(CycleCause))
 def test_every_cause_has_its_words(cause):
     assert cycle_report.text.CAUSES[cause]
