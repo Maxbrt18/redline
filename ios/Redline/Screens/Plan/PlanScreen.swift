@@ -44,7 +44,7 @@ private struct PlanHero: View {
                         }
                     }
                 }
-                HeldFigure(weeks: cycle.weeks)
+                HeldFigure(weeks: plan.trameWeeks(of: cycle))
             } else {
                 Text("Le planificateur met un cycle en place à son prochain passage.")
                     .textRole(.secondary).foregroundStyle(Palette.muted)
@@ -90,8 +90,9 @@ private struct PlanHero: View {
     }
 }
 
-/// The head's figure: the share of the planned volume the weeks run have run; before the
-/// first week is over, where the athlete stands in the cycle.
+/// The head's figure, over the weeks the trame shows: the share of the planned volume the
+/// weeks run have run; before the first week is over, where the athlete stands in the plan,
+/// to the goal when the horizon runs to it.
 private struct HeldFigure: View {
     let weeks: [Notebook.PlanWeek]
 
@@ -127,6 +128,8 @@ private struct PlanContent: View {
     let plan: Notebook.PlanView
     let session: NotebookSession
     @State private var showingProposal = false
+    /// The week picked on the trame or in the list, which the other follows.
+    @State private var selected: String?
     @Environment(\.reloadScreen) private var reload
 
     var body: some View {
@@ -138,13 +141,14 @@ private struct PlanContent: View {
                 ProposalBanner(proposal: proposal) { showingProposal = true }
             }
             if let cycle = plan.cycle {
-                let kept = held(cycle)
-                trame(cycle, weeks: kept + plan.horizon.flatMap(\.weeks))
+                let kept = plan.held(cycle)
+                trame(cycle, weeks: plan.trameWeeks(of: cycle))
                 if !plan.horizon.isEmpty {
                     FirstVersionNote()
                 }
-                ComingWeeks(cycles: [(cycle, kept.filter { $0.state == .upcoming })]
-                            + plan.horizon.map { ($0, $0.weeks) })
+                ComingWeeks(cycles: [(cycle, kept.filter { $0.state != .done })]
+                            + plan.horizon.map { ($0, $0.weeks) },
+                            selected: $selected)
                 Text(PlanWords.next(of: plan.horizon.last ?? cycle)).textRole(.secondary)
                     .foregroundStyle(Palette.muted)
             }
@@ -154,19 +158,12 @@ private struct PlanContent: View {
         }
     }
 
-    /// The cycle's weeks the horizon leaves it: a general block gives way to the goal's
-    /// preparation from its first week.
-    private func held(_ cycle: Notebook.PlanCycle) -> [Notebook.PlanWeek] {
-        guard let first = plan.horizon.first?.weeks.first?.week else { return cycle.weeks }
-        return cycle.weeks.filter { $0.week < first }
-    }
-
     private func trame(_ cycle: Notebook.PlanCycle, weeks: [Notebook.PlanWeek]) -> some View {
         let capped = cycle.risks.first { $0.kind == .timeBound }
         return VStack(alignment: .leading, spacing: Space.s) {
-            SectionTitle(text: plan.goal == nil || plan.horizon.isEmpty ? "La trame" : "Le plan jusqu’à l’objectif",
+            SectionTitle(text: plan.goal == nil || plan.horizon.isEmpty ? "La trame" : "Jusqu’à l’objectif",
                          meta: "km par semaine")
-            TrameBars(weeks: weeks, allowed: capped?.reference)
+            TrameBars(weeks: weeks, allowed: capped?.reference, selection: $selected)
             TrameLegend(weeks: weeks)
             if !cycle.risks.isEmpty {
                 VStack(alignment: .leading, spacing: Space.xs) {
@@ -187,6 +184,20 @@ private struct PlanContent: View {
                 .background(Palette.panel, in: .rect(cornerRadius: Radius.surface))
             }
         }
+    }
+}
+
+private extension Notebook.PlanView {
+    /// The cycle's weeks the horizon leaves it: a general block gives way to the goal's
+    /// preparation from its first week.
+    func held(_ cycle: Notebook.PlanCycle) -> [Notebook.PlanWeek] {
+        guard let first = horizon.first?.weeks.first?.week else { return cycle.weeks }
+        return cycle.weeks.filter { $0.week < first }
+    }
+
+    /// The weeks the trame shows: the cycle's, then the horizon's to the goal.
+    func trameWeeks(of cycle: Notebook.PlanCycle) -> [Notebook.PlanWeek] {
+        held(cycle) + horizon.flatMap(\.weeks)
     }
 }
 
