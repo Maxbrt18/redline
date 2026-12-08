@@ -71,7 +71,7 @@ from redline.model.vocabulary import (
     StrengthTrait,
 )
 from redline.model.week_days import Request
-from redline.model.weekly_plan import active
+from redline.model.weekly_plan import active, race_km
 
 from . import cycle_inputs, cycle_report, ledger, reorganize
 
@@ -277,8 +277,11 @@ def _sessions(frame: Frame) -> list[dict]:
             f"{prefix}-long", session_labels.name(session_kinds.LONG), session_kinds.LONG,
             _day(frame.week, LONG_DAY), frame.bound.long_run_km, demanding=True,
             priority=SessionPriority.KEY), frame.bound))
+    # The trame's volume leaves the race aside, as the taper does: the easy runs share what
+    # the other sessions leave of it.
     left = frame.bound.volume_km - sum(session["distance_target_km"] for session in sessions
-                                       if session["date"] <= _day(frame.week, 6))
+                                       if session["date"] <= _day(frame.week, 6)
+                                       and session["workout"] != session_kinds.RACE)
     if frame.runs is None:
         count = min(max(frame.easy_runs, 1), len(EASY_DAYS))
     else:
@@ -415,7 +418,8 @@ def draft(frame: Frame, stamp: str) -> dict:
                       key=lambda session: (session["date"], session["id"]))
     runs = [session for session in sessions if session["kind"] == "run"]
     volume = round(min(frame.bound.volume_km,
-                       sum(session.get("distance_target_km") or 0 for session in runs)), 1)
+                       sum(session.get("distance_target_km") or 0 for session in runs)
+                       - race_km(runs)), 1)
     evidence = [text.DRAFT_EVIDENCE.format(week=frame.week)]
     if frame.serves_strength and frame.reintroduce and any(
             session["workout"] == session_kinds.STRENGTH for session in sessions):
@@ -497,8 +501,7 @@ def frame(store: Any, week: str, today: dt.date,
     pacing = cycle_report.pacing(store, goal.goal if goal is not None else None)
     race = None
     if goal is not None and iso_week.of(goal.on) == week:
-        distance = goal.distance_km or (goal.goal.distance_km if goal.goal else 0.0)
-        race = (goal.on, float(distance), goal.name or session_labels.name(session_kinds.RACE))
+        race = (goal.on, goal.run_km, goal.name or session_labels.name(session_kinds.RACE))
     strength = bound.strength
     until = None
     if strength is not None and strength.last_days_before_race and goal is not None:

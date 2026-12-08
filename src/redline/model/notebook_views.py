@@ -169,6 +169,7 @@ class PainPeak(TypedDict):
 
 class Totals(TypedDict):
     km_done: float
+    #: The km the week is expected to run, its race included (`weekly_plan.expected_km`).
     km_target: float | None
     runs_done: int
     runs_planned: int
@@ -590,6 +591,7 @@ class PastWeek(TypedDict):
     week: str
     monday: str
     km_done: float
+    #: The km the week was expected to run, its race included (`weekly_plan.expected_km`).
     km_target: float | None
     review: str | None
 
@@ -1133,6 +1135,7 @@ class PlanWeek(TypedDict):
     monday: str
     phase: Literal["recovery", "development", "specific", "taper", "general", "rebuild"]
     deload: bool
+    #: The trame's volume, plus the race in the race week.
     volume_km: float
     #: The km run in the week so far, for a week begun; None for a week to come.
     done_km: float | None

@@ -39,6 +39,7 @@ from redline.model import (
     rulebook,
     session_kinds,
     transitions,
+    weekly_plan,
 )
 from redline.model import ledger as ledger_model
 from redline.model import notebook_views as views
@@ -455,7 +456,7 @@ class Board:
         _, level, _ = ledger.equivalent_hours(week.rows, instruments, above)
         return {
             "km_done": round(volume.km_run, 2),
-            "km_target": (week.revision or {}).get("volume_target_km"),
+            "km_target": weekly_plan.expected_km(week.revision or {}),
             "runs_done": volume.runs, "runs_planned": len(runs),
             "dplus": volume.dplus,
             "strength_done": sum(1 for s in strength if s["status"] == SessionStatus.DONE),
@@ -1017,7 +1018,7 @@ class Board:
             if trace.label >= current:
                 continue
             revision = self.repo.active_revision(trace.label)
-            target = revision.get("volume_target_km") if revision else None
+            target = weekly_plan.expected_km(revision) if revision else None
             out.append({"week": trace.label, "monday": iso_week.monday(trace.label).isoformat(),
                         "km_done": round(trace.km, 2), "km_target": target,
                         "review": reviews.get(trace.label)})
