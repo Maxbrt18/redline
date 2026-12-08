@@ -1,126 +1,225 @@
 import RedlineKit
 import SwiftUI
 
-/// The weeks to come, cycle by cycle and phase by phase: each phase a titled group with its
-/// dates. A cycle not yet in force says so on its first group: forecast, or waiting to be
-/// taken. Every week opens: its program once written, the engine's draft before.
+/// The weeks to come, cycle by cycle: each cycle under its title and how sure it is; a
+/// cycle of several phases folds each phase in its own surface, the phase of the week
+/// selected open. A week shows on one line, its key sessions named; selected, it unfolds
+/// them, each with its shape, and the link that opens it.
 struct ComingWeeks: View {
     let cycles: [(cycle: Notebook.PlanCycle, weeks: [Notebook.PlanWeek])]
+    /// The week the trame and the list hold selected.
+    @Binding var selected: String?
+    /// The phases opened or closed by hand, by their first week; the others follow the
+    /// selection.
+    @State private var opened: [String: Bool] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.section) {
-            ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
-                if let first = group.weeks.first, let last = group.weeks.last {
-                    VStack(alignment: .leading, spacing: 0) {
-                        if let cycle = group.heads {
-                            CycleHead(cycle: cycle, certainty: first.certainty)
-                        }
-                        SectionTitle(text: PlanWords.phase(first.phase).capitalized(with: Locale(identifier: "fr_FR")),
-                                     meta: PlanWords.dates(from: first.monday, through: last.monday))
-                        VStack(spacing: 0) {
-                            ForEach(Array(group.weeks.enumerated()), id: \.element.week) { index, week in
-                                if index > 0 { Divider() }
-                                WeekRow(week: week)
+            ForEach(Array(cycles.enumerated()), id: \.offset) { _, entry in
+                if let first = entry.weeks.first {
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        CycleHead(cycle: entry.cycle, weeks: entry.weeks, certainty: first.certainty)
+                        let runs = Self.runs(of: entry.weeks)
+                        if entry.cycle.kind == .preparation || runs.count > 1 {
+                            ForEach(runs, id: \.first?.week) { run in
+                                phase(run)
                             }
+                        } else {
+                            rows(entry.weeks).surface()
                         }
-                        .padding(.horizontal, Space.m)
-                        .surface()
                     }
                 }
             }
         }
     }
 
-    /// Each cycle's weeks cut where their phase changes; the first group of a cycle not in
-    /// force carries its head.
-    private var groups: [(heads: Notebook.PlanCycle?, weeks: [Notebook.PlanWeek])] {
-        cycles.flatMap { cycle, weeks in
-            var start = 0
-            return PlanWords.runs(of: weeks).map { run in
-                defer { start += run.count }
-                let unsure = start == 0 && [.forecast, .proposed].contains(weeks[0].certainty)
-                return (unsure ? cycle : nil, Array(weeks[start..<start + run.count]))
+    private func phase(_ weeks: [Notebook.PlanWeek]) -> some View {
+        let key = weeks.first?.week ?? ""
+        let open = opened[key] ?? weeks.contains { $0.week == selected }
+        return VStack(spacing: 0) {
+            Button {
+                withAnimation(.snappy) {
+                    opened[key] = !open
+                    if open, weeks.contains(where: { $0.week == selected }) { selected = nil }
+                }
+            } label: {
+                HStack(spacing: Space.s) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(weeks.first.map { PlanWords.phase($0.phase).capitalized(with: Locale(identifier: "fr_FR")) } ?? "")
+                            .textRole(.body).fontWeight(.semibold)
+                        Text(Self.summary(of: weeks)).textRole(.secondary).foregroundStyle(Palette.muted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Chevron(open: open)
+                }
+                .padding(.horizontal, Space.m).padding(.vertical, Space.s)
+                .contentShape(.rect)
             }
+            .buttonStyle(.plain)
+            .accessibilityHint(open ? "Replie la phase" : "Déplie la phase")
+            if open {
+                Divider()
+                rows(weeks)
+            }
+        }
+        .surface()
+    }
+
+    private func rows(_ weeks: [Notebook.PlanWeek]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(weeks.enumerated()), id: \.element.week) { index, week in
+                if index > 0 { Divider().padding(.leading, Space.m) }
+                WeekRow(week: week, open: selected == week.week) {
+                    withAnimation(.snappy) { selected = selected == week.week ? nil : week.week }
+                }
+            }
+        }
+    }
+
+    /// `6 semaines, de 50 à 67 km`.
+    static func summary(of weeks: [Notebook.PlanWeek]) -> String {
+        let volumes = weeks.map(\.volumeKm)
+        let low = Numbers.text((volumes.min() ?? 0).rounded()), high = Numbers.text((volumes.max() ?? 0).rounded())
+        let count = weeks.count == 1 ? "1 semaine" : "\(weeks.count) semaines"
+        return low == high ? "\(count), \(low) km" : "\(count), de \(low) à \(high) km"
+    }
+
+    /// A cycle's weeks cut where their phase changes.
+    static func runs(of weeks: [Notebook.PlanWeek]) -> [[Notebook.PlanWeek]] {
+        var start = 0
+        return PlanWords.runs(of: weeks).map { run in
+            defer { start += run.count }
+            return Array(weeks[start..<start + run.count])
         }
     }
 }
 
-/// A cycle not yet in force, over its weeks: its title and how sure it is.
+/// A cycle over its weeks: its title on one line, then how sure it is.
 private struct CycleHead: View {
     let cycle: Notebook.PlanCycle
+    let weeks: [Notebook.PlanWeek]
     let certainty: Notebook.PlanWeek.Certainty
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(cycle.race.map { "\(PlanWords.title(of: cycle)), \($0.name)" } ?? PlanWords.title(of: cycle))
-                .textRole(.secondary).fontWeight(.semibold)
-            Spacer(minLength: Space.xs)
-            Text(certainty == .proposed ? "À valider" : "Prévisionnel v1")
-                .font(.caption2.weight(.semibold)).textCase(.uppercase)
-                .padding(.horizontal, Space.xs).padding(.vertical, 3)
-                .overlay(Capsule().strokeBorder(Palette.muted, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
-                .foregroundStyle(Palette.muted)
+                .textRole(.heading).lineLimit(1)
+            Text(status).textRole(.secondary).foregroundStyle(Palette.muted)
         }
-        .padding(.bottom, Space.xs)
         .accessibilityElement(children: .combine)
+    }
+
+    /// How sure the cycle is, with the day it ends or opens: `En cours, jusqu’au 13 décembre`.
+    private var status: String {
+        let opens = weeks.first.map { PlanWords.day($0.monday) } ?? ""
+        switch certainty {
+        case .forecast: return "Prévisionnel, réécrit à son ouverture le \(opens)"
+        case .proposed: return "À valider, à partir du \(opens)"
+        default:
+            guard let last = weeks.last, let sunday = Day(last.monday)?.adding(6) else { return "En cours" }
+            return "En cours, jusqu’au \(PlanWords.day(sunday.text))"
+        }
     }
 }
 
-/// A week on its line: its Monday and whether it deloads, its key sessions, its volume (run
-/// against planned once run). It opens the week.
+/// A week on its line: its Monday as a calendar shows it, what it holds in words, its
+/// volume. Open, its key sessions with their shape, and the link to the week.
 private struct WeekRow: View {
     let week: Notebook.PlanWeek
+    let open: Bool
+    let toggle: () -> Void
 
     var body: some View {
-        NavigationLink(value: WeekLink(label: week.week)) { row }
-            .buttonStyle(.plain)
+        VStack(alignment: .leading, spacing: 0) {
+            Button(action: toggle) { line }
+                .buttonStyle(.plain)
+                .accessibilityHint(open ? "Replie la semaine" : "Montre ses séances clés")
+            if open {
+                VStack(alignment: .leading, spacing: Space.s) {
+                    ForEach(week.keys, id: \.position) { key in
+                        KeyLine(key: key, compact: true)
+                    }
+                    NavigationLink(value: WeekLink(label: week.week)) {
+                        HStack(spacing: Space.xs) {
+                            Text("Voir la semaine du \(PlanWords.monday(week.monday))")
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+                        }
+                        .textRole(.body).fontWeight(.semibold)
+                        .padding(.horizontal, Space.m).padding(.vertical, Space.xs)
+                        .background(Palette.panel, in: .capsule)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.leading, Space.m + 44 + Space.s)
+                .padding(.trailing, Space.m)
+                .padding(.bottom, Space.m)
+            }
+        }
     }
 
-    private var row: some View {
-        HStack(alignment: .top, spacing: Space.s) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(PlanWords.monday(week.monday)).textRole(.secondary).fontWeight(.semibold)
-                if week.deload {
-                    Text("Décharge").font(.caption2.weight(.semibold)).textCase(.uppercase)
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                }
+    private var line: some View {
+        HStack(spacing: Space.s) {
+            VStack(spacing: 0) {
+                Text(day).figure(.medium)
+                Text(month).textRole(.caption).foregroundStyle(Palette.muted)
             }
-            .frame(width: 64, alignment: .leading)
-            VStack(alignment: .leading, spacing: Space.s) {
-                ForEach(week.keys, id: \.position) { key in
-                    KeyLine(key: key, compact: true)
-                }
-                if week.keys.isEmpty {
-                    Text("Sans séance clé").textRole(.secondary).foregroundStyle(Palette.muted)
-                }
+            .frame(width: 44)
+            Text(caption).textRole(.secondary).foregroundStyle(Palette.muted)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(alignment: .lastTextBaseline, spacing: 2) {
+                Text(Numbers.text(week.volumeKm)).figure(.medium, .planned)
+                Text("km").textRole(.caption).foregroundStyle(Palette.muted)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .layoutPriority(1)
-            volume.fixedSize()
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.faint)
-                .padding(.top, 4)
+            .fixedSize()
+            Chevron(open: open)
         }
-        .padding(.vertical, Space.s)
+        .padding(.horizontal, Space.m).padding(.vertical, Space.s)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
 
-    private var volume: some View {
-        VStack(alignment: .trailing, spacing: 0) {
-            if week.state == .done, let done = week.doneKm {
-                let off = week.onTrame == false
-                Text(Numbers.text(done)).figure(.medium)
-                    .foregroundStyle(off ? Palette.over : Palette.ink)
-                Text(off ? "hors trame, sur \(Numbers.text(week.volumeKm))" : "sur \(Numbers.text(week.volumeKm))")
-                    .textRole(.caption).foregroundStyle(off ? Palette.over : Palette.muted)
-            } else {
-                Text(Numbers.text(week.volumeKm)).figure(.medium, .planned)
-                Text("km").textRole(.caption).foregroundStyle(Palette.muted)
-            }
+    /// `4`, `1er`.
+    private var day: String {
+        guard let monday = Day(week.monday) else { return "" }
+        return monday.day == 1 ? "1er" : "\(monday.day)"
+    }
+
+    /// `janv.`.
+    private var month: String {
+        Day(week.monday)?.date.formatted(Date.FormatStyle(timeZone: .gmt).locale(Locale(identifier: "fr_FR")).month(.abbreviated)) ?? ""
+    }
+
+    /// `Cette semaine, 6,6 km courus`; `Décharge, 1 séance : Seuil`;
+    /// `4 séances : Seuil, Côtes, Allure semi`.
+    private var caption: String {
+        if week.state == .current {
+            return "Cette semaine, \(Numbers.text(week.doneKm ?? 0)) km courus"
         }
+        let names = week.keys.reduce(into: [String]()) { found, key in
+            let name = Notebook.kinds[key.workout]?.name ?? PlanWords.name(of: key)
+            if !found.contains(name) { found.append(name) }
+        }
+        let count = week.keys.count
+        let sessions = count == 0 ? "Sans séance clé"
+            : "\(count) séance\(count > 1 ? "s" : "") : \(names.joined(separator: ", "))"
+        return week.deload ? "Décharge, \(sessions.prefix(1).lowercased() + sessions.dropFirst())" : sessions
     }
 }
+
+/// The disclosure mark of a line that folds: down when closed, up when open.
+private struct Chevron: View {
+    let open: Bool
+
+    var body: some View {
+        Image(systemName: "chevron.down")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Palette.faint)
+            .rotationEffect(.degrees(open ? 180 : 0))
+            .accessibilityHidden(true)
+    }
+}
+
 
 /// A key session: its shape, its name and dose, then how hard it goes and how it recovers;
 /// on a week's line, how hard alone, the shape showing the recoveries. A flagship carries

@@ -128,7 +128,7 @@ private struct PlanContent: View {
     let plan: Notebook.PlanView
     let session: NotebookSession
     @State private var showingProposal = false
-    /// The week picked on the trame.
+    /// The week picked on the trame or in the list, which the other follows.
     @State private var selected: String?
     @Environment(\.reloadScreen) private var reload
 
@@ -146,8 +146,9 @@ private struct PlanContent: View {
                 if !plan.horizon.isEmpty {
                     FirstVersionNote()
                 }
-                ComingWeeks(cycles: [(cycle, kept.filter { $0.state == .upcoming })]
-                            + plan.horizon.map { ($0, $0.weeks) })
+                ComingWeeks(cycles: [(cycle, kept.filter { $0.state != .done })]
+                            + plan.horizon.map { ($0, $0.weeks) },
+                            selected: $selected)
                 Text(PlanWords.next(of: plan.horizon.last ?? cycle)).textRole(.secondary)
                     .foregroundStyle(Palette.muted)
             }
