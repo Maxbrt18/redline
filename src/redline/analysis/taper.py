@@ -201,6 +201,8 @@ def report_lines(store: Any, rows: list[ledger.Row], label: str,
     frame = race_window(store, label)
     if frame is None:
         return []
+    if not frame.reference:
+        return [text.TAPER_NO_REFERENCE_WEEKS.format(weeks=REFERENCE_SEARCH_WEEKS)]
     span = f"{iso_week.short(frame.reference[0])}-{iso_week.short(frame.reference[-1])}"
     cut = measured(rows, frame, label)
     if cut is None:

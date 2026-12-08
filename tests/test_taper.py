@@ -186,6 +186,22 @@ def test_a_week_in_progress_is_shown_but_never_judged():
         "Affûtage : aucune course à pied en W44-W45, baisse non mesurable."]
 
 
+def test_a_taper_after_weeks_all_planned_low_has_no_reference_and_says_so():
+    class Rebuilt(Store):
+        def planned_low_weeks(self):
+            return {iso_week.shift("2030-W46", -back)
+                    for back in range(1, taper.REFERENCE_SEARCH_WEEKS + 1)}
+
+    store = Rebuilt()
+    frame = taper.race_window(store, "2030-W46")
+    assert frame is not None and frame.reference == ()
+    rows = _history(("2030-W46", 3.0, 5))
+    assert taper.report_lines(store, rows, "2030-W46", dt.date(2030, 11, 17)) == [
+        "Affûtage : les 6 semaines qui le précèdent sont toutes planifiées basses, baisse "
+        "non mesurable."]
+    assert taper.plan_errors(rows, frame, "2030-W46", _revision(_runs("2030-W46", 1.0, 1))) == []
+
+
 def test_the_taper_is_the_one_of_the_preparation_that_holds_the_race():
     found = taper.race_window(Store(), "2030-W46")
     assert found is not None and found.weeks == ("2030-W46", "2030-W47", "2030-W48")

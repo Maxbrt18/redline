@@ -205,6 +205,9 @@ TAPER_OPENING = ("Affûtage : référence {reference_km:.1f} km/sem ({span}) · 
 
 TAPER_NO_REFERENCE = "Affûtage : aucune course à pied en {span}, baisse non mesurable."
 
+TAPER_NO_REFERENCE_WEEKS = ("Affûtage : les {weeks} semaines qui le précèdent sont toutes "
+                            "planifiées basses, baisse non mesurable.")
+
 TAPER_TOO_CUT = "⚠ Affûtage coupé au-delà de {high} % : on arrive désentraîné plutôt que reposé."
 
 TAPER_LOOSE = "⚠ Affûtage relâché : baisse sous {low} %, la fatigue n'a pas eu le temps de partir."

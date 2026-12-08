@@ -399,8 +399,12 @@ def _placed(frame: Frame, sessions: list[dict]) -> tuple[list[dict], list[dict]]
     if frame.strength_until is not None:
         searched = [replace(item, latest=frame.strength_until) if item.strength
                     else item for item in searched]
+    # The race is on its day: the search places the week around it, never moves it.
+    pins = {session["id"]: dt.date.fromisoformat(session["date"]) for session in sessions
+            if session["workout"] == session_kinds.RACE}
+    request = replace(frame.request, pins={**frame.request.pins, **pins})
     found = reorganize.reorganise(searched, iso_week.dates(frame.week),
-                                  iso_week.monday(frame.week), frame.request, frame.rules)
+                                  iso_week.monday(frame.week), request, frame.rules)
     if not found.variants:
         return sessions, []
     best = found.variants[0]
