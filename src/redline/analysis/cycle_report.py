@@ -142,6 +142,8 @@ def header(trame: Trame) -> list[str]:
                                 origin=trame.weeks[0].label if trame.weeks else inputs.origin,
                                 start=text.number(inputs.start_km),
                                 held=text.number(inputs.held_km))]
+    if inputs.return_km is not None and trame.kind == CycleKind.PREPARATION:
+        lines.append(text.HEADER_RETURN.format(level=text.number(inputs.return_km)))
     if trame.goal is not None:
         lines.append(text.HEADER_GOAL.format(on=trame.goal.on,
                                              distance=text.number(trame.goal.distance_km)))

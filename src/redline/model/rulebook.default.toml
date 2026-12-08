@@ -161,6 +161,11 @@ calibration_fresh_weeks = 12
 cycle_held_weeks = 26
 # A cycle starts from the mean weekly volume of this many closed weeks before it.
 cycle_start_weeks = 3
+# A preparation opening at most this many weeks after a race of priority A or B climbs
+# back, every build week of a phase that climbs the volume, to the mean volume of the
+# training weeks before that race: a reduction shorter than about four weeks keeps most
+# of the adaptations (Mujika & Padilla 2000), and the climb stays within the ramp.
+cycle_return_weeks = 6
 # A proposed cycle version stays open this many days for the athlete to take; past it,
 # it expires and nothing changes.
 cycle_proposal_days = 7

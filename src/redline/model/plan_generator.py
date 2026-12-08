@@ -17,7 +17,9 @@ block, taper (the weeks before the window are the general preparation):
   one precedes it, never the week before the taper; placed once, they never drift;
 - the volume climbs from where the athlete stands to the proposed peak, at most
   `ramp_max_pct` a build week; a week that adds a quality session holds the volume, and a
-  deload cuts the last build week by the template's cut;
+  deload cuts the last build week by the template's cut; below the volume held before a
+  recent race (`Inputs.return_km`), every build week of a phase that climbs the volume
+  climbs it, the levels holding, until the ramp brings it back there;
 - the proposed peak is the lowest of what the ramp reaches, what the athlete's available
   time holds at their easy pace, and the template's share of the highest volume held: a
   lower peak may be chosen, never a higher one; the time or the ramp holding it is a risk;
@@ -206,6 +208,9 @@ class Inputs:
     runs_per_week: int | None = None
     #: The days a week the habits leave open to a run; None: not read.
     days_open: int | None = None
+    #: The mean weekly volume of the training weeks before a recent race, above the start:
+    #: the level a preparation climbs back to; None when no race is recent.
+    return_km: float | None = None
 
     def lineage(self, intent: str) -> int | None:
         return dict(self.lineages).get(intent)
@@ -631,10 +636,20 @@ class _Turn(StrEnum):
     TAPER = "taper"
 
 
+def _returns(inputs: Inputs) -> int:
+    """The volume turns that bring the start back to `inputs.return_km` at the ramp."""
+    if not inputs.return_km or inputs.start_km <= 0 or inputs.return_km <= inputs.start_km:
+        return 0
+    return math.ceil(math.log(inputs.return_km / inputs.start_km)
+                     / math.log(1 + inputs.ramp_max_pct / 100))
+
+
 def _turns(phases: Sequence[PlanPhase], deloads: set[int], qualities: Sequence[int],
-           climbs: Mapping[PlanPhase, Climbs | None]) -> list[_Turn]:
+           climbs: Mapping[PlanPhase, Climbs | None], returns: int = 0) -> list[_Turn]:
     """Each week's turn: build weeks alternate between the volume and the levels in a
-    phase that climbs the volume, climb the levels in one that climbs the quality."""
+    phase that climbs the volume, climb the levels in one that climbs the quality. Until
+    `returns` volume turns are laid, a build week of a phase that climbs the volume climbs
+    it without alternating."""
     turns: list[_Turn] = []
     held, volume_next = 0, True
     for index, phase in enumerate(phases):
@@ -650,6 +665,9 @@ def _turns(phases: Sequence[PlanPhase], deloads: set[int], qualities: Sequence[i
             held = qualities[index]
         elif climbs.get(phase) == Climbs.QUALITY:
             turns.append(_Turn.DOSES)
+        elif turns.count(_Turn.VOLUME) < returns:
+            turns.append(_Turn.VOLUME)
+            volume_next = False
         else:
             turns.append(_Turn.VOLUME if volume_next else _Turn.DOSES)
             volume_next = not volume_next
@@ -707,7 +725,7 @@ def preparation(template: Preparation, goal: Goal, levers: Levers, inputs: Input
         qualities.append(min(quality, qualities[-1]) if index in deloads and qualities
                          else quality)
     turns = _turns(phases, deloads, qualities,
-                   {spec.name: spec.climbs for spec in template.phases})
+                   {spec.name: spec.climbs for spec in template.phases}, _returns(inputs))
     climbs = turns.count(_Turn.VOLUME)
     peak, peak_risks = _peak(template, inputs, climbs)
     if levers.peak_km is not None:

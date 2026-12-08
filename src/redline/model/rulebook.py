@@ -204,6 +204,11 @@ RULEBOOK_SCHEMA = Schema("rulebook.toml", [
               note="how far a closed week's km run may stand from its trame volume, in %"),
         field("cycle_proposal_days", int, minimum=1, maximum=30,
               note="days a proposed cycle version stays open to be taken"),
+        # Optional: absent, a preparation never climbs back to the volume held before a
+        # race (`redline.analysis.cycle_inputs`).
+        field("cycle_return_weeks", int, required=False, minimum=1, maximum=12,
+              note="weeks after a race of priority A or B within which a preparation "
+                   "climbs back to the volume held before it"),
         # Optional, both or none (`CALIBRATION_PARAMETERS`): absent, no calibration is
         # adopted.
         field("calibration_band_sd", float, required=False, minimum=0.5, maximum=5,
@@ -350,6 +355,7 @@ class Parameters:
     critical_speed_threshold_high_pct: float | None = None
     calibration_band_sd: float | None = None
     calibration_fresh_weeks: int | None = None
+    cycle_return_weeks: int | None = None
     climb_hr_margin_bpm: int | None = None
     split_hr_margin_bpm: int | None = None
     split_fast_start_pct: float | None = None
