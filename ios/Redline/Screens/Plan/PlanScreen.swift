@@ -128,6 +128,8 @@ private struct PlanContent: View {
     let plan: Notebook.PlanView
     let session: NotebookSession
     @State private var showingProposal = false
+    /// The week picked on the trame.
+    @State private var selected: String?
     @Environment(\.reloadScreen) private var reload
 
     var body: some View {
@@ -158,9 +160,9 @@ private struct PlanContent: View {
     private func trame(_ cycle: Notebook.PlanCycle, weeks: [Notebook.PlanWeek]) -> some View {
         let capped = cycle.risks.first { $0.kind == .timeBound }
         return VStack(alignment: .leading, spacing: Space.s) {
-            SectionTitle(text: plan.goal == nil || plan.horizon.isEmpty ? "La trame" : "Le plan jusqu’à l’objectif",
+            SectionTitle(text: plan.goal == nil || plan.horizon.isEmpty ? "La trame" : "Jusqu’à l’objectif",
                          meta: "km par semaine")
-            TrameBars(weeks: weeks, allowed: capped?.reference)
+            TrameBars(weeks: weeks, allowed: capped?.reference, selection: $selected)
             TrameLegend(weeks: weeks)
             if !cycle.risks.isEmpty {
                 VStack(alignment: .leading, spacing: Space.xs) {
