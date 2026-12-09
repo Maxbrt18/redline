@@ -850,6 +850,23 @@ def test_a_first_revision_rises_against_the_last_revision_of_the_week_before():
     assert weekly_plan.week_rises(None, more) == [], "a first week compares with nothing"
 
 
+def test_the_week_after_a_race_rises_against_the_race_week_with_its_race():
+    raced = revision(sessions=[session(distance_target_km=3.0),
+                               session("w32-dim-course", workout="race", distance_target_km=21.1,
+                                       demanding=True)],
+                     volume_target_km=3.0)
+    after = revision(sessions=[session("w33-mar-ef", distance_target_km=7.5), session(
+        "w33-sam-sl", workout="long", distance_target_km=12.0, distance_cap_km=12.0)],
+        volume_target_km=19.5)
+    assert weekly_plan.week_rises(raced, after) == [], (
+        "the race week carried its race: a lower week after it is no increase")
+    cancelled = {**raced, "sessions": [raced["sessions"][0],
+                                       {**raced["sessions"][1], "status": "cancelled"}]}
+    assert weekly_plan.week_rises(cancelled, after) == [
+        "volume_target_km: 3 -> 19.5 km", "long run: 0 -> 12 km", "demanding sessions: 0 -> 1"
+    ], "a cancelled race carried nothing"
+
+
 def test_a_week_no_cycle_version_holds_is_refused_unless_it_is_closed():
     from redline.service import plan_revision
 
