@@ -21,6 +21,8 @@ HEADER_RETURN = ("  Niveau d'avant la course : {level} km/sem ; le développemen
 HEADER_GOAL = "  Objectif : course du {on:%d/%m/%Y}, {distance} km."
 HEADER_CALIBRATION = "  Allures rendues depuis la calibration du {on:%d/%m/%Y}."
 NO_CALIBRATION = "  Aucune calibration : les allures attendent un test."
+HEADER_GOAL_ESTIMATED = ("  Pas de temps visé : l'allure objectif est l'allure {distance} km "
+                         "estimée de la calibration.")
 HEADER_TIME = "  Temps disponible : {minutes} min/sem à {pace}/km en footing."
 CANDIDATE = ("Candidat « {candidate} » : spécifique {specific} sem., décharge toutes les "
              "{every} sem., deuxième qualité {second}.")

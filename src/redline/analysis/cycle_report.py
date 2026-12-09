@@ -33,6 +33,7 @@ from redline.model import (
 )
 from redline.model import plan_generator as generator
 from redline.model import race as race_model
+from redline.model.calibration import Calibration
 from redline.model.cycle_templates import CycleTemplates
 from redline.model.cycles import CycleVersion
 from redline.model.errors import ConfigError, InputError
@@ -42,7 +43,7 @@ from redline.model.plan_generator import Key, Trame, Week
 from redline.model.progression import Dose
 from redline.model.vocabulary import CycleKind, GeneralLevel, KeyRole, PaceDomain, PlanPhase
 
-from . import calibration, critical_speed, cycle_inputs, fitness_report
+from . import calibration, critical_speed, cycle_inputs, fitness_report, race_estimate
 
 
 def _clock(seconds: float) -> str:
@@ -150,6 +151,9 @@ def header(trame: Trame) -> list[str]:
                                              distance=text.number(trame.goal.distance_km)))
     lines.append(text.HEADER_CALIBRATION.format(on=inputs.calibration_on)
                  if inputs.calibration_on is not None else text.NO_CALIBRATION)
+    if trame.goal is not None and not trame.goal.goal_time_s and inputs.calibration_on:
+        lines.append(text.HEADER_GOAL_ESTIMATED.format(
+            distance=text.number(trame.goal.distance_km)))
     if inputs.minutes_per_week is not None and inputs.easy_pace_s:
         lines.append(text.HEADER_TIME.format(minutes=inputs.minutes_per_week,
                                              pace=_clock(inputs.easy_pace_s)))
@@ -172,14 +176,24 @@ def render(trames: list[Trame], pacing: Pacing,
     return lines
 
 
+def goal_speed(goal: race_model.Goal | None, found: Calibration | None) -> float | None:
+    """The goal's speed: its declared time, else the time the calibration in force
+    estimates over its distance (its VDOT), else None."""
+    if goal is None:
+        return None
+    if goal.goal_time_s:
+        return goal.distance_km * 1000 / goal.goal_time_s
+    if found is not None and found.vdot is not None:
+        return goal.distance_km * 1000 / race_estimate.time_for(found.vdot, goal.distance_km)
+    return None
+
+
 def references(store: Any, goal: race_model.Goal | None) -> intensity.References:
     """What a trame's intensities are rendered against today."""
     athlete = instance.load(paths.vault_root())
-    speed = (goal.distance_km * 1000 / goal.goal_time_s
-             if goal is not None and goal.goal_time_s else None)
-    return calibration.references(calibration_model.in_force(store.calibration_rows()),
-                                  critical_speed.settings(), speed, athlete.hr_rest,
-                                  athlete.hr_max)
+    found = calibration_model.in_force(store.calibration_rows())
+    return calibration.references(found, critical_speed.settings(), goal_speed(goal, found),
+                                  athlete.hr_rest, athlete.hr_max)
 
 
 def pacing(store: Any, goal: race_model.Goal | None) -> Pacing:

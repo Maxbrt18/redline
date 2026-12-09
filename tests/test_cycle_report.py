@@ -167,3 +167,24 @@ def test_a_key_session_served_in_blocks_lists_its_blocks_each_at_its_pace():
     assert "8 min à 4:32–4:46/km, récup 2 min trot · 3 × (3 min à 4:18–4:29/km" in line
     blind = cycle_report._key(key, general, Pacing(References(), TEMPLATES, CATALOGUE))
     assert "8 min à l'effort de sa durée" in blind, "the effort in words before a calibration"
+
+
+def test_without_a_goal_time_the_goal_pace_is_the_calibration_s_estimate_over_its_distance():
+    from redline.analysis import race_estimate
+    from redline.model import race as race_model
+    from redline.model.calibration import Calibration
+    from redline.model.vocabulary import (
+        CalibrationConfidence,
+        CalibrationSource,
+        Decider,
+        RaceTerrain,
+    )
+    found = Calibration(dt.date(2030, 1, 5), CalibrationConfidence.MEASURED,
+                        CalibrationSource.TEST, (), Decider.RULE, vdot=50.0)
+    half = race_model.Goal(21.1, RaceTerrain.ROAD)
+    assert cycle_report.goal_speed(half, found) == pytest.approx(
+        21100 / race_estimate.time_for(50.0, 21.1))
+    timed = race_model.Goal(21.1, RaceTerrain.ROAD, goal_time_s=5400)
+    assert cycle_report.goal_speed(timed, found) == pytest.approx(21100 / 5400), "a time first"
+    assert cycle_report.goal_speed(half, None) is None
+    assert cycle_report.goal_speed(None, found) is None
