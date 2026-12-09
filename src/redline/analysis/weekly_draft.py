@@ -309,7 +309,8 @@ def _sessions(frame: Frame) -> list[dict]:
     if short is not None:
         left -= short
         count -= 1
-    minimum = frame.easy_min_km
+    # A deload keeps its runs, shorter: the minimum only holds outside one.
+    minimum = 0.0 if frame.bound.deload else frame.easy_min_km
     while count > 1 and left / count < minimum:
         count -= 1
     longest = frame.bound.run_km_max

@@ -564,11 +564,16 @@ def _ordinal(week: str) -> int:
 def serve_week(server: _Server, slots: Sequence[KeySlot], week: Week, *, climbs: bool,
                cut: int = 0, lighter: bool = False) -> list[Key]:
     """The week's key sessions: its qualities in their slots' order, never one intent
-    twice, then its reminder. `lighter` serves the hard one a level lower."""
+    twice, then its reminder. `lighter` serves the hard one a level lower. A deload serves
+    its qualities a level lower, from the slots other than the hard one when the phase has
+    any: the volume and the intensity come down, the runs stay."""
     keys: list[Key] = []
-    for slot in _ordered(slots)[:week.qualities]:
+    ordered = _ordered(slots)
+    if week.deload:
+        ordered = [slot for slot in ordered if slot.role != SlotRole.HARD] or ordered
+    for slot in ordered[:week.qualities]:
         key = server.serve(slot, week, len(keys) + 1, climbs=climbs,
-                           cut=cut + (lighter and slot.role == SlotRole.HARD),
+                           cut=cut + week.deload + (lighter and slot.role == SlotRole.HARD),
                            taken={key.intent for key in keys if key.intent is not None})
         if key is not None:
             keys.append(key)
@@ -722,7 +727,8 @@ def preparation(template: Preparation, goal: Goal, levers: Levers, inputs: Input
         quality = _qualities(template, levers, phase, inputs.runs())
         if inputs.qualities_max is not None:
             quality = min(quality, inputs.qualities_max)
-        qualities.append(min(quality, qualities[-1]) if index in deloads and qualities
+        # A deload serves one quality, short (`serve_week`).
+        qualities.append(min(quality, qualities[-1], 1) if index in deloads and qualities
                          else quality)
     turns = _turns(phases, deloads, qualities,
                    {spec.name: spec.climbs for spec in template.phases}, _returns(inputs))
