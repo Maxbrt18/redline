@@ -1027,7 +1027,9 @@ class PostgresStateStore(StateStore):
         follow moves (`plan_horizon.anchor`), and kept otherwise: a marker remembers each
         anchor written, so that the same forecast is never generated twice. None while a
         proposal is open: it stands for the preparation. A forecast the engine cannot write
-        is logged once, and none is kept until what it follows moves."""
+        is logged once, and none is kept until what it follows moves. A forecast only looks
+        ahead: whatever fails in it leaves the cycle pass, and the transition written in it,
+        whole."""
         active = store.active_cycle_in(connection)
         proposal = store.open_cycle_proposal(utc)
         goal = race_model.active_goal(store)
@@ -1040,9 +1042,14 @@ class PostgresStateStore(StateStore):
                 chain = plan_horizon.chain(store, templates,
                                            session_types.load(paths.vault_root()), today,
                                            active, goal)
-            except RedlineError as exc:
-                log.error("the forecast of the cycles to come failed: %s", exc)
-        store.forecast_cycles_in(connection, chain, anchor, actor="intelligence")
+            except Exception:
+                log.exception("the forecast of the cycles to come failed")
+                chain = []
+        try:
+            with connection.begin_nested():
+                store.forecast_cycles_in(connection, chain, anchor, actor="intelligence")
+        except Exception:
+            log.exception("the forecast of the cycles to come could not be written")
 
     @staticmethod
     def _regenerate(connection, store: OperationalStore, active, today: dt.date,

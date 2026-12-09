@@ -625,6 +625,26 @@ def test_a_recovery_the_running_engine_has_closed_gives_way_to_the_general(store
     assert (found.cause, found.trame.weeks[0].label) == (CycleCause.TRANSITION, "2030-W12")
 
 
+def test_a_forecast_that_fails_leaves_the_transition_written_before_it(store, monkeypatch,
+                                                                       caplog):
+    from redline.storage.repository.cycles import Cycles
+    written = Cycles.forecast_cycles_in
+
+    def failing(self, connection, chain, anchor, **kwargs):
+        written(self, connection, chain, anchor, **kwargs)
+        raise IndexError("a forecast without a week")
+
+    monkeypatch.setattr(Cycles, "forecast_cycles_in", failing)
+    _ran(store)
+    old = _apply(store, _older_recovery(3, "2030-W10"), CycleCause.TRANSITION, race_key="long")
+    PostgresStateStore(store.database).materialize_intelligence(NOW)
+    found = store.active_cycle()
+    assert found.kind == CycleKind.GENERAL and found.cycle_key != old.cycle_key, (
+        "the transition stands")
+    assert store.forecasts() == [], "what the forecast wrote is rolled back with it"
+    assert "could not be written" in caplog.text
+
+
 def _forecast(store, chain, anchor="a"):
     with store.database.transaction() as connection:
         return store.forecast_cycles_in(connection, chain, anchor, actor="test")

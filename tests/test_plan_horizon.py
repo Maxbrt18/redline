@@ -134,6 +134,12 @@ def test_nothing_is_forecast_after_a_preparation_nor_without_a_cycle():
     assert _chain(None) == []
 
 
+def test_no_preparation_is_forecast_without_a_week_before_its_race():
+    active = _recovery()
+    race = iso_week.monday(active.last_week) + dt.timedelta(days=6)
+    assert _chain(active, _goal(race)) == [], "the race is run in the recovery's last week"
+
+
 def test_the_forecast_is_written_anew_when_what_it_follows_moves():
     active, other = _recovery(), _recovery()
     goal = _goal(dt.date(2030, 9, 1))
