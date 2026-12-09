@@ -81,8 +81,6 @@ from . import cycle_inputs, cycle_report, ledger, pain_rules, reorganize, trigge
 AROUND_KEY_KM = 4.0
 #: The pace a key session's distance is estimated at without an easy pace, in s/km.
 DEFAULT_PACE_S = 360.0
-#: The shortest easy run the draft writes, in km.
-EASY_MIN_KM = 4.0
 #: The weekdays sessions start on before the search places them (0 = Monday).
 KEY_DAYS = (1, 3, 5)
 EASY_DAYS = (0, 2, 4, 5, 1, 3)
@@ -137,6 +135,9 @@ class Frame:
     #: The windows open on the day of writing that remove quality (rules n2, n3, n4): a
     #: quality session the draft places in one is written cancelled.
     holds: tuple[QualityHold, ...] = ()
+    #: The shortest easy run the draft writes, in km: the rulebook's minutes at the easy
+    #: pace.
+    easy_min_km: float = 0.0
 
     @property
     def serves_strength(self) -> bool:
@@ -305,7 +306,8 @@ def _sessions(frame: Frame) -> list[dict]:
     if short is not None:
         left -= short
         count -= 1
-    while count > 1 and left / count < EASY_MIN_KM:
+    minimum = frame.easy_min_km
+    while count > 1 and left / count < minimum:
         count -= 1
     longest = frame.bound.run_km_max
     if longest is not None and count:
@@ -313,7 +315,9 @@ def _sessions(frame: Frame) -> list[dict]:
         days = len(EASY_DAYS) - (1 if short is not None else 0)
         count = min(max(count, math.ceil(left / longest)), days)
     easy: list[dict] = []
-    if count and left >= EASY_MIN_KM:
+    if count and (left <= 0 or left < minimum):
+        count = 0
+    if count:
         each = round(left / count * 2) / 2
         if longest is not None:
             each = min(each, math.floor(longest * 2) / 2)
@@ -432,7 +436,8 @@ def _placed(frame: Frame, sessions: list[dict]) -> tuple[list[dict], list[dict]]
 
 def draft(frame: Frame, stamp: str) -> dict:
     """The week's draft, as a first revision written at `stamp`."""
-    placed, dropped = _placed(frame, _sessions(frame))
+    written = _sessions(frame)
+    placed, dropped = _placed(frame, written)
     sessions = sorted(_in_order(frame, placed),
                       key=lambda session: (session["date"], session["id"]))
     cancelled = _held(frame, sessions)
@@ -447,6 +452,12 @@ def draft(frame: Frame, stamp: str) -> dict:
         evidence.append(text.DRAFT_STRENGTH_BACK.format(day=frame.last_strength)
                         if frame.last_strength is not None else text.DRAFT_STRENGTH_FIRST)
     evidence += cancelled
+    fewer = (frame.runs or 0) - len([session for session in written
+                                     if session["kind"] == "run"])
+    if frame.runs is not None and fewer > 0:
+        evidence.append(text.DRAFT_FEWER_RUNS.format(
+            runs=frame.runs, fewer=fewer,
+            minutes=rulebook.current().parameters.easy_min_minutes))
     if dropped:
         evidence.append(text.DRAFT_DROPPED.format(sessions=", ".join(
             f"{session['title']} ({session['id']})" for session in dropped)))
@@ -595,4 +606,6 @@ def frame(store: Any, week: str, today: dt.date,
         cycle_model.firsts_due(version.trame, week, cycle_inputs.firsts_done(store)), runs,
         rule.short_jog_km(runs, version.trame.hypotheses.easy_pace_s),
         _work_paces(version.keys_of(week), version.trame, pacing),
-        _segment_pace(pacing, version.trame, week), until, last, back, tuple(holds))
+        _segment_pace(pacing, version.trame, week), until, last, back, tuple(holds),
+        parameters.easy_min_minutes * 60 / (version.trame.hypotheses.easy_pace_s
+                                            or DEFAULT_PACE_S))

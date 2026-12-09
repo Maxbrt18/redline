@@ -201,9 +201,26 @@ def test_the_long_run_the_easy_runs_and_the_volume_come_from_the_week():
         assert drafted["volume_target_km"] <= found.bound.volume_km
     for runs in (4, 6):
         drafted = weekly_draft.draft(dataclasses.replace(found, runs=runs), STAMP)
-        assert len([session for session in drafted["sessions"]
-                    if session["kind"] in ("run", "test")]) <= runs, \
-            "never more than the runs a week it was shaped on, the calibration test among them"
+        written = [session for session in drafted["sessions"] if session["kind"] == "run"]
+        fewer = runs - len(written)
+        assert fewer >= 0, "never more than the runs a week it was shaped on"
+        assert (fewer == 0) != any(line.startswith(f"Sorties : {fewer} de moins")
+                                   for line in drafted["evidence"]), \
+            "a run fewer is said, and only then"
+        assert all(session["distance_target_km"] >= found.easy_min_km for session in written
+                   if session["workout"] == "easy"
+                   and session["distance_target_km"] != found.short_jog_km), \
+            "no easy run under the minimum but the short jog the template declares"
+
+
+def test_the_easy_runs_stay_above_the_rulebook_s_minimum_one_run_fewer_when_they_cannot():
+    _, found = _frame()
+    roomy = dataclasses.replace(found, runs=4, easy_min_km=0.0)
+    tight = dataclasses.replace(found, runs=4, easy_min_km=found.bound.volume_km)
+    assert len([s for s in weekly_draft.draft(roomy, STAMP)["sessions"] if s["kind"] == "run"]) == 4
+    drafted = weekly_draft.draft(tight, STAMP)
+    assert not [s for s in drafted["sessions"] if s["workout"] in ("easy", "strides")]
+    assert any(line.startswith("Sorties :") for line in drafted["evidence"])
 
 
 def test_without_strength_in_its_week_the_strength_of_the_week_before_is_carried():
@@ -280,7 +297,8 @@ def test_the_week_serves_the_strength_its_trame_gives_it_without_the_week_before
     assert first["routine"] == second["routine"] == "a", "full is served with routine a"
     assert first["strength"] == {}, "the first session keeps everything, its plyometrics too"
     assert second["strength"] == {"drop": ["plyometrics"]}, "one session a week jumps"
-    assert len(drafted["evidence"]) == 1
+    assert not [line for line in drafted["evidence"] if line.startswith("Renfo")], \
+        "nothing reduced, nothing to say of the strength"
 
 
 def test_after_days_without_strength_the_first_session_comes_back_reduced_without_damage(monkeypatch):

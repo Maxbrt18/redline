@@ -202,6 +202,8 @@ RULEBOOK_SCHEMA = Schema("rulebook.toml", [
                    "typed restriction, in %"),
         field("cycle_week_tolerance_pct", int, minimum=1, maximum=50,
               note="how far a closed week's km run may stand from its trame volume, in %"),
+        field("easy_min_minutes", int, minimum=10, maximum=90,
+              note="shortest easy run the engine's draft writes, in minutes"),
         field("cycle_proposal_days", int, minimum=1, maximum=30,
               note="days a proposed cycle version stays open to be taken"),
         # Optional: absent, a preparation never climbs back to the volume held before a
@@ -322,6 +324,7 @@ class Parameters:
     cycle_proposal_days: int
     cycle_floor_pct: int
     cycle_week_tolerance_pct: int
+    easy_min_minutes: int
     carbs_cap_g_h: int | None = None
     carbs_mix_above_g_h: int | None = None
     runs_per_day: int = 1
