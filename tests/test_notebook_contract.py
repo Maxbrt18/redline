@@ -394,7 +394,11 @@ def test_the_plan_shows_the_cycle_in_force_and_the_athlete_takes_the_proposal(st
     assert taken.status_code == 200, taken.text
     again = client.post("/notebook-api/plan/proposal/take", json={"id": str(proposal.id)})
     assert again.status_code == 409
-    assert served(client, "plan")["cycle"]["kind"] == "preparation"
+    # The preparation taken starts the week after: the general block still holds this one.
+    after = served(client, "plan")
+    assert after["cycle"]["kind"] == "general"
+    assert [week["week"] for week in after["cycle"]["weeks"]] == ["2026-W41"]
+    assert [cycle["kind"] for cycle in after["horizon"]] == ["preparation"]
     assert client.post("/notebook-api/plan/proposal/take", json={"id": "x"}).status_code == 400
 
 

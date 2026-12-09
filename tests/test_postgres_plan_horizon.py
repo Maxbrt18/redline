@@ -91,3 +91,15 @@ def test_a_cycle_opened_in_place_of_its_forecast_shows_what_changed_in_its_first
     assert changed[0]["volume_km_before"] == forecast["2030-W16"]
     assert changed[0]["volume_km"] < changed[0]["volume_km_before"]
     assert plan_view.view(store, first + dt.timedelta(days=7), NOW)["changes"] == []
+
+
+def test_a_version_taken_to_start_later_opens_the_horizon_the_cycle_in_force_stops_on_it(store):
+    _apply(store, _general("2030-W12"), CycleCause.MIGRATION)
+    _forecast(store, _general("2030-W16"))
+    _apply(store, _general("2030-W14", start=30), CycleCause.LEVEL_CHANGE)
+    shown = plan_view.view(store, TODAY, NOW)
+    assert [week["week"] for week in shown["cycle"]["weeks"]] == ["2030-W12", "2030-W13"]
+    assert [cycle["weeks"][0]["week"] for cycle in shown["horizon"]] == ["2030-W14"]
+    assert {week["certainty"] for week in shown["horizon"][0]["weeks"]} == {"draft"}
+    later = plan_view.view(store, dt.date(2030, 4, 2), NOW)
+    assert later["cycle"]["weeks"][0]["week"] == "2030-W14"
