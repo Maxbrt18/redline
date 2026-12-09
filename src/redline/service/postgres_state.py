@@ -45,6 +45,7 @@ from redline.model import (
     session_types,
 )
 from redline.model import efforts as effort_model
+from redline.model import plan_generator as generator
 from redline.model import race as race_model
 from redline.model import vocabulary as voc
 from redline.model.errors import RedlineError, StorageError
@@ -994,7 +995,9 @@ class PostgresStateStore(StateStore):
                 race_key=transition.race.key if transition.race is not None else None,
                 actor="intelligence")
             if transition.cause != voc.CycleCause.MIGRATION:
-                created += int(store.announce_cycle_in(connection, version, utc))
+                created += int(store.announce_cycle_in(
+                    connection, version, utc,
+                    PostgresStateStore._preparation_from(store, templates, today)))
         elif before is not None and cycle_choice.stale(before):
             created += PostgresStateStore._regenerate(connection, store, before, today, utc)
         goal = race_model.active_goal(store)
@@ -1050,6 +1053,19 @@ class PostgresStateStore(StateStore):
                 store.forecast_cycles_in(connection, chain, anchor, actor="intelligence")
         except Exception:
             log.exception("the forecast of the cycles to come could not be written")
+
+    @staticmethod
+    def _preparation_from(store: OperationalStore, templates, today: dt.date) -> str | None:
+        """The earliest week a preparation for the goal may start, or None without a goal
+        ahead whose distance a template serves."""
+        goal = race_model.active_goal(store)
+        if goal is None or goal.goal is None or goal.on < today:
+            return None
+        template = templates.preparation_for(goal.goal.distance_km, goal.goal.terrain)
+        if template is None:
+            return None
+        return max(generator.window_start(template, goal.on),
+                   iso_week.shift(iso_week.of(today), 1))
 
     @staticmethod
     def _regenerate(connection, store: OperationalStore, active, today: dt.date,

@@ -305,12 +305,18 @@ def firsts_due(trame: Trame, week: str, done: frozenset[str]) -> tuple[str, ...]
     return tuple(str(key.transition) for key in ordered)[:trame.hypotheses.transitions_max]
 
 
-def announcement(version: CycleVersion) -> dict:
+def announcement(version: CycleVersion, preparation_from: str | None = None) -> dict:
     """What the message of a version put in force says: its kind, level, first week, length
-    and highest weekly volume."""
+    and highest weekly volume. A general block that a preparation may cut, from
+    `preparation_from` at the earliest, counts its weeks up to that one and says so."""
     weeks = version.trame.weeks
+    cut = (preparation_from if preparation_from is not None
+           and version.kind == CycleKind.GENERAL
+           and weeks[0].label < preparation_from <= weeks[-1].label else None)
+    held = [week for week in weeks if cut is None or week.label < cut]
     return {"kind": str(version.kind), "level": version.level, "starts_on": weeks[0].label,
-            "weeks": len(weeks), "volume_km": max(week.volume_km for week in weeks)}
+            "weeks": len(held), "volume_km": max(week.volume_km for week in held),
+            "preparation_from": cut}
 
 
 def proposal(version: CycleVersion, race: str, expires_on: dt.date) -> dict:

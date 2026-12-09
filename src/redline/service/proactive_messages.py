@@ -141,10 +141,12 @@ def _cycle_transition(detail: str) -> ClosedProactive | None:
     kind, volume = data.get("kind"), _number(data.get("volume_km"))
     if kind not in cycle_text.KINDS or volume is None:
         return None
+    preparation = data.get("preparation_from")
     return ClosedProactive(initiatives.cycle_transition(
         cycle_text.KINDS[kind], cycle_text.LEVELS.get(str(data.get("level") or ""), ""),
         iso_week.monday(str(data["starts_on"])), int(data.get("weeks") or 1),
-        cycle_text.number(volume)))
+        cycle_text.number(volume),
+        iso_week.monday(str(preparation)) if preparation else None))
 
 
 #: The payloads of the two answers to a proposal, followed by the version's id.

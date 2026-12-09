@@ -307,11 +307,11 @@ class Cycles(StoreBase):
             is not None
 
     def announce_cycle_in(self, connection: Connection, version: CycleVersion,
-                          now: dt.datetime) -> bool:
+                          now: dt.datetime, preparation_from: str | None = None) -> bool:
         """The message of a version put in force, rendered by the code."""
         return self._enqueue_in(connection, f"cycle-transition:{version.id}",
                                 ProactiveKind.CYCLE_TRANSITION,
-                                cycle_model.announcement(version), now)
+                                cycle_model.announcement(version, preparation_from), now)
 
     def offer_cycle_in(self, connection: Connection, version: CycleVersion, race: str,
                        expires_at: dt.datetime, now: dt.datetime) -> bool:
