@@ -206,5 +206,8 @@ DRAFT_STRENGTH_BACK = ("Renfo : dernière séance faite le {day:%d/%m}, la premi
                        "revient réduite, sans excentrique ni pliométrie.")
 DRAFT_STRENGTH_FIRST = ("Renfo : aucune séance faite dans le registre, la première de la semaine "
                         "arrive réduite, sans excentrique ni pliométrie.")
+DRAFT_HELD = ("{title} du {day:%d/%m} annulée : la règle {rule} retire la qualité jusqu'au "
+              "{end:%d/%m}.")
+DRAFT_PAST = "{sessions} : jour déjà passé quand le brouillon s'écrit, annulé."
 DRAFT_DROPPED = ("Placement : {sessions} sans place dans les jours de la semaine, retiré du "
                  "brouillon.")

@@ -12,7 +12,7 @@ from conftest import CATALOGUE
 
 from redline.analysis import reorganize, weekly_draft
 from redline.coach.fr import plan as text
-from redline.model import iso_week, session_types
+from redline.model import iso_week, session_kinds, session_types
 from redline.model import plan_generator as generator
 from redline.model.plan_generator import Key, StrengthWeek
 from redline.model.program import Program
@@ -21,12 +21,13 @@ from redline.model.vocabulary import (
     KeyRole,
     PlanPhase,
     SessionIntent,
+    SessionStatus,
     SlotRole,
     StrengthDose,
     StrengthTrait,
 )
 from redline.model.week_days import Day, Request
-from redline.model.weekly_plan import draft_change_errors
+from redline.model.weekly_plan import QualityHold, draft_change_errors, is_quality, pain_rule_errors
 from redline.service import plan_revision
 
 #: The coach's decision, which the draft leaves to them.
@@ -70,6 +71,36 @@ def _frame(week=None):
     found = weekly_draft.frame(store, label, iso_week.monday(label) - dt.timedelta(days=1))
     assert found is not None
     return store, found
+
+
+def test_a_quality_session_inside_a_hold_is_written_cancelled_with_the_hold_s_fact():
+    store, _ = _frame()
+    _, found = _frame(next(key.week for key in store.cycle.trame.keys
+                           if key.workout in session_kinds.QUALITY))
+    monday = iso_week.monday(found.week)
+    hold = QualityHold("n3", monday, monday + dt.timedelta(days=13),
+                       "observation: wake trace above base (rule n3)")
+    held = dataclasses.replace(found, holds=(hold,))
+    stamp = f"{monday.isoformat()}T00:10:00+01:00"
+    free, drafted = weekly_draft.draft(found, stamp), weekly_draft.draft(held, stamp)
+    quality = [session for session in drafted["sessions"] if is_quality(session)]
+    assert quality and all(session["status"] == SessionStatus.CANCELLED for session in quality)
+    assert hold.fact in drafted["evidence"]
+    assert not pain_rule_errors(drafted, [hold], []), "the gate takes the draft"
+    assert drafted["volume_target_km"] < free["volume_target_km"], \
+        "a cancelled session carries no volume"
+
+
+def test_the_planner_writes_a_session_dated_before_its_day_cancelled():
+    _, found = _frame()
+    tuesday = iso_week.monday(found.week) + dt.timedelta(days=1)
+    drafted = weekly_draft.draft(found, f"{tuesday.isoformat()}T00:10:00+01:00")
+    written = weekly_draft.without_past(drafted, tuesday)
+    past = [session for session in written["sessions"] if session["date"] < tuesday.isoformat()]
+    assert past and all(session["status"] == SessionStatus.CANCELLED for session in past)
+    assert any(evidence.startswith(past[0]["title"]) for evidence in written["evidence"])
+    assert written["volume_target_km"] == drafted["volume_target_km"]
+    assert weekly_draft.without_past(drafted, iso_week.monday(found.week)) is drafted
 
 
 def test_a_key_session_is_linked_at_the_trame_s_level_or_its_lineage_s_when_lower():

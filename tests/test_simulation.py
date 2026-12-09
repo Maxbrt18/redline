@@ -72,9 +72,6 @@ def test_a_short_life_holds_the_invariants_every_life_holds(simulated, slug, wee
     assert not sim.violated() & HELD, _report(sim, HELD)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="the engine's draft ignores the n3 hold its own gate applies: no "
-                          "plan on Monday, then a quality written in the past")
 def test_a_persistent_pain_leaves_no_week_without_a_plan(simulated):
     sim = simulated("half-4", PAIN_WEEKS)
     shown = {"I2", "I15", "I16"}

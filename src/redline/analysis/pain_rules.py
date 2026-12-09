@@ -34,7 +34,7 @@ from redline.model.pain_scales import LOWEST, EffortPainScale, MorningTraceScale
 from redline.model.vocabulary import Sleep
 from redline.model.weekly_plan import QualityHold, VolumeCeiling
 
-from . import signals
+from . import signals, triggered_deload
 from .ledger import Row
 
 TREND_DAYS = 14
@@ -210,6 +210,15 @@ def holds(rows: list[Row], daily: list[dict], zones: list[str],
                     f"observation: easy run {drift.date.isoformat()} HR {drift.hr:.0f} bpm "
                     f"for {drift.reference:.0f} at the same pace (rule n4)"))
     return [hold for hold in found if hold.end >= today and hold.start <= today]
+
+
+def quality_holds(rows: list[Row], daily: list[dict], zones: list[str],
+                  deloads: list[triggered_deload.Deload], today: dt.date) -> list[QualityHold]:
+    """Every window open on `today` that removes quality: rules n3 and n4, and the general
+    block's triggered deloads (n2). The gate refuses a revision against them and the
+    engine's draft cancels what falls in them: both read this one list."""
+    return [*holds(rows, daily, zones, today),
+            *(hold for hold in triggered_deload.holds(deloads) if hold.end >= today)]
 
 
 def sore(rows: list[Row], daily: list[dict], zones: list[str], today: dt.date) -> bool:

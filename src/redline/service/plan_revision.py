@@ -84,11 +84,10 @@ def pain_errors(store, week: str, revision: dict, existing: dict | None,
     def check() -> list[str]:
         rows = [row for row in ledger.parse_ledger(store) if row.date <= today]
         zones = [zone.slug for zone in ledger.pain_zones(store)]
-        holds = pain_rules.holds(rows, store.daily_rows(), zones, today)
         ceilings = pain_rules.volume_ceilings(
             rows, zones, week, (existing or {}).get("revisions", []), today)
         deloads, version, cut = triggered_deload.current(store, rows, zones, today)
-        holds += [hold for hold in triggered_deload.holds(deloads) if hold.end >= today]
+        holds = pain_rules.quality_holds(rows, store.daily_rows(), zones, deloads, today)
         held = version.trame.week(week) if version is not None else None
         if held is not None:
             ceilings += triggered_deload.ceilings(
