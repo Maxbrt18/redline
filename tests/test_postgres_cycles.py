@@ -216,6 +216,19 @@ def test_a_week_is_held_by_the_version_whose_trame_has_it(store):
     assert store.cycle_for_week("2030-W20") is None
 
 
+def test_a_week_a_replaced_version_planned_and_its_replacement_lacks_is_held_by_none(store):
+    first = _apply(store, _general(), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
+    longer = _general()
+    kept = {week.label for week in longer.weeks[:2]}
+    shorter = dataclasses.replace(longer, weeks=longer.weeks[:2], keys=tuple(
+        key for key in longer.keys if key.week in kept))
+    replacing = _apply(store, shorter, CycleCause.REPLAN, level=GeneralLevel.MAINTAIN)
+    assert first.last_week > replacing.last_week == "2030-W13"
+    assert store.cycle_for_week("2030-W13").id == replacing.id
+    assert store.cycle_for_week("2030-W14") is None, (
+        "the replaced version holds no week from the first week of its replacement on")
+
+
 def test_a_session_keeps_the_key_session_it_runs_and_a_revision_its_overrides(store):
     from test_weekly_plan import revision, session
     found = _apply(store, _general(), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)

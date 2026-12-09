@@ -23,10 +23,11 @@ URL = os.environ.get("TEST_DATABASE_URL", "")
 pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL absent")
 
 #: The invariants every life holds, short or long: a violation is a regression.
-HELD = frozenset({"I1", "I3", "I6", "I7", "I10", "I18", "I20"})
+HELD = frozenset({"I1", "I3", "I4", "I6", "I7", "I10", "I18", "I20"})
 #: Weeks lived by the short scenarios: up to the defect each one shows.
 PAIN_WEEKS = 12
 ILLNESS_WEEKS = 17
+RACE_WEEKS = 23
 
 
 @pytest.fixture(scope="module")
@@ -64,7 +65,8 @@ def _report(sim: Simulation, codes) -> str:
 
 
 @pytest.mark.parametrize(("slug", "weeks"), [("half-4", PAIN_WEEKS),
-                                             ("marathon-6", ILLNESS_WEEKS)])
+                                             ("marathon-6", ILLNESS_WEEKS),
+                                             ("beginner-3", RACE_WEEKS)])
 def test_a_short_life_holds_the_invariants_every_life_holds(simulated, slug, weeks):
     sim = simulated(slug, weeks)
     assert not sim.violated() & HELD, _report(sim, HELD)
@@ -86,6 +88,7 @@ def test_a_persistent_pain_leaves_no_week_without_a_plan(simulated):
 def test_an_illness_in_a_preparation_leaves_the_planner_s_cycle_pass_whole(simulated):
     sim = simulated("marathon-6", ILLNESS_WEEKS)
     assert "I21" not in sim.violated(), _report(sim, {"I21"})
+
 
 
 @pytest.mark.campaign

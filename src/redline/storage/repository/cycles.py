@@ -83,14 +83,14 @@ class Cycles(StoreBase):
         return found[0] if found else None
 
     def cycle_for_week(self, week: str) -> CycleVersion | None:
-        """The version that holds `week`: of the taken versions whose trame has it, the
-        latest written."""
-        holding = sa.exists().where(cycle_weeks.c.cycle_version_id == cycle_versions.c.id,
-                                    cycle_weeks.c.iso_week == week)
+        """The taken version that holds `week` (`_held_weeks_in`); None when none does,
+        including a week a replaced version planned but its replacement does not have."""
         with self.database.engine.connect() as connection:
-            found = self._versions_in(connection, cycle_versions.c.taken_at.is_not(None),
-                                      holding)
-        return found[-1] if found else None
+            holders = [row.id for row in self._held_weeks_in(connection)
+                       if row.iso_week == week]
+            found = (self._versions_in(connection, cycle_versions.c.id == holders[-1])
+                     if holders else [])
+        return found[0] if found else None
 
     def cycle_decision(self, version_id: uuid.UUID) -> dict | None:
         """The typed decision a version was written with."""
@@ -139,11 +139,10 @@ class Cycles(StoreBase):
         return connection.execute(sa.select(sa.exists().where(
             cycle_versions.c.athlete_id == self.athlete_id))).scalar_one()
 
-    def planned_low_weeks_in(self, connection: Connection) -> set[str]:
-        """The weeks a taken version planned low (its tapers, its deloads, its recoveries
-        and its rebuilds), each read under the version it was lived under: a version holds
-        its weeks up to the first week of the version taken after it, which replaced it;
-        the weeks from there on were not lived under it."""
+    def _held_weeks_in(self, connection: Connection) -> list[sa.Row]:
+        """The weeks of the taken versions, each under the version it is lived under: a
+        version holds its weeks up to the first week of the version taken after it, which
+        replaced it; the weeks from there on are not lived under it."""
         rows = connection.execute(sa.select(
             cycle_versions.c.id, cycle_versions.c.kind, cycle_weeks.c.iso_week,
             cycle_weeks.c.deload, cycle_weeks.c.phase).join(
@@ -155,10 +154,14 @@ class Cycles(StoreBase):
         for row in rows:
             taken.setdefault(row.id, []).append(row)
         held = list(taken.values())
-        return {row.iso_week for weeks, after in itertools.zip_longest(held, held[1:])
-                for row in weeks
-                if (after is None or row.iso_week < after[0].iso_week)
-                and (row.kind in LOW_KINDS or row.deload or row.phase == PlanPhase.TAPER)}
+        return [row for weeks, after in itertools.zip_longest(held, held[1:])
+                for row in weeks if after is None or row.iso_week < after[0].iso_week]
+
+    def planned_low_weeks_in(self, connection: Connection) -> set[str]:
+        """The weeks a taken version planned low (its tapers, its deloads, its recoveries
+        and its rebuilds), each read under the version it is lived under."""
+        return {row.iso_week for row in self._held_weeks_in(connection)
+                if row.kind in LOW_KINDS or row.deload or row.phase == PlanPhase.TAPER}
 
     def planned_low_weeks(self) -> set[str]:
         with self.database.engine.connect() as connection:
