@@ -1,6 +1,13 @@
 """What the coach reads of the athlete's fitness: the goal's estimated time and the
 calibration in force (`redline cycle`)."""
 
+from redline.model import efforts
+
+
+def test_protocol() -> str:
+    """`1 200 m puis 3 600 m`: the calibration test's efforts, in order."""
+    return " puis ".join(f"{metres:,} m".replace(",", " ") for metres in efforts.TEST_EFFORTS_M)
+
 
 def number(value: float) -> str:
     """`46,2`: one decimal at most, with a decimal comma."""
@@ -20,8 +27,8 @@ ESTIMATE_SOURCE = ("  source : {kind} de {km} km en {clock} le {on:%d/%m/%Y} (il
                    "VDOT {vdot}, équivalent {equivalent}, part {share} %")
 EFFORT_KINDS = {"race": "course", "test": "test"}
 NO_ESTIMATE = ("Estimation du chrono : aucun effort à fond déclaré à plat d'au moins {km} km dans "
-               "les {weeks} dernières semaines (`redline fact-write effort`). Un test de 1 200 m "
-               "puis 3 600 m à fond, à plat, en donnerait un.")
+               "les {weeks} dernières semaines (`redline fact-write effort`). Un test de {protocol} "
+               "à fond, à plat, en donnerait un.")
 BOUND = ("  contrôle : les séances à plat des {weeks} dernières semaines prouvent au moins un "
          "VDOT de {vdot} ({km} km en {clock} le {on:%d/%m/%Y}).")
 BOUND_ABOVE = " C'est plus que l'estimation : elle est périmée, l'athlète est plus en forme."
@@ -36,7 +43,7 @@ CONFIDENCES = {"measured": "mesurée", "provisional": "provisoire (effort ancien
 DECIDERS = {"rule": "par la règle", "request": "à la demande de l'athlète"}
 CALIBRATION_VDOT = "  VDOT {vdot} ± {sd}."
 NO_CALIBRATION = ("Calibration : aucune, faute d'effort à fond déclaré. Le coach peut proposer le "
-                  "test : 1 200 m puis 3 600 m à fond, à plat, dans la même séance, 30 min de "
+                  "test : {protocol} à fond, à plat, dans la même séance, {recovery} min de "
                   "récupération entre les deux. Jamais imposé.")
 CRITICAL_SPEED = ("  Vitesse critique : {pace}/km ({speed} km/h){error}, D′ {d_prime} m. C'est la "
                   "limite haute du seuil : au-dessus, chaque répétition puise dans D′.")
@@ -53,5 +60,5 @@ CRITICAL_SPEED_DOMAINS = ("  domaines : EF plus lente que {easy}/km ({first} % d
                           "à vérifier sur la FC et le RPE), VMA plus vite que {pace}/km.")
 NO_CRITICAL_SPEED = ("  Vitesse critique : aucune dans la calibration, faute de deux efforts à fond "
                      "à plat de 2 à 20 min (au moins 5 min d'écart). Le coach peut proposer le "
-                     "test : 1 200 m puis 3 600 m à fond, à plat, dans la même séance, 30 min de "
+                     "test : {protocol} à fond, à plat, dans la même séance, {recovery} min de "
                      "récupération entre les deux. Jamais imposé.")

@@ -40,6 +40,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from redline.coach.fr import fitness as fitness_words
 from redline.coach.fr import plan as text
 from redline.coach.fr import session_labels
 from redline.model import (
@@ -53,6 +54,7 @@ from redline.model import (
     week_settings,
 )
 from redline.model import cycles as cycle_model
+from redline.model import efforts as effort_model
 from redline.model import program as strength_program
 from redline.model import race as race_model
 from redline.model.cycles import CycleVersion
@@ -178,6 +180,14 @@ def _key_km(dose: Dose | None, pace_s: float, work_pace_s: float) -> float:
     return round(AROUND_KEY_KM + work / work_pace_s + recovery / pace_s, 1)
 
 
+def _test_km(pace_s: float) -> float:
+    """The calibration test's distance: its all-out efforts and the jogged recovery
+    between them at `pace_s`, plus a warm-up and a cool-down."""
+    efforts = sum(effort_model.TEST_EFFORTS_M) / 1000
+    recovery = effort_model.TEST_RECOVERY_MINUTES * 60 / pace_s
+    return round(AROUND_KEY_KM + efforts + recovery, 1)
+
+
 def _stretch_km(seconds: float | None, metres: float | None, pace_s: float) -> float:
     return metres / 1000 if metres is not None else (seconds or 0) / pace_s
 
@@ -260,8 +270,10 @@ def _sessions(frame: Frame) -> list[dict]:
     for index, key in enumerate(keys):
         day = _day(frame.week, KEY_DAYS[index % len(KEY_DAYS)])
         if key.role == KeyRole.TEST:
-            sessions.append({**_run(f"{prefix}-test", text.DRAFT_TEST, "test", day, AROUND_KEY_KM,
-                                    demanding=session_kinds.BY_SLUG["test"].demanding,
+            sessions.append({**_run(f"{prefix}-test",
+                                    text.DRAFT_TEST.format(protocol=fitness_words.test_protocol()),
+                                    session_kinds.TEST, day, _test_km(pace),
+                                    demanding=session_kinds.BY_SLUG[session_kinds.TEST].demanding,
                                     priority=SessionPriority.KEY),
                              "key_position": key.position})
             continue

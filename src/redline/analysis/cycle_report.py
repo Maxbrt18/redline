@@ -18,6 +18,7 @@ import datetime as dt
 from typing import Any
 
 from redline.coach.fr import cycle as text
+from redline.coach.fr import fitness as fitness_words
 from redline.coach.fr import session_types as type_words
 from redline.model import calibration as calibration_model
 from redline.model import (
@@ -78,7 +79,7 @@ def _intensity(rendered: Rendered | None) -> str:
 
 def _key(key: Key, trame: Trame, pacing: Pacing) -> str:
     if key.role == KeyRole.TEST:
-        return text.TEST
+        return text.TEST.format(protocol=fitness_words.test_protocol())
     if key.role == KeyRole.FIRST:
         return text.FIRST.format(position=key.position,
                                  label=transitions.label(key.transition or ""))

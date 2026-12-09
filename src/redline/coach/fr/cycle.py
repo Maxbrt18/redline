@@ -58,7 +58,7 @@ FLAGSHIP = "★ "
 #: A key session served from a session type, at its intent's level, and its role.
 TYPED = "{workout} {type} niveau {level}{slot}"
 SLOT_ROLES = {"hard": " (dure)", "moderate": " (seuil)", "reminder": " (rappel, sur un footing)"}
-TEST = "[0] test 1 200 m puis 3 600 m à fond (calibration)"
+TEST = "[0] test {protocol} à fond (calibration)"
 FIRST = "[{position}] 1re fois : {label}, sur la SL"
 DOSE = "{reps} × {duration}, récup {recovery}"
 BLOCKS = "{blocks} ;"
