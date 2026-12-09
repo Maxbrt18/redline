@@ -79,6 +79,8 @@ class Transition:
     race: Race | None = None
     #: The last week a rebuild may hold (`rebuild_until`).
     until: str | None = None
+    #: A general block that follows a recovery: it opens on a week of resumption.
+    resumes: bool = False
 
 
 def _recovery_weeks(templates: CycleTemplates, race: Race) -> int | None:
@@ -104,8 +106,9 @@ def _recovering_from(races: Sequence[Race], templates: CycleTemplates, today: dt
 
 
 def _general(templates: CycleTemplates, cause: CycleCause = CycleCause.TRANSITION,
-             level: GeneralLevel | None = None) -> Transition:
-    return Transition(CycleKind.GENERAL, cause, level=level or templates.default_level)
+             level: GeneralLevel | None = None, *, resumes: bool = False) -> Transition:
+    return Transition(CycleKind.GENERAL, cause, level=level or templates.default_level,
+                      resumes=resumes)
 
 
 def general_after(templates: CycleTemplates) -> Transition:
@@ -176,8 +179,8 @@ def next_cycle(active: CycleVersion | None, races: Sequence[Race], breaks: Seque
             return extended
     if (active.kind == CycleKind.RECOVERY and not last_day and clean
             and _recovered(active, races, templates, today)):
-        return _general(templates, CycleCause.RECOVERED)
-    return _general(templates) if last_day else None
+        return _general(templates, CycleCause.RECOVERED, resumes=True)
+    return _general(templates, resumes=active.kind == CycleKind.RECOVERY) if last_day else None
 
 
 def _recovered(active: CycleVersion, races: Sequence[Race], templates: CycleTemplates,
@@ -239,7 +242,7 @@ def trame(transition: Transition, templates: CycleTemplates, inputs: Inputs,
         general = templates.general_at(level)
         if general is None:
             raise ConfigError(f"no general template at the level {level}")
-        return generator.general(general, inputs, catalogue)
+        return generator.general(general, inputs, catalogue, resumes=transition.resumes)
     if transition.kind == CycleKind.RECOVERY:
         race = transition.race
         recovery = (templates.recovery_after(race.distance_km, race.climb_m)

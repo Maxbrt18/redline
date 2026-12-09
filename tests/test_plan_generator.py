@@ -353,6 +353,20 @@ def _general(level, inputs=INPUTS):
     return generator.general(TEMPLATES.general_at(level), inputs, CATALOGUE)
 
 
+def test_a_general_block_after_a_recovery_opens_on_a_week_of_resumption():
+    low = dataclasses.replace(INPUTS, start_km=24)
+    plain = _general(GeneralLevel.MAINTAIN, low)
+    trame = generator.general(TEMPLATES.general_at(GeneralLevel.MAINTAIN), low, CATALOGUE,
+                              resumes=True)
+    first, second = trame.weeks[:2]
+    assert first.volume_km == 24 < plain.weeks[0].volume_km, "the volume it starts from"
+    assert first.qualities == 0 and first.segment is None and not _qualities(trame, first)
+    assert len(_reminders(trame, first)) == 1, "the reminder stays"
+    assert 0 < first.long_run_km <= plain.weeks[0].long_run_km, "held by its share"
+    assert second.volume_km == plain.weeks[0].volume_km, "the climb starts the week after"
+    assert second.qualities == plain.weeks[0].qualities
+
+
 def test_a_general_block_holds_its_level_s_band():
     maintain = _general(GeneralLevel.MAINTAIN)
     assert maintain.kind == CycleKind.GENERAL and len(maintain.weeks) == 4

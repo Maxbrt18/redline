@@ -233,7 +233,7 @@ def test_a_recovery_whose_signals_are_clean_ends_with_the_week_its_early_weeks_r
     early = cycle_transitions.next_cycle(active, [ran], (), STANDING, second_sunday, TEMPLATES,
                                          clean=True)
     assert early == Transition(CycleKind.GENERAL, CycleCause.RECOVERED,
-                               level=TEMPLATES.default_level)
+                               level=TEMPLATES.default_level, resumes=True)
     assert cycle_transitions.next_cycle(active, [ran], (), STANDING, second_sunday,
                                         TEMPLATES) is None, "a signal stands out: it goes on"
     assert cycle_transitions.next_cycle(

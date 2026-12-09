@@ -159,6 +159,8 @@ GENERATIONS = {
        "d'une heure au plus ; sa durée et son volume suivent la distance d'effort de la "
        "course (son dénivelé compte), sur une ligne entre deux distances repères plutôt "
        "que par tranche",
+    9: "la préparation générale qui suit une récupération s'ouvre sur une semaine de reprise, "
+       "au volume de départ, sans qualité",
 }
 #: The vault's note of the version in force (`redline.storage.projector.project_cycle`).
 NOTE_HEADER = ("# Plan en cours\n\n"
