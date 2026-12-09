@@ -17,7 +17,7 @@ import datetime as dt
 from dataclasses import replace
 from typing import Any
 
-from redline.model import cycle_templates, iso_week, paths, session_types
+from redline.model import cycle_templates, cycle_transitions, iso_week, paths, session_types
 from redline.model import plan_generator as generator
 from redline.model import race as race_model
 from redline.model.cycles import CycleVersion
@@ -145,7 +145,8 @@ def _rewritten(store: Any, active: CycleVersion, templates: cycle_templates.Cycl
     recovery from the race it follows."""
     frozen = active.trame.hypotheses
     if active.kind == CycleKind.REBUILD:
-        return generator.rebuild(templates.rebuild, frozen)
+        return generator.rebuild(templates.rebuild, frozen, cycle_transitions.rebuild_until(
+            race_model.typed(store), templates, iso_week.monday(frozen.origin)))
     race = next((race for race in race_model.typed(store) if race.key == active.race_key),
                 None)
     recovery = (templates.recovery_after(race.distance_km, race.climb_m)

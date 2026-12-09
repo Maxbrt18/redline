@@ -81,10 +81,6 @@ def test_a_persistent_pain_leaves_no_week_without_a_plan(simulated):
     assert not sim.violated() & shown, _report(sim, shown)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="a rebuild ending the week before the race asks a forecast "
-                          "preparation without a week: the cycle pass fails and rolls the "
-                          "rebuild back")
 def test_an_illness_in_a_preparation_leaves_the_planner_s_cycle_pass_whole(simulated):
     sim = simulated("marathon-6", ILLNESS_WEEKS)
     assert "I21" not in sim.violated(), _report(sim, {"I21"})

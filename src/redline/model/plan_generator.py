@@ -944,12 +944,15 @@ def recovery_extension(template: Recovery, inputs: Inputs) -> Trame:
                  generation=PLAN_GENERATION)
 
 
-def rebuild(template: Rebuild, inputs: Inputs) -> Trame:
-    """The way back after a break: from the floor to the volume held, at the ramp."""
+def rebuild(template: Rebuild, inputs: Inputs, until: str | None = None) -> Trame:
+    """The way back after a break: from the floor to the volume held, at the ramp, and no
+    later than `until` (the week before a goal's taper), its first week always held."""
     held = max(inputs.held_km, inputs.start_km)
     volume = max(inputs.start_km, held * template.floor_pct / 100)
-    weeks = []
+    weeks: list[Week] = []
     for label in _labels(inputs.origin, REBUILD_WEEKS_MAX):
+        if weeks and until is not None and label > until:
+            break
         weeks.append(Week(label, PlanPhase.REBUILD, False, _km(volume),
                           _km(volume * template.long_run_share_max), 0,
                           strength=strength_week(template.strength)))
