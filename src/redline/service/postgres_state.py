@@ -934,7 +934,7 @@ class PostgresStateStore(StateStore):
         if found is None:
             return 0
         stamp = local.isoformat(timespec="seconds")
-        drafted = {**weekly_draft.draft(found, stamp),
+        drafted = {**weekly_draft.without_past(weekly_draft.draft(found, stamp), local.date()),
                    "decision": {"by": voc.Decider.ENGINE, "alternatives": []}}
         try:
             _, revision = plan_revision.checked(store, week, drafted, None, stamp=stamp,

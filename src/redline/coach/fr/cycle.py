@@ -58,7 +58,7 @@ FLAGSHIP = "★ "
 #: A key session served from a session type, at its intent's level, and its role.
 TYPED = "{workout} {type} niveau {level}{slot}"
 SLOT_ROLES = {"hard": " (dure)", "moderate": " (seuil)", "reminder": " (rappel, sur un footing)"}
-TEST = "[0] test 1 200 m puis 3 600 m à fond (calibration)"
+TEST = "[0] test {protocol} à fond (calibration)"
 FIRST = "[{position}] 1re fois : {label}, sur la SL"
 DOSE = "{reps} × {duration}, récup {recovery}"
 BLOCKS = "{blocks} ;"
@@ -159,6 +159,9 @@ GENERATIONS = {
        "d'une heure au plus ; sa durée et son volume suivent la distance d'effort de la "
        "course (son dénivelé compte), sur une ligne entre deux distances repères plutôt "
        "que par tranche",
+    9: "la préparation générale qui suit une récupération s'ouvre sur une semaine de reprise, "
+       "au volume de départ, sans qualité ; une semaine de décharge garde ses sorties et "
+       "sert sa qualité dans le créneau du seuil, un niveau plus bas, jamais la séance dure",
 }
 #: The vault's note of the version in force (`redline.storage.projector.project_cycle`).
 NOTE_HEADER = ("# Plan en cours\n\n"

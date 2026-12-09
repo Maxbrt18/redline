@@ -12,7 +12,7 @@ from conftest import CATALOGUE
 
 from redline.analysis import reorganize, weekly_draft
 from redline.coach.fr import plan as text
-from redline.model import iso_week, session_types
+from redline.model import iso_week, session_kinds, session_types
 from redline.model import plan_generator as generator
 from redline.model.plan_generator import Key, StrengthWeek
 from redline.model.program import Program
@@ -21,12 +21,13 @@ from redline.model.vocabulary import (
     KeyRole,
     PlanPhase,
     SessionIntent,
+    SessionStatus,
     SlotRole,
     StrengthDose,
     StrengthTrait,
 )
 from redline.model.week_days import Day, Request
-from redline.model.weekly_plan import draft_change_errors
+from redline.model.weekly_plan import QualityHold, draft_change_errors, is_quality, pain_rule_errors
 from redline.service import plan_revision
 
 #: The coach's decision, which the draft leaves to them.
@@ -64,10 +65,42 @@ STAMP = "2031-01-04T18:00:00+01:00"
 def _frame(week=None):
     store = _lived()
     label = week or next(w.label for w in store.cycle.trame.weeks
-                         if any(key.role == "key" for key in store.cycle.keys_of(w.label)))
+                         if any(key.role == "key" for key in store.cycle.keys_of(w.label))
+                         and not any(key.role == KeyRole.TEST
+                                     for key in store.cycle.keys_of(w.label)))
     found = weekly_draft.frame(store, label, iso_week.monday(label) - dt.timedelta(days=1))
     assert found is not None
     return store, found
+
+
+def test_a_quality_session_inside_a_hold_is_written_cancelled_with_the_hold_s_fact():
+    store, _ = _frame()
+    _, found = _frame(next(key.week for key in store.cycle.trame.keys
+                           if key.workout in session_kinds.QUALITY))
+    monday = iso_week.monday(found.week)
+    hold = QualityHold("n3", monday, monday + dt.timedelta(days=13),
+                       "observation: wake trace above base (rule n3)")
+    held = dataclasses.replace(found, holds=(hold,))
+    stamp = f"{monday.isoformat()}T00:10:00+01:00"
+    free, drafted = weekly_draft.draft(found, stamp), weekly_draft.draft(held, stamp)
+    quality = [session for session in drafted["sessions"] if is_quality(session)]
+    assert quality and all(session["status"] == SessionStatus.CANCELLED for session in quality)
+    assert hold.fact in drafted["evidence"]
+    assert not pain_rule_errors(drafted, [hold], []), "the gate takes the draft"
+    assert drafted["volume_target_km"] < free["volume_target_km"], \
+        "a cancelled session carries no volume"
+
+
+def test_the_planner_writes_a_session_dated_before_its_day_cancelled():
+    _, found = _frame()
+    tuesday = iso_week.monday(found.week) + dt.timedelta(days=1)
+    drafted = weekly_draft.draft(found, f"{tuesday.isoformat()}T00:10:00+01:00")
+    written = weekly_draft.without_past(drafted, tuesday)
+    past = [session for session in written["sessions"] if session["date"] < tuesday.isoformat()]
+    assert past and all(session["status"] == SessionStatus.CANCELLED for session in past)
+    assert any(evidence.startswith(past[0]["title"]) for evidence in written["evidence"])
+    assert written["volume_target_km"] == drafted["volume_target_km"]
+    assert weekly_draft.without_past(drafted, iso_week.monday(found.week)) is drafted
 
 
 def test_a_key_session_is_linked_at_the_trame_s_level_or_its_lineage_s_when_lower():
@@ -168,9 +201,26 @@ def test_the_long_run_the_easy_runs_and_the_volume_come_from_the_week():
         assert drafted["volume_target_km"] <= found.bound.volume_km
     for runs in (4, 6):
         drafted = weekly_draft.draft(dataclasses.replace(found, runs=runs), STAMP)
-        assert len([session for session in drafted["sessions"]
-                    if session["kind"] in ("run", "test")]) == runs, \
-            "the runs a week it was shaped on, the calibration test among them"
+        written = [session for session in drafted["sessions"] if session["kind"] == "run"]
+        fewer = runs - len(written)
+        assert fewer >= 0, "never more than the runs a week it was shaped on"
+        assert (fewer == 0) != any(line.startswith(f"Sorties : {fewer} de moins")
+                                   for line in drafted["evidence"]), \
+            "a run fewer is said, and only then"
+        assert all(session["distance_target_km"] >= found.easy_min_km for session in written
+                   if session["workout"] == "easy"
+                   and session["distance_target_km"] != found.short_jog_km), \
+            "no easy run under the minimum but the short jog the template declares"
+
+
+def test_the_easy_runs_stay_above_the_rulebook_s_minimum_one_run_fewer_when_they_cannot():
+    _, found = _frame()
+    roomy = dataclasses.replace(found, runs=4, easy_min_km=0.0)
+    tight = dataclasses.replace(found, runs=4, easy_min_km=found.bound.volume_km)
+    assert len([s for s in weekly_draft.draft(roomy, STAMP)["sessions"] if s["kind"] == "run"]) == 4
+    drafted = weekly_draft.draft(tight, STAMP)
+    assert not [s for s in drafted["sessions"] if s["workout"] in ("easy", "strides")]
+    assert any(line.startswith("Sorties :") for line in drafted["evidence"])
 
 
 def test_without_strength_in_its_week_the_strength_of_the_week_before_is_carried():
@@ -247,7 +297,8 @@ def test_the_week_serves_the_strength_its_trame_gives_it_without_the_week_before
     assert first["routine"] == second["routine"] == "a", "full is served with routine a"
     assert first["strength"] == {}, "the first session keeps everything, its plyometrics too"
     assert second["strength"] == {"drop": ["plyometrics"]}, "one session a week jumps"
-    assert len(drafted["evidence"]) == 1
+    assert not [line for line in drafted["evidence"] if line.startswith("Renfo")], \
+        "nothing reduced, nothing to say of the strength"
 
 
 def test_after_days_without_strength_the_first_session_comes_back_reduced_without_damage(monkeypatch):

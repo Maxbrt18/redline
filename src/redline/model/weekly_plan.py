@@ -697,7 +697,7 @@ def _quality_count_errors(sessions: list[dict], prefix: str) -> list[str]:
     if most is None:
         return []
     quality = [session["id"] for session in sessions
-               if session["status"] != SessionStatus.CANCELLED and _is_quality(session)]
+               if session["status"] != SessionStatus.CANCELLED and is_quality(session)]
     if len(quality) <= most:
         return []
     return [f"{prefix}: {len(quality)} quality sessions ({', '.join(quality)}), rule n1 "
@@ -1153,7 +1153,9 @@ class VolumeCeiling:
     fact: str
 
 
-def _is_quality(session: dict) -> bool:
+def is_quality(session: dict) -> bool:
+    """Whether a session of a revision is quality: its workout, or the first time it
+    carries when the rulebook counts that kind as quality."""
     return (session.get("workout") in session_kinds.QUALITY
             or session.get("transition") in rulebook.current().quality_kinds)
 
@@ -1213,7 +1215,7 @@ def pain_rule_errors(revision: dict, holds: list[QualityHold],
     written_on = str(revision.get("computed_at") or now_stamp())[:10]
     problems = []
     for session in revision.get("sessions") or []:
-        if (session.get("status") == SessionStatus.CANCELLED or not _is_quality(session)
+        if (session.get("status") == SessionStatus.CANCELLED or not is_quality(session)
                 or session.get("date", "") < written_on):
             continue
         for hold in holds:

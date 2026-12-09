@@ -199,7 +199,10 @@ class _Reading:
         self.rows = ledger.parse_ledger(ops)
         self.races = race_model.typed(ops)
 
-    def weeks(self, version: CycleVersion, certainty: str) -> list[views.PlanWeek]:
+    def weeks(self, version: CycleVersion, certainty: str,
+              before: str | None = None) -> list[views.PlanWeek]:
+        """The version's weeks, up to `before`: the first week of a version that replaces
+        it."""
         written = self.written if certainty == "draft" else set()
         race = next((race for race in self.races if race.key == version.race_key
                      and race.state in taper.TAPERED), None) if version.race_key else None
@@ -207,7 +210,7 @@ class _Reading:
                       certainty,
                       race.run_km if race is not None and iso_week.of(race.on) == week.label
                       else 0.0)
-                for week in version.trame.weeks]
+                for week in version.trame.weeks if before is None or week.label < before]
 
 
 def _weeks(ops: Any, version: CycleVersion, today: dt.date,
@@ -216,11 +219,11 @@ def _weeks(ops: Any, version: CycleVersion, today: dt.date,
 
 
 def _cycle(ops: Any, version: CycleVersion, reading: _Reading,
-           certainty: str) -> views.PlanCycle:
+           certainty: str, before: str | None = None) -> views.PlanCycle:
     return {"kind": _slug(version.kind),
             "level": _slug(version.level) if version.level else None,
             "version": version.version, "candidate": version.trame.candidate,
-            "race": _race(ops, version.race_key), "weeks": reading.weeks(version, certainty),
+            "race": _race(ops, version.race_key), "weeks": reading.weeks(version, certainty, before),
             "risks": _risks(version.trame), "next": _slug(NEXT[version.kind])}
 
 
@@ -264,18 +267,28 @@ def _goal(ops: Any, today: dt.date) -> views.PlanRace | None:
 
 
 def view(ops: Any, today: dt.date, now: dt.datetime) -> views.PlanView:
-    """The Plan screen: the cycle in force, the horizon after it, and the proposal still
-    open."""
-    version = ops.active_cycle()
+    """The Plan screen: the cycle that holds the current week, the horizon after it, and
+    the proposal still open. A version taken that starts later, a preparation taken ahead
+    of its window, opens the horizon in place of the forecasts, and the cycle in force
+    stops on its first week."""
     reading = _Reading(ops, today)
+    latest = ops.active_cycle()
+    version = ops.cycle_for_week(reading.current) or latest
+    later = (latest if latest is not None and version is not None and latest.id != version.id
+             and latest.trame.weeks and latest.trame.weeks[0].label > reading.current
+             else None)
     proposal = ops.open_cycle_proposal(now)
     horizon: list[views.PlanCycle] = []
     if proposal is not None:
         horizon = [_cycle(ops, proposal, reading, "proposed")]
+    elif later is not None:
+        horizon = [_cycle(ops, later, reading, "draft")]
     elif version is not None:
         horizon = [_cycle(ops, forecast, reading, "forecast") for forecast in ops.forecasts()]
     return {"current_week": reading.current,
-            "cycle": _cycle(ops, version, reading, "draft") if version is not None else None,
+            "cycle": (_cycle(ops, version, reading, "draft",
+                             later.trame.weeks[0].label if later is not None else None)
+                      if version is not None else None),
             "proposal": proposal_summary(ops, today, now), "goal": _goal(ops, today),
             "horizon": horizon,
             "changes": changes(ops, version, reading) if version is not None else []}

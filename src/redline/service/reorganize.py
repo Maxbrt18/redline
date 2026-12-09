@@ -13,7 +13,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Literal
 
-from redline.analysis import cycle_inputs, reorganize
+from redline.analysis import cycle_inputs, reorganize, weekly_draft
 from redline.coach import dates
 from redline.coach.fr import reorganize as text
 from redline.coach.fr import session_labels
@@ -96,7 +96,9 @@ def compute(store, plan: dict, week: str, request: week_days.Request, today: dt.
         rest_days=frozenset(dt.date.fromisoformat(session["date"]) for session in sessions
                             if session["workout"] == "rest"),
         settled=frozenset(session["id"] for session in sessions
-                          if session["status"] in SETTLED_STATUSES))
+                          if session["status"] in SETTLED_STATUSES),
+        beside=reorganize.neighbours(week, weekly_draft.live(store, iso_week.shift(week, -1)),
+                                     weekly_draft.live(store, iso_week.shift(week, 1))))
     return Computation(week, revision, request, items, outcome)
 
 

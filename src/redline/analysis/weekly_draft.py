@@ -40,6 +40,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from redline.coach.fr import fitness as fitness_words
 from redline.coach.fr import plan as text
 from redline.coach.fr import session_labels
 from redline.model import (
@@ -53,6 +54,7 @@ from redline.model import (
     week_settings,
 )
 from redline.model import cycles as cycle_model
+from redline.model import efforts as effort_model
 from redline.model import program as strength_program
 from redline.model import race as race_model
 from redline.model.cycles import CycleVersion
@@ -71,16 +73,14 @@ from redline.model.vocabulary import (
     StrengthTrait,
 )
 from redline.model.week_days import Request
-from redline.model.weekly_plan import active, race_km
+from redline.model.weekly_plan import QualityHold, active, is_quality, race_km
 
-from . import cycle_inputs, cycle_report, ledger, reorganize
+from . import cycle_inputs, cycle_report, ledger, pain_rules, reorganize, triggered_deload
 
 #: A key session's warm-up and cool-down, in km.
 AROUND_KEY_KM = 4.0
 #: The pace a key session's distance is estimated at without an easy pace, in s/km.
 DEFAULT_PACE_S = 360.0
-#: The shortest easy run the draft writes, in km.
-EASY_MIN_KM = 4.0
 #: The weekdays sessions start on before the search places them (0 = Monday).
 KEY_DAYS = (1, 3, 5)
 EASY_DAYS = (0, 2, 4, 5, 1, 3)
@@ -132,6 +132,15 @@ class Frame:
     #: The ledger shows no strength session for the program's `reintroduce_after_days`:
     #: the first one of the week comes back reduced, without damage.
     reintroduce: bool = False
+    #: The windows open on the day of writing that remove quality (rules n2, n3, n4): a
+    #: quality session the draft places in one is written cancelled.
+    holds: tuple[QualityHold, ...] = ()
+    #: The shortest easy run the draft writes, in km: the rulebook's minutes at the easy
+    #: pace.
+    easy_min_km: float = 0.0
+    #: The demanding days just outside the week (`reorganize.neighbours`): the search
+    #: keeps a hard session off the day after the week before's long run.
+    beside: frozenset[dt.date] = frozenset()
 
     @property
     def serves_strength(self) -> bool:
@@ -176,6 +185,14 @@ def _key_km(dose: Dose | None, pace_s: float, work_pace_s: float) -> float:
     work = reps * (dose.get("rep_seconds") or 0)
     recovery = (reps - 1) * (dose.get("recovery_seconds") or 0)
     return round(AROUND_KEY_KM + work / work_pace_s + recovery / pace_s, 1)
+
+
+def _test_km(pace_s: float) -> float:
+    """The calibration test's distance: its all-out efforts and the jogged recovery
+    between them at `pace_s`, plus a warm-up and a cool-down."""
+    efforts = sum(effort_model.TEST_EFFORTS_M) / 1000
+    recovery = effort_model.TEST_RECOVERY_MINUTES * 60 / pace_s
+    return round(AROUND_KEY_KM + efforts + recovery, 1)
 
 
 def _stretch_km(seconds: float | None, metres: float | None, pace_s: float) -> float:
@@ -260,8 +277,10 @@ def _sessions(frame: Frame) -> list[dict]:
     for index, key in enumerate(keys):
         day = _day(frame.week, KEY_DAYS[index % len(KEY_DAYS)])
         if key.role == KeyRole.TEST:
-            sessions.append({**_run(f"{prefix}-test", text.DRAFT_TEST, "test", day, AROUND_KEY_KM,
-                                    demanding=session_kinds.BY_SLUG["test"].demanding,
+            sessions.append({**_run(f"{prefix}-test",
+                                    text.DRAFT_TEST.format(protocol=fitness_words.test_protocol()),
+                                    session_kinds.TEST, day, _test_km(pace),
+                                    demanding=session_kinds.BY_SLUG[session_kinds.TEST].demanding,
                                     priority=SessionPriority.KEY),
                              "key_position": key.position})
             continue
@@ -290,7 +309,9 @@ def _sessions(frame: Frame) -> list[dict]:
     if short is not None:
         left -= short
         count -= 1
-    while count > 1 and left / count < EASY_MIN_KM:
+    # A deload keeps its runs, shorter: the minimum only holds outside one.
+    minimum = 0.0 if frame.bound.deload else frame.easy_min_km
+    while count > 1 and left / count < minimum:
         count -= 1
     longest = frame.bound.run_km_max
     if longest is not None and count:
@@ -298,7 +319,9 @@ def _sessions(frame: Frame) -> list[dict]:
         days = len(EASY_DAYS) - (1 if short is not None else 0)
         count = min(max(count, math.ceil(left / longest)), days)
     easy: list[dict] = []
-    if count and left >= EASY_MIN_KM:
+    if count and (left <= 0 or left < minimum):
+        count = 0
+    if count:
         each = round(left / count * 2) / 2
         if longest is not None:
             each = min(each, math.floor(longest * 2) / 2)
@@ -404,7 +427,8 @@ def _placed(frame: Frame, sessions: list[dict]) -> tuple[list[dict], list[dict]]
             if session["workout"] == session_kinds.RACE}
     request = replace(frame.request, pins={**frame.request.pins, **pins})
     found = reorganize.reorganise(searched, iso_week.dates(frame.week),
-                                  iso_week.monday(frame.week), request, frame.rules)
+                                  iso_week.monday(frame.week), request, frame.rules,
+                                  beside=frame.beside)
     if not found.variants:
         return sessions, []
     best = found.variants[0]
@@ -417,10 +441,13 @@ def _placed(frame: Frame, sessions: list[dict]) -> tuple[list[dict], list[dict]]
 
 def draft(frame: Frame, stamp: str) -> dict:
     """The week's draft, as a first revision written at `stamp`."""
-    placed, dropped = _placed(frame, _sessions(frame))
+    written = _sessions(frame)
+    placed, dropped = _placed(frame, written)
     sessions = sorted(_in_order(frame, placed),
                       key=lambda session: (session["date"], session["id"]))
-    runs = [session for session in sessions if session["kind"] == "run"]
+    cancelled = _held(frame, sessions)
+    runs = [session for session in sessions
+            if session["kind"] == "run" and session["status"] != SessionStatus.CANCELLED]
     volume = round(min(frame.bound.volume_km,
                        sum(session.get("distance_target_km") or 0 for session in runs)
                        - race_km(runs)), 1)
@@ -429,6 +456,13 @@ def draft(frame: Frame, stamp: str) -> dict:
             session["workout"] == session_kinds.STRENGTH for session in sessions):
         evidence.append(text.DRAFT_STRENGTH_BACK.format(day=frame.last_strength)
                         if frame.last_strength is not None else text.DRAFT_STRENGTH_FIRST)
+    evidence += cancelled
+    fewer = (frame.runs or 0) - len([session for session in written
+                                     if session["kind"] == "run"])
+    if frame.runs is not None and fewer > 0:
+        evidence.append(text.DRAFT_FEWER_RUNS.format(
+            runs=frame.runs, fewer=fewer,
+            minutes=rulebook.current().parameters.easy_min_minutes))
     if dropped:
         evidence.append(text.DRAFT_DROPPED.format(sessions=", ".join(
             f"{session['title']} ({session['id']})" for session in dropped)))
@@ -441,13 +475,52 @@ def draft(frame: Frame, stamp: str) -> dict:
     return revision
 
 
+def _held(frame: Frame, sessions: list[dict]) -> list[str]:
+    """Cancel, in place, every quality session inside a hold, which the gate refuses;
+    return the evidence that says so, each hold's fact copied as the gate asks."""
+    evidence: list[str] = []
+    for session in sessions:
+        if not is_quality(session):
+            continue
+        hold = next((hold for hold in frame.holds
+                     if hold.start.isoformat() <= session["date"] <= hold.end.isoformat()),
+                    None)
+        if hold is not None:
+            session["status"] = SessionStatus.CANCELLED
+            evidence += [text.DRAFT_HELD.format(title=session["title"],
+                                                day=dt.date.fromisoformat(session["date"]),
+                                                rule=hold.rule, end=hold.end), hold.fact]
+    return evidence
+
+
+def without_past(revision: dict, written_on: dt.date) -> dict:
+    """The draft as the planner writes it on `written_on`: a session dated before that
+    day, which nobody can run any more, is written cancelled, and the evidence says so.
+    The volume target stays: what was run in those days belongs to the week."""
+    day = written_on.isoformat()
+    past = {session["id"] for session in revision["sessions"]
+            if session["date"] < day and session["status"] != SessionStatus.CANCELLED}
+    if not past:
+        return revision
+    sessions = [{**session, "status": SessionStatus.CANCELLED} if session["id"] in past
+                else session for session in revision["sessions"]]
+    titles = ", ".join(session["title"] for session in sessions if session["id"] in past)
+    return {**revision, "sessions": sessions,
+            "evidence": [*revision["evidence"], text.DRAFT_PAST.format(sessions=titles)]}
+
+
 #: The easy runs a week has when the week before says nothing.
 EASY_RUNS = 2
 
 
 def _previous(store: Any, week: str) -> list[dict]:
     """The live sessions of the week before's active revision."""
-    plan = store.load_plan(iso_week.shift(week, -1))
+    return live(store, iso_week.shift(week, -1))
+
+
+def live(store: Any, week: str) -> list[dict]:
+    """The live sessions of `week`'s active revision; none before it is written."""
+    plan = store.load_plan(week)
     if plan is None:
         return []
     return [session for session in active(plan)["sessions"]
@@ -511,10 +584,15 @@ def frame(store: Any, week: str, today: dt.date,
     if strength is not None and strength.last_days_before_race and goal is not None:
         latest = goal.on - dt.timedelta(days=strength.last_days_before_race)
         until = latest if latest <= dates[-1] else None
+    ledgered = ledger.parse_ledger(store)
     last = None
     if strength is not None and program is not None:
-        last = max((row.date for row in ledger.parse_ledger(store)
+        last = max((row.date for row in ledgered
                     if row.type == session_kinds.STRENGTH and row.date < dates[0]), default=None)
+    rows = [row for row in ledgered if row.date <= today]
+    zones = [zone.slug for zone in ledger.pain_zones(store)]
+    deloads, _, _ = triggered_deload.current(store, rows, zones, today)
+    holds = pain_rules.quality_holds(rows, store.daily_rows(), zones, deloads, today)
     back = (program is not None and strength is not None
             and (last is None
                  or (dates[0] - last).days >= program.habits.reintroduce_after_days))
@@ -538,4 +616,7 @@ def frame(store: Any, week: str, today: dt.date,
         cycle_model.firsts_due(version.trame, week, cycle_inputs.firsts_done(store)), runs,
         rule.short_jog_km(runs, version.trame.hypotheses.easy_pace_s),
         _work_paces(version.keys_of(week), version.trame, pacing),
-        _segment_pace(pacing, version.trame, week), until, last, back)
+        _segment_pace(pacing, version.trame, week), until, last, back, tuple(holds),
+        parameters.easy_min_minutes * 60 / (version.trame.hypotheses.easy_pace_s
+                                            or DEFAULT_PACE_S),
+        reorganize.neighbours(week, before, live(store, iso_week.shift(week, 1))))

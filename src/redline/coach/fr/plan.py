@@ -199,12 +199,17 @@ GUT_UNREADABLE = ("Entraînement digestif : lecture du registre impossible ({nam
 PAIN_RULES_UNREADABLE = ("Règles n3 et n4 : lecture du registre impossible ({name}), la "
                          "qualité et le volume ne sont pas contrôlés pour cette révision.")
 
-DRAFT_TEST = "Test 1 200 m puis 3 600 m à fond"
+DRAFT_TEST = "Test {protocol} à fond"
 DRAFT_EVIDENCE = "draft:{week} écrit par le moteur depuis la version du cycle"
 DRAFT_REASON = "Brouillon du moteur pour {week}, dans les bornes de la version du cycle."
 DRAFT_STRENGTH_BACK = ("Renfo : dernière séance faite le {day:%d/%m}, la première de la semaine "
                        "revient réduite, sans excentrique ni pliométrie.")
 DRAFT_STRENGTH_FIRST = ("Renfo : aucune séance faite dans le registre, la première de la semaine "
                         "arrive réduite, sans excentrique ni pliométrie.")
+DRAFT_HELD = ("{title} du {day:%d/%m} annulée : la règle {rule} retire la qualité jusqu'au "
+              "{end:%d/%m}.")
+DRAFT_FEWER_RUNS = ("Sorties : {fewer} de moins que les {runs} prévues, le volume laissé aux EF "
+                    "n'en fait pas d'au moins {minutes} min.")
+DRAFT_PAST = "{sessions} : jour déjà passé quand le brouillon s'écrit, annulé."
 DRAFT_DROPPED = ("Placement : {sessions} sans place dans les jours de la semaine, retiré du "
                  "brouillon.")

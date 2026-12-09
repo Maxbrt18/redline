@@ -129,3 +129,10 @@ def test_a_trame_carries_the_engine_s_generation_and_a_payload_without_one_reads
     assert cycles.from_payload(payload).generation == generator.PLAN_GENERATION
     del payload["version"]["generation"]
     assert cycles.from_payload(payload).generation == 0
+
+
+def test_a_proposal_expires_on_the_eve_of_its_first_week_at_the_latest():
+    today = dt.date(2030, 12, 21)
+    assert cycles.proposal_expires_on(today, dt.date(2031, 1, 13), 7) == dt.date(2030, 12, 28)
+    assert cycles.proposal_expires_on(today, dt.date(2030, 12, 28), 7) == dt.date(2030, 12, 27)
+    assert cycles.proposal_expires_on(today, dt.date(2030, 12, 21), 7) == today

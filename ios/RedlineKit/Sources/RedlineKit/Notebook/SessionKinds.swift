@@ -23,7 +23,7 @@ public extension Notebook {
         "hike": SessionKind(short: "rando", name: "Rando", family: "hike"),
         "bike": SessionKind(short: "vélo", name: "Vélo", family: "bike"),
         "strength": SessionKind(short: "R", name: "Renfo", family: "strength"),
-        "test": SessionKind(short: "test", name: "Test", family: "test"),
+        "test": SessionKind(short: "test", name: "Test", family: "run"),
         "rest": SessionKind(short: "repos", name: "Repos", family: "rest"),
         "wake-trace": SessionKind(short: "réveil", name: "Trace au réveil", family: "reading"),
         "rest-reading": SessionKind(short: "repos", name: "Douleur au repos", family: "reading"),

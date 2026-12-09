@@ -142,9 +142,10 @@ def test_a_lineage_too_many_levels_behind_its_last_planned_one_drops_its_positio
     trame = _trame(catalogue=REPETITIONS)
     review = hypotheses.check(trame, _observed(trame, lineages=(("threshold", 1),)))
     assert review.outcome == HypothesisOutcome.REPLAN
-    # The threshold's last key session before the taper is 2031-W12, at level 3: from
-    # 2031-W10, one exposure outside the deloads is left to climb two levels from 1.
-    assert review.fallen == (Fallen(HypothesisKind.LINEAGE_POSITION, 2.0, 1.0, "threshold"),)
+    # The threshold's last key session before the taper is 2031-W12, at level 4, its type
+    # run once already in the deload before it: from 2031-W10, one exposure outside the
+    # deloads is left to climb three levels from 1.
+    assert review.fallen == (Fallen(HypothesisKind.LINEAGE_POSITION, 3.0, 1.0, "threshold"),)
 
 
 def test_a_lineage_one_level_behind_with_one_exposure_to_climb_holds():

@@ -130,6 +130,10 @@ cycle_floor_pct = 80
 # A closed week whose km run lie more than this (%) from its trame volume, above or
 # below, is marked off the trame on the Plan screen.
 cycle_week_tolerance_pct = 10
+# The engine's draft writes no easy run shorter than this (minutes, at the version's easy
+# pace): under it, the week has one run fewer and the draft says so. A convention, not a
+# study result.
+easy_min_minutes = 30
 # The climbs of an easy run read their HR against the athlete's easy HR at their grade
 # (median of the six weeks of solo easy runs before): more than this above it (bpm), with
 # the grade-adjusted pace, they are named.

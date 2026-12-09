@@ -30,7 +30,7 @@ import uuid
 from redline.analysis import cycle_choice, cycle_report
 from redline.cli import _args
 from redline.coach.fr import cycle as text
-from redline.model import agent_input, commands, entrypoint, rulebook
+from redline.model import agent_input, commands, entrypoint, iso_week, rulebook
 from redline.model import cycles as cycle_model
 from redline.model.errors import InputError
 from redline.model.vocabulary import CycleKind, GeneralLevel
@@ -101,8 +101,9 @@ def _write(store, args, today: dt.date) -> str:
     if args.command == "propose":
         days = rulebook.current().parameters.cycle_proposal_days
         trame, race = cycle_choice.proposal(store, today, args.candidate, args.peak_km)
-        expires = dt.datetime.combine(today + dt.timedelta(days=days), dt.time(23, 59),
-                                      tzinfo=dt.UTC)
+        expires = dt.datetime.combine(
+            cycle_model.proposal_expires_on(today, iso_week.monday(trame.weeks[0].label), days),
+            dt.time(23, 59), tzinfo=dt.UTC)
         kind, payload = commands.CYCLE_PROPOSE, {
             "trame": cycle_model.payload_of(trame), "decision": decision,
             "race_key": race.key, "race": race.name, "expires_at": expires.isoformat(),

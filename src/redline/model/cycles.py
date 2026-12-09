@@ -347,3 +347,10 @@ def from_rows(version: dict, weeks: list[dict], keys: list[dict]) -> CycleVersio
         created.astimezone(dt.UTC).date() if isinstance(created, dt.datetime) else None,
         expires.astimezone(dt.UTC).date() if isinstance(expires, dt.datetime) else None,
         version.get("forecast_id"))
+
+
+def proposal_expires_on(today: dt.date, starts_on: dt.date, days: int) -> dt.date:
+    """The last day a proposal written `today` stays open: `days` later, and never past
+    the day before its first week, so a version is never taken once its first week has
+    begun under the cycle before; today at the earliest."""
+    return max(today, min(today + dt.timedelta(days=days), starts_on - dt.timedelta(days=1)))

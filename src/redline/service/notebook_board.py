@@ -356,7 +356,7 @@ class Board:
                  entries: dict[str, str] | None = None) -> list[views.SessionItem]:
         if not week.revision:
             return []
-        order = {"run": 0, "bike": 1, "hike": 1, "test": 2, "strength": 3, "rest": 4}
+        order = {"run": 0, "bike": 1, "hike": 1, "strength": 3, "rest": 4}
         sessions = sorted(week.revision["sessions"],
                           key=lambda s: (s["date"], order.get(s["kind"], 5)))
         return [self.session_item(week, session, entries or {}) for session in sessions]

@@ -219,8 +219,11 @@ def _slugs(intent):
 
 def test_an_intent_s_level_climbs_one_step_on_a_week_that_holds_its_volume():
     trame = _balanced(dataclasses.replace(INPUTS, types_run=_slugs(SessionIntent.THRESHOLD)))
-    served = [(week, level) for week, level in _levels(trame, SessionIntent.THRESHOLD)
+    levels = [(week, level) for week, level in _levels(trame, SessionIntent.THRESHOLD)
               if week.phase != PlanPhase.TAPER]
+    # A deload serves its quality a level lower and climbs nothing: the weeks around it are
+    # read against each other.
+    served = [(week, level) for week, level in levels if not week.deload]
     assert served[0][1] == 0
     weeks = [week.label for week in trame.weeks]
     for (_, low), (week, high) in itertools.pairwise(served):
@@ -229,8 +232,12 @@ def test_an_intent_s_level_climbs_one_step_on_a_week_that_holds_its_volume():
         previous = next(earlier for earlier in reversed(trame.weeks[:weeks.index(week.label)])
                         if not earlier.deload)
         assert high - low in (0, 1), week.label
-        if week.deload or week.volume_km > previous.volume_km:
+        if week.volume_km > previous.volume_km:
             assert high == low, week.label
+    for week, level in levels:
+        if week.deload:
+            before = [held for earlier, held in served if earlier.label < week.label]
+            assert not before or level == max(before[-1] - 1, 0), week.label
     assert served[-1][1] > served[0][1]
 
 
@@ -239,8 +246,11 @@ def test_the_level_belongs_to_the_intent_across_the_phases():
         kind for kind in CATALOGUE.types if kind.intent != SessionIntent.RACE_PACE))
     # The specific candidate serves its second quality, a threshold, from the development.
     trame = _specific(_runs(5), catalogue=without)
-    development = _levels(trame, SessionIntent.THRESHOLD, PlanPhase.DEVELOPMENT)
-    specific = _levels(trame, SessionIntent.THRESHOLD, PlanPhase.SPECIFIC)
+    development = [(week, level) for week, level in
+                   _levels(trame, SessionIntent.THRESHOLD, PlanPhase.DEVELOPMENT)
+                   if not week.deload]
+    specific = [(week, level) for week, level in
+                _levels(trame, SessionIntent.THRESHOLD, PlanPhase.SPECIFIC) if not week.deload]
     assert specific[0][1] >= development[-1][1] > 0, "the specific block does not start over"
 
 
@@ -249,11 +259,14 @@ THRESHOLDS = _slugs(SessionIntent.THRESHOLD)
 
 def test_a_lineage_s_level_starts_its_intent_and_a_new_type_one_level_below():
     held = dataclasses.replace(INPUTS, lineages=(("threshold", 3),))
-    new = next(key for key in _balanced(held).keys if key.intent == SessionIntent.THRESHOLD)
-    assert (new.session_type, new.level) == ("threshold-3min", 2), "rule n8"
+    trame = _balanced(held)
+    new = next(key for key in trame.keys if key.intent == SessionIntent.THRESHOLD)
+    # A deload serves it one level lower still.
+    assert (new.session_type, new.level) == \
+        ("threshold-3min", 2 - trame.week(new.week).deload), "rule n8"
     run = _balanced(dataclasses.replace(held, types_run=THRESHOLDS))
     known = next(key for key in run.keys if key.intent == SessionIntent.THRESHOLD)
-    assert known.level == 3
+    assert known.level == 3 - run.week(known.week).deload
     assert known.dose == session_types.dose(CATALOGUE.named("threshold-3min"), 9)
     three = dataclasses.replace(CATALOGUE, types=tuple(
         kind for kind in CATALOGUE.types
@@ -351,6 +364,20 @@ def test_the_specific_block_carries_growing_segments_at_goal_pace():
 
 def _general(level, inputs=INPUTS):
     return generator.general(TEMPLATES.general_at(level), inputs, CATALOGUE)
+
+
+def test_a_general_block_after_a_recovery_opens_on_a_week_of_resumption():
+    low = dataclasses.replace(INPUTS, start_km=24)
+    plain = _general(GeneralLevel.MAINTAIN, low)
+    trame = generator.general(TEMPLATES.general_at(GeneralLevel.MAINTAIN), low, CATALOGUE,
+                              resumes=True)
+    first, second = trame.weeks[:2]
+    assert first.volume_km == 24 < plain.weeks[0].volume_km, "the volume it starts from"
+    assert first.qualities == 0 and first.segment is None and not _qualities(trame, first)
+    assert len(_reminders(trame, first)) == 1, "the reminder stays"
+    assert 0 < first.long_run_km <= plain.weeks[0].long_run_km, "held by its share"
+    assert second.volume_km == plain.weeks[0].volume_km, "the climb starts the week after"
+    assert second.qualities == plain.weeks[0].qualities
 
 
 def test_a_general_block_holds_its_level_s_band():
@@ -519,9 +546,11 @@ def test_the_runs_a_week_give_the_week_its_qualities():
     assert {week.qualities for week in _balanced(_runs(1)).weeks} == {0}
     assert {week.qualities for week in _balanced(_runs(4)).weeks} == {1}
     five = _balanced(_runs(5))
-    assert {week.qualities for week in five.weeks if week.phase == PlanPhase.SPECIFIC} == {2}
+    assert {week.qualities for week in five.weeks
+            if week.phase == PlanPhase.SPECIFIC and not week.deload} == {2}
     assert {week.qualities for week in five.weeks if week.phase == PlanPhase.DEVELOPMENT} \
         == {1}, "the balanced candidate's second quality comes with the specific block"
+    assert {week.qualities for week in five.weeks if week.deload} == {1}, "a deload: one"
     assert [risk.kind for risk in _balanced(_runs(2)).risks
             if risk.kind == TrameRisk.FEW_RUNS] == [TrameRisk.FEW_RUNS]
     assert not [risk for risk in five.risks if risk.kind == TrameRisk.FEW_RUNS]
@@ -540,6 +569,9 @@ def test_the_two_qualities_of_a_week_never_serve_one_intent_the_hard_one_first()
     trame = _balanced(_runs(5))
     for week in trame.weeks:
         served = _qualities(trame, week)
+        if week.deload:
+            assert [key.slot_role for key in served] == [SlotRole.MODERATE], week.label
+            continue
         assert [key.slot_role for key in served] == \
             [SlotRole.HARD, SlotRole.MODERATE][:len(served)]
         assert len({key.intent for key in served}) == len(served), week.label
@@ -664,9 +696,12 @@ def test_trail_and_ultra_serve_a_threshold_beside_their_hills_from_five_runs(dis
     for phase in phases:
         assert set(_intents(trame, SlotRole.HARD, phase)) == {SessionIntent.HILLS}
         assert set(_intents(trame, SlotRole.MODERATE, phase)) == {SessionIntent.THRESHOLD}
-        assert {week.qualities for week in trame.weeks if week.phase == phase} == {2}
+        assert {week.qualities for week in trame.weeks
+                if week.phase == phase and not week.deload} == {2}
     three = _specific(_runs(3), template, distance=distance)
-    assert not _intents(three, SlotRole.MODERATE, phases[-1]), "one quality under five runs"
+    assert not [key for key in three.keys if key.slot_role == SlotRole.MODERATE
+                and three.week(key.week).phase == phases[-1]
+                and not three.week(key.week).deload], "one quality under five runs"
 
 
 @pytest.mark.parametrize("runs", [3, 4, 5, 6])

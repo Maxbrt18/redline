@@ -13,6 +13,13 @@ from typing import Any
 
 from .vocabulary import EffortKind, EffortTerrain
 
+#: The calibration test a plan's first week carries: its all-out efforts, in metres, run
+#: in one session on the flat, with this many minutes of jogged recovery between them.
+#: Two efforts of 2 to 20 min give the critical speed (`analysis.critical_speed`), the
+#: longer one a recent source for the race estimate.
+TEST_EFFORTS_M = (1200, 3600)
+TEST_RECOVERY_MINUTES = 30
+
 
 @dataclass(frozen=True)
 class Effort:

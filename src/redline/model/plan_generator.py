@@ -114,7 +114,7 @@ REBUILD_WEEKS_MAX = 16
 #: generated from the same inputs, template and catalogue bumps it and writes its line in
 #: `redline.coach.fr.cycle.GENERATIONS`. A preparation written by an older generation asks
 #: for a replan (`redline.model.hypotheses`).
-PLAN_GENERATION = 8
+PLAN_GENERATION = 9
 #: The oldest generation whose weeks the engine still holds to: key sessions served from
 #: session types (generation 1). A version written before it is written anew by the
 #: planner's next pass (`redline.analysis.cycle_choice.regenerated`), and so is a recovery
@@ -564,11 +564,16 @@ def _ordinal(week: str) -> int:
 def serve_week(server: _Server, slots: Sequence[KeySlot], week: Week, *, climbs: bool,
                cut: int = 0, lighter: bool = False) -> list[Key]:
     """The week's key sessions: its qualities in their slots' order, never one intent
-    twice, then its reminder. `lighter` serves the hard one a level lower."""
+    twice, then its reminder. `lighter` serves the hard one a level lower. A deload serves
+    its qualities a level lower, from the slots other than the hard one when the phase has
+    any: the volume and the intensity come down, the runs stay."""
     keys: list[Key] = []
-    for slot in _ordered(slots)[:week.qualities]:
+    ordered = _ordered(slots)
+    if week.deload:
+        ordered = [slot for slot in ordered if slot.role != SlotRole.HARD] or ordered
+    for slot in ordered[:week.qualities]:
         key = server.serve(slot, week, len(keys) + 1, climbs=climbs,
-                           cut=cut + (lighter and slot.role == SlotRole.HARD),
+                           cut=cut + week.deload + (lighter and slot.role == SlotRole.HARD),
                            taken={key.intent for key in keys if key.intent is not None})
         if key is not None:
             keys.append(key)
@@ -722,7 +727,8 @@ def preparation(template: Preparation, goal: Goal, levers: Levers, inputs: Input
         quality = _qualities(template, levers, phase, inputs.runs())
         if inputs.qualities_max is not None:
             quality = min(quality, inputs.qualities_max)
-        qualities.append(min(quality, qualities[-1]) if index in deloads and qualities
+        # A deload serves one quality, short (`serve_week`).
+        qualities.append(min(quality, qualities[-1], 1) if index in deloads and qualities
                          else quality)
     turns = _turns(phases, deloads, qualities,
                    {spec.name: spec.climbs for spec in template.phases}, _returns(inputs))
@@ -871,8 +877,11 @@ def _band(template_pct: Range, held_km: float, band_from_km: float | None = None
     return Range(held_km * template_pct.low / 100, held_km * template_pct.high / 100)
 
 
-def general(template: General, inputs: Inputs, catalogue: SessionTypes) -> Trame:
-    """A block of the general preparation at the template's level."""
+def general(template: General, inputs: Inputs, catalogue: SessionTypes, *,
+            resumes: bool = False) -> Trame:
+    """A block of the general preparation at the template's level. A block that `resumes`
+    after a recovery opens on a week of resumption: the volume it starts from, its long
+    run, easy runs and the reminder only; the climb starts from the week after."""
     held = max(inputs.held_km, inputs.start_km)
     band = _band(template.volume_pct, held, template.band_from_km)
     ramp = template.ramp_max_pct if template.ramp_max_pct is not None else inputs.ramp_max_pct
@@ -889,7 +898,9 @@ def general(template: General, inputs: Inputs, catalogue: SessionTypes) -> Trame
         # climbing to its bottom at the ramp, coming down to its top at once.
         target = (band.high if template.ramp_max_pct is not None
                   else min(max(volume, band.low), band.high))
-        volume = min(target, volume * (1 + ramp / 100)) if target > volume else target
+        resuming = resumes and index == 0
+        if not resuming:
+            volume = min(target, volume * (1 + ramp / 100)) if target > volume else target
         long_run = min(inputs.start_long_km * (1 + inputs.long_step_max_pct / 100) ** index,
                        volume * template.long_run_share_max, long_max)
         # The longest the block lets the long run reach: its cap, or its share of the volume
@@ -898,8 +909,9 @@ def general(template: General, inputs: Inputs, catalogue: SessionTypes) -> Trame
         segment = (_portion(template.long_runs, label, long_run >= ceiling - EPSILON_KM,
                             long_run, index / max(template.block_weeks - 1, 1))
                    if template.long_runs and long_run else None)
-        week = Week(label, PlanPhase.GENERAL, False, _km(volume), _km(long_run), qualities,
-                    segment, strength_week(template.strength))
+        week = Week(label, PlanPhase.GENERAL, False, _km(volume), _km(long_run),
+                    0 if resuming else qualities, None if resuming else segment,
+                    strength_week(template.strength))
         held = bool(weeks) and week.volume_km <= weeks[-1].volume_km
         weeks.append(week)
         keys += serve_week(server, template.slots, week,

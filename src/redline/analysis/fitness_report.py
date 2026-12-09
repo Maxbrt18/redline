@@ -107,7 +107,7 @@ def _calibration_lines(reading: CalibrationReading | None) -> list[str]:
         return []
     found, config = reading.calibration, reading.critical
     if found is None:
-        return [text.NO_CALIBRATION]
+        return [text.NO_CALIBRATION.format(protocol=text.test_protocol(), recovery=effort_model.TEST_RECOVERY_MINUTES)]
     lines = [text.CALIBRATION.format(
         on=found.adopted_on, source=text.CALIBRATION_SOURCES[found.source],
         decided=text.DECIDERS[found.decided_by],
@@ -118,7 +118,8 @@ def _calibration_lines(reading: CalibrationReading | None) -> list[str]:
     lines += _proposal_lines(reading.proposal)
     cs = found.cs_mps
     if cs is None or found.d_prime_m is None or config is None:
-        return [*lines, text.NO_CRITICAL_SPEED]
+        return [*lines, text.NO_CRITICAL_SPEED.format(
+            protocol=text.test_protocol(), recovery=effort_model.TEST_RECOVERY_MINUTES)]
     athlete = instance.load(paths.vault_root())
     refs = calibration.references(found, config, hr_rest=athlete.hr_rest,
                                   hr_max=athlete.hr_max)
@@ -164,7 +165,8 @@ def _estimate_lines(reading: GoalReading | None) -> list[str]:
     found, config = reading.estimate, reading.config
     if found is None:
         lines = [text.NO_ESTIMATE.format(km=text.number(config.min_source_km),
-                                         weeks=config.window_weeks)]
+                                         weeks=config.window_weeks,
+                                         protocol=text.test_protocol())]
     else:
         lines = [text.ESTIMATE.format(time=_clock(found.time_s), low=_clock(found.low_s),
                                       high=_clock(found.high_s), band=found.band_pct,

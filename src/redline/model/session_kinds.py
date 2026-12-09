@@ -60,7 +60,8 @@ KINDS = (
     SessionKind("hike", "hike", planned=True, recorded=True, unplanned=True),
     SessionKind("bike", "bike", planned=True, recorded=True, unplanned=True),
     SessionKind("strength", "strength", planned=True, recorded=True),
-    SessionKind("test", "test", planned=True, recorded=False),
+    SessionKind("test", "run", planned=True, recorded=True, quality=True, repetitions=True,
+                demanding=True),
     SessionKind("rest", "rest", planned=True, recorded=False),
     SessionKind("wake-trace", "reading", planned=False, recorded=True),
     SessionKind("rest-reading", "reading", planned=False, recorded=True),
@@ -77,6 +78,8 @@ RACE_PACE = "race-pace"
 MIXED = "mixed"
 VO2 = "vo2"
 RACE = "race"
+#: The calibration test a plan's first week carries (`efforts.TEST_EFFORTS_M`).
+TEST = "test"
 #: The kind a key session serving an intent is planned and recorded as; an intent
 #: without one is not served as a key session.
 KEY_WORKOUTS = {SessionIntent.FIRST_THRESHOLD: THRESHOLD, SessionIntent.THRESHOLD: THRESHOLD,

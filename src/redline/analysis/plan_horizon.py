@@ -105,7 +105,8 @@ def chain(store: Any, templates: CycleTemplates, catalogue: SessionTypes, today:
             return found
         if origin > end:
             return found
-        trame = generator.general(_general(templates, level), inputs, catalogue)
+        trame = generator.general(_general(templates, level), inputs, catalogue,
+                                  resumes=not found and active.kind == CycleKind.RECOVERY)
         if opens is not None:
             trame = _until(trame, iso_week.shift(opens, -1))
         found.append(Forecast(trame, cause, level))
