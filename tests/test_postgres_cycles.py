@@ -418,6 +418,7 @@ def test_a_first_revision_keeps_its_draft_and_the_vault_projects_the_version(sto
     projector.project_cycle(store, tmp_path)
     note = (tmp_path / "coaching" / "current-plan.md").read_text()
     assert note.startswith("# Plan en cours") and "| 2030-W12 | générale |" in note
+    assert "reps=" not in note and " × " in note, "doses in words, as the Plan screen says"
     monkeypatch.setattr("redline.storage.open_store", lambda actor: store)
     monkeypatch.setattr("sys.argv", ["week-plan", "draft", "--week", "2030-W13"])
     assert week_plan.main() == 0

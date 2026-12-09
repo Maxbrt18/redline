@@ -108,12 +108,17 @@ def _blocks(key: Key, trame: Trame, pacing: Pacing) -> str:
         {"blocks": session_types.payload(key.blocks)}, paced))
 
 
+def keys_line(week: str, trame: Trame, pacing: Pacing) -> str:
+    """A week's key sessions in words, each dose and block at its pace, as the Plan screen
+    renders them."""
+    return "; ".join(_key(key, trame, pacing) for key in trame.keys if key.week == week)
+
+
 def week_line(week: Week, trame: Trame, pacing: Pacing) -> str:
     segment = (text.SEGMENT.format(km=week.segment.km, intensity=_intensity(
         pacing.render(week.segment.intensity, trame, week.label)))
                if week.segment else "")
-    listed = "; ".join(_key(key, trame, pacing) for key in trame.keys
-                       if key.week == week.label)
+    listed = keys_line(week.label, trame, pacing)
     return text.WEEK.format(
         week=week.label, phase=text.PHASES[week.phase], deload=text.DELOAD if week.deload else "",
         volume=week.volume_km,
