@@ -77,6 +77,8 @@ class Transition:
     level: GeneralLevel | None = None
     #: The race a recovery follows.
     race: Race | None = None
+    #: The last week a rebuild may hold (`rebuild_until`).
+    until: str | None = None
 
 
 def _recovery_weeks(templates: CycleTemplates, race: Race) -> int | None:
@@ -111,6 +113,21 @@ def general_after(templates: CycleTemplates) -> Transition:
     return _general(templates)
 
 
+def rebuild_until(races: Sequence[Race], templates: CycleTemplates,
+                  today: dt.date) -> str | None:
+    """The last week a rebuild may hold: the week before the taper of the goal ahead, so
+    that its preparation keeps a whole taper; None without a goal its templates serve."""
+    goal = next((race for race in races if race.priority == RacePriority.A
+                 and race.state == RaceState.ACTIVE and race.on >= today
+                 and race.goal is not None), None)
+    if goal is None or goal.goal is None:
+        return None
+    template = templates.preparation_for(goal.goal.distance_km, goal.goal.terrain)
+    if template is None:
+        return None
+    return iso_week.shift(iso_week.of(goal.on), -template.taper_weeks)
+
+
 def next_cycle(active: CycleVersion | None, races: Sequence[Race], breaks: Sequence[Break],
                standing: Standing, today: dt.date, templates: CycleTemplates, *,
                first: bool = False, sore: bool = False,
@@ -133,7 +150,11 @@ def next_cycle(active: CycleVersion | None, races: Sequence[Race], breaks: Seque
             return _general(templates)
         return None
     if broken or (standing.under_floor and active.kind != CycleKind.RECOVERY):
-        return Transition(CycleKind.REBUILD, CycleCause.TRANSITION)
+        until = rebuild_until(races, templates, today)
+        if until is not None and until <= iso_week.of(today):
+            # The goal's taper has begun: a rebuild would hold none of its weeks.
+            return None
+        return Transition(CycleKind.REBUILD, CycleCause.TRANSITION, until=until)
     if active.kind == CycleKind.PREPARATION:
         race = next((race for race in races if race.key == active.race_key), None)
         if race is not None and race.state in RECOVERED_FROM:
@@ -229,5 +250,5 @@ def trame(transition: Transition, templates: CycleTemplates, inputs: Inputs,
             return generator.recovery_extension(recovery, inputs)
         return generator.recovery(recovery, inputs)
     if transition.kind == CycleKind.REBUILD:
-        return generator.rebuild(templates.rebuild, inputs)
+        return generator.rebuild(templates.rebuild, inputs, transition.until)
     raise ValueError(f"a {transition.kind} is never entered by a transition")

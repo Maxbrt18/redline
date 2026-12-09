@@ -1482,16 +1482,19 @@ def _longest_run(sessions: list[dict]) -> float:
 
 def week_rises(previous_week: dict | None, revision: dict) -> list[str]:
     """What the first revision of a week raises against the last revision of the week
-    before: its volume target, its longest run, its count of demanding sessions. Without a
-    week before, nothing is compared."""
+    before: its volume target, its longest run, its count of demanding sessions. The week
+    before is read with its race, the load it carried (`expected_km`): its race counts in
+    its volume and as its longest run. Without a week before, nothing is compared."""
     if previous_week is None:
         return []
     before, now = _live(previous_week.get("sessions") or []), _live(revision.get("sessions") or [])
     rises = []
-    volume, held = revision.get("volume_target_km"), previous_week.get("volume_target_km")
-    if volume is not None and held is not None and float(volume) > float(held):
+    volume, held = revision.get("volume_target_km"), expected_km(previous_week)
+    if volume is not None and held is not None and float(volume) > held:
         rises.append(f"volume_target_km: {held:g} -> {volume:g} km")
-    longest, held_longest = _longest_run(now), _longest_run(before)
+    raced = max((float(session.get("distance_target_km") or 0) for session in before
+                 if session.get("workout") == session_kinds.RACE), default=0.0)
+    longest, held_longest = _longest_run(now), max(_longest_run(before), raced)
     if longest > held_longest:
         rises.append(f"long run: {held_longest:g} -> {longest:g} km")
     demanding = sum(1 for session in now if session.get("demanding"))

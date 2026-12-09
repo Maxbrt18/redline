@@ -99,7 +99,9 @@ def chain(store: Any, templates: CycleTemplates, catalogue: SessionTypes, today:
             slug = CANDIDATE if CANDIDATE in levers else next(iter(levers))
             trame = generator.preparation(template, cycle_inputs.goal(goal), levers[slug],
                                           inputs, catalogue, candidate=slug)
-            found.append(Forecast(trame, CycleCause.CREATE, race_key=goal.key))
+            # A preparation with no week left before its race is not forecast.
+            if trame.weeks:
+                found.append(Forecast(trame, CycleCause.CREATE, race_key=goal.key))
             return found
         if origin > end:
             return found

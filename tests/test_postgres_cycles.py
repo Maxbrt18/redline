@@ -216,6 +216,19 @@ def test_a_week_is_held_by_the_version_whose_trame_has_it(store):
     assert store.cycle_for_week("2030-W20") is None
 
 
+def test_a_week_a_replaced_version_planned_and_its_replacement_lacks_is_held_by_none(store):
+    first = _apply(store, _general(), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
+    longer = _general()
+    kept = {week.label for week in longer.weeks[:2]}
+    shorter = dataclasses.replace(longer, weeks=longer.weeks[:2], keys=tuple(
+        key for key in longer.keys if key.week in kept))
+    replacing = _apply(store, shorter, CycleCause.REPLAN, level=GeneralLevel.MAINTAIN)
+    assert first.last_week > replacing.last_week == "2030-W13"
+    assert store.cycle_for_week("2030-W13").id == replacing.id
+    assert store.cycle_for_week("2030-W14") is None, (
+        "the replaced version holds no week from the first week of its replacement on")
+
+
 def test_a_session_keeps_the_key_session_it_runs_and_a_revision_its_overrides(store):
     from test_weekly_plan import revision, session
     found = _apply(store, _general(), CycleCause.MIGRATION, level=GeneralLevel.MAINTAIN)
@@ -610,6 +623,26 @@ def test_a_recovery_the_running_engine_has_closed_gives_way_to_the_general(store
     found = store.active_cycle()
     assert found.kind == CycleKind.GENERAL and found.cycle_key != old.cycle_key
     assert (found.cause, found.trame.weeks[0].label) == (CycleCause.TRANSITION, "2030-W12")
+
+
+def test_a_forecast_that_fails_leaves_the_transition_written_before_it(store, monkeypatch,
+                                                                       caplog):
+    from redline.storage.repository.cycles import Cycles
+    written = Cycles.forecast_cycles_in
+
+    def failing(self, connection, chain, anchor, **kwargs):
+        written(self, connection, chain, anchor, **kwargs)
+        raise IndexError("a forecast without a week")
+
+    monkeypatch.setattr(Cycles, "forecast_cycles_in", failing)
+    _ran(store)
+    old = _apply(store, _older_recovery(3, "2030-W10"), CycleCause.TRANSITION, race_key="long")
+    PostgresStateStore(store.database).materialize_intelligence(NOW)
+    found = store.active_cycle()
+    assert found.kind == CycleKind.GENERAL and found.cycle_key != old.cycle_key, (
+        "the transition stands")
+    assert store.forecasts() == [], "what the forecast wrote is rolled back with it"
+    assert "could not be written" in caplog.text
 
 
 def _forecast(store, chain, anchor="a"):

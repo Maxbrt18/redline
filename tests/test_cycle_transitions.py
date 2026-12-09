@@ -144,6 +144,34 @@ def test_a_break_or_a_start_under_the_floor_calls_for_a_rebuild():
         "a rebuild is not started again, nor left during the break"
 
 
+def _goal(on: dt.date) -> race_model.Race:
+    return race_model.from_row({"deadline_key": "half", "kind": "race", "priority": "a",
+                                "race_state": "active", "status": "scheduled", "due_on": on,
+                                "context": {"distance_km": 21.1, "terrain": "road"}})
+
+
+def test_a_rebuild_ahead_of_a_goal_ends_the_week_before_its_taper():
+    taper_weeks = TEMPLATES.preparation_for(21.1, RaceTerrain.ROAD).taper_weeks
+    goal = _goal(TODAY + dt.timedelta(weeks=6))
+    before_taper = iso_week.shift(iso_week.of(goal.on), -taper_weeks)
+    preparation = version(CycleKind.PREPARATION, race_key="half")
+    found = following(preparation, [goal], standing=Standing(20, 20, 25))
+    assert found == Transition(CycleKind.REBUILD, CycleCause.TRANSITION, until=before_taper)
+    far = generator.Inputs(NEXT, 20, 8, 70, 10, 10)
+    trame = cycle_transitions.trame(found, TEMPLATES, far, CATALOGUE)
+    assert generator.rebuild(TEMPLATES.rebuild, far).weeks[-1].label > before_taper, (
+        "uncut, the way back from 35 to 70 km runs into the taper")
+    assert trame.weeks[-1].label == before_taper, "cut, the preparation keeps a whole taper"
+    assert following(version(CycleKind.GENERAL), standing=Standing(20, 20, 25)).until is None, (
+        "without a goal, a rebuild runs its course")
+
+
+def test_no_rebuild_starts_once_the_goal_s_taper_has_begun():
+    goal = _goal(TODAY + dt.timedelta(days=4))
+    preparation = version(CycleKind.PREPARATION, race_key="half")
+    assert following(preparation, [goal], standing=Standing(20, 20, 25)) is None
+
+
 def test_each_transition_has_its_trame_and_a_preparation_is_never_entered_by_one():
     assert cycle_transitions.trame(Transition(CycleKind.GENERAL, CycleCause.TRANSITION),
                                    TEMPLATES, INPUTS, CATALOGUE).template == GeneralLevel.MAINTAIN
