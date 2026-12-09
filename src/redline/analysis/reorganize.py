@@ -12,7 +12,8 @@ Filters (a variant breaking one is never shown):
   - the sessions stay in their week, nothing goes before today, what is settled stays;
   - per day, at most `runs_per_day` runs and `sessions_per_day` sessions;
   - the athlete's days: closed, short (minutes), easy only, a group to run with;
-  - never two hard days in a row, a demanding other sport included;
+  - never two hard days in a row, a demanding other sport included, nor beside the
+    demanding sessions of the week before's last day or the week after's first;
   - where the strength program lets a strength session go (`program.Placement`): its
     gaps by kind, never on the eve of a demanding day, only beside the sessions it may
     share a day with;
@@ -47,9 +48,9 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from enum import StrEnum
 
-from redline.model import session_kinds
+from redline.model import iso_week, session_kinds
 from redline.model.program import FREE, Placed, Placement, Program
-from redline.model.vocabulary import DayKind, GroupPace, SessionPriority, SlotRole
+from redline.model.vocabulary import DayKind, GroupPace, SessionPriority, SessionStatus, SlotRole
 from redline.model.week_days import Request
 
 #: A session fits a group when it runs this close to the group's duration.
@@ -210,6 +211,8 @@ class _Week:
     fixed: list[Item]
     rest_days: frozenset[dt.date]
     no_earlier: bool
+    #: The days just outside the week that hold a demanding session.
+    neighbours: frozenset[dt.date] = frozenset()
 
     def open_days(self) -> list[dt.date]:
         return [date for date in self.dates if date >= self.today]
@@ -237,7 +240,20 @@ def _hard_days(placed: dict[str, dt.date], by_id: dict[str, Item], week: _Week) 
     days = {date for item_id, date in placed.items() if by_id[item_id].demanding}
     days |= {item.home for item in week.fixed if item.demanding}
     days |= {date for date, day in week.request.days.items() if day.hard}
+    days |= week.neighbours
     return sorted(days)
+
+
+def neighbours(week: str, before: list[dict], after: list[dict]) -> frozenset[dt.date]:
+    """The days next to `week` that hold a demanding session: the last day of the week
+    before, from its live sessions `before`, and the first day of the week after, from
+    `after`. A long run on Sunday makes Monday the day after a hard day."""
+    dates = iso_week.dates(week)
+    edges = {(dates[0] - dt.timedelta(days=1)).isoformat(),
+             (dates[-1] + dt.timedelta(days=1)).isoformat()}
+    return frozenset(dt.date.fromisoformat(session["date"]) for session in [*before, *after]
+                     if session.get("demanding") and session.get("date") in edges
+                     and session.get("status") != SessionStatus.CANCELLED)
 
 
 def _consecutive(days: list[dt.date]) -> bool:
@@ -481,18 +497,20 @@ def _search(items_: list[Item], week: _Week, pins: dict[str, dt.date]) -> list[t
 
 def reorganise(sessions: list[Item], dates: tuple[dt.date, ...], today: dt.date,
                request: Request, rules: Rules, rest_days: frozenset[dt.date] = frozenset(),
-               settled: frozenset[str] = frozenset()) -> Outcome:
+               settled: frozenset[str] = frozenset(),
+               beside: frozenset[dt.date] = frozenset()) -> Outcome:
     """The variants of the week, best first. `settled` names the sessions that happened
-    or were cancelled: they keep their day and count as such."""
+    or were cancelled: they keep their day and count as such; `beside`, the hard days
+    just outside the week (`neighbours`)."""
     fixed = [item for item in sessions if item.id in settled or item.home < today]
     movable = [item for item in sessions if item not in fixed]
-    week = _Week(dates, today, request, rules, fixed, rest_days, rules.pain_signal)
+    week = _Week(dates, today, request, rules, fixed, rest_days, rules.pain_signal, beside)
     by_id = {item.id: item for item in sessions}
     found = _search(movable, week, request.pins)
     held_back: tuple[str, ...] = ()
     if rules.pain_signal:
-        free = _search(movable, _Week(dates, today, request, rules, fixed, rest_days, False),
-                       request.pins)
+        free = _search(movable, _Week(dates, today, request, rules, fixed, rest_days, False,
+                                      beside), request.pins)
         if free:
             best = min(free, key=lambda pair: pair[0])[1]
             held_back = tuple(move.session for move in best.moves

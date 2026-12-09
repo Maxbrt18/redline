@@ -138,6 +138,9 @@ class Frame:
     #: The shortest easy run the draft writes, in km: the rulebook's minutes at the easy
     #: pace.
     easy_min_km: float = 0.0
+    #: The demanding days just outside the week (`reorganize.neighbours`): the search
+    #: keeps a hard session off the day after the week before's long run.
+    beside: frozenset[dt.date] = frozenset()
 
     @property
     def serves_strength(self) -> bool:
@@ -423,7 +426,8 @@ def _placed(frame: Frame, sessions: list[dict]) -> tuple[list[dict], list[dict]]
             if session["workout"] == session_kinds.RACE}
     request = replace(frame.request, pins={**frame.request.pins, **pins})
     found = reorganize.reorganise(searched, iso_week.dates(frame.week),
-                                  iso_week.monday(frame.week), request, frame.rules)
+                                  iso_week.monday(frame.week), request, frame.rules,
+                                  beside=frame.beside)
     if not found.variants:
         return sessions, []
     best = found.variants[0]
@@ -510,7 +514,12 @@ EASY_RUNS = 2
 
 def _previous(store: Any, week: str) -> list[dict]:
     """The live sessions of the week before's active revision."""
-    plan = store.load_plan(iso_week.shift(week, -1))
+    return live(store, iso_week.shift(week, -1))
+
+
+def live(store: Any, week: str) -> list[dict]:
+    """The live sessions of `week`'s active revision; none before it is written."""
+    plan = store.load_plan(week)
     if plan is None:
         return []
     return [session for session in active(plan)["sessions"]
@@ -608,4 +617,5 @@ def frame(store: Any, week: str, today: dt.date,
         _work_paces(version.keys_of(week), version.trame, pacing),
         _segment_pace(pacing, version.trame, week), until, last, back, tuple(holds),
         parameters.easy_min_minutes * 60 / (version.trame.hypotheses.easy_pace_s
-                                            or DEFAULT_PACE_S))
+                                            or DEFAULT_PACE_S),
+        reorganize.neighbours(week, before, live(store, iso_week.shift(week, 1))))

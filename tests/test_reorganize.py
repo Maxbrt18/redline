@@ -683,3 +683,19 @@ def test_the_last_strength_session_goes_before_an_earlier_one():
     items = [i for i in week_items() if i.workout != "easy"]
     best = solve(closed, rules=PRUDENT, items=items, today=0).variants[0]
     assert best.dropped == ("fri-strength",)
+
+
+def test_a_hard_session_stays_off_the_day_after_the_week_before_s_long_run():
+    items = [item("mon-threshold", "threshold", 0, 60, effort=6.5),
+             item("wed-easy", "easy", 2, 50), item("sun-long", "long", 6, 120, effort=4.5)]
+    request = week_days.parse({"days": [], "pins": []}, WEEK)
+    alone = reorganize.reorganise(items, DATES, day(0), request, RULES)
+    assert placed(alone.variants[0])["mon-threshold"] == day(0), "nothing outside the week"
+    sunday = (day(0) - dt.timedelta(days=1)).isoformat()
+    beside = reorganize.neighbours(WEEK, [{"date": sunday, "demanding": True,
+                                           "status": "planned"}], [])
+    assert beside == frozenset({day(-1)})
+    after = reorganize.reorganise(items, DATES, day(0), request, RULES, beside=beside)
+    assert all(placed(variant)["mon-threshold"] != day(0) for variant in after.variants)
+    cancelled = [{"date": sunday, "demanding": True, "status": "cancelled"}]
+    assert reorganize.neighbours(WEEK, cancelled, []) == frozenset()
