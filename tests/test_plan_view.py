@@ -89,7 +89,7 @@ def test_a_key_session_served_in_blocks_shows_each_segment_at_its_pace(half):
 def test_a_week_shows_the_portion_its_long_run_ends_on(half):
     pacing = Pacing(References(critical_speed_mps=4.0, first_threshold_mps=3.3,
                                goal_speed_mps=3.9), cycle_templates.load(TEST_VAULT), CATALOGUE)
-    shown = [plan_view._week(week, half, pacing, "2026-W42", set(), [], "draft") for week in half.weeks]
+    shown = [plan_view._week(week, half, pacing, "2026-W42", {}, [], "draft") for week in half.weeks]
     worked = [week for week in shown if week["segment_km"] is not None]
     assert worked and all(week["segment_domain"] in ("goal_pace", "first_threshold")
                           for week in worked)
@@ -102,5 +102,5 @@ def test_the_race_week_expects_its_trame_volume_and_the_race(half):
     pacing = Pacing(References(critical_speed_mps=4.0), cycle_templates.load(TEST_VAULT),
                     CATALOGUE)
     race_week = half.weeks[-1]
-    shown = plan_view._week(race_week, half, pacing, "2026-W42", set(), [], "draft", 21.1)
+    shown = plan_view._week(race_week, half, pacing, "2026-W42", {}, [], "draft", 21.1)
     assert shown["volume_km"] == round(race_week.volume_km + 21.1, 1)

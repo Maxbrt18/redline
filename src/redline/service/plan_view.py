@@ -30,6 +30,7 @@ from redline.model.intensity import Rendered
 from redline.model.pacing import Pacing
 from redline.model.plan_generator import Key, Trame, Week
 from redline.model.vocabulary import CycleKind, KeyRole, PlanPhase
+from redline.model.weekly_plan import active
 
 #: The weeks from the current one whose written program the screen points to.
 DETAILED_WEEKS = 3
@@ -99,12 +100,14 @@ def _on_trame(planned: float, done: float, tolerance_pct: int) -> bool | None:
 
 
 def _week(week: Week, trame: Trame, pacing: Pacing, current: str,
-          written: set[str], rows: list[ledger.Row], certainty: str,
+          written: Mapping[str, float | None], rows: list[ledger.Row], certainty: str,
           race_km: float = 0.0) -> views.PlanWeek:
     """`race_km`: the race the week runs, which its trame volume leaves aside, as the taper
-    does, and which the km it ran include."""
+    does, and which the km it ran include. `written`: the volume each written week's
+    program targets, which stands for the trame's line once the week is written."""
     state = "done" if week.label < current else "current" if week.label == current else "upcoming"
-    volume = round(week.volume_km + race_km, 1)
+    target = written.get(week.label)
+    volume = round((week.volume_km if target is None else target) + race_km, 1)
     sure = ("written" if week.label in written or state == "done" else "draft"
             if certainty == "draft" else certainty)
     done = None if state == "upcoming" else _done_km(rows, week.label)
@@ -192,8 +195,11 @@ class _Reading:
 
     def __init__(self, ops: Any, today: dt.date) -> None:
         self.current = iso_week.of(today)
-        near = {iso_week.shift(self.current, offset) for offset in range(DETAILED_WEEKS)}
-        self.written = {label for label in near if ops.load_plan(label) is not None}
+        near = [iso_week.shift(self.current, offset) for offset in range(DETAILED_WEEKS)]
+        plans = {label: ops.load_plan(label) for label in near}
+        self.written: dict[str, float | None] = {
+            label: active(plan).get("volume_target_km")
+            for label, plan in plans.items() if plan is not None}
         goal = race_model.active_goal(ops)
         self.pacing = cycle_report.pacing(ops, goal.goal if goal is not None else None)
         self.rows = ledger.parse_ledger(ops)
@@ -203,7 +209,7 @@ class _Reading:
               before: str | None = None) -> list[views.PlanWeek]:
         """The version's weeks, up to `before`: the first week of a version that replaces
         it."""
-        written = self.written if certainty == "draft" else set()
+        written = self.written if certainty == "draft" else {}
         race = next((race for race in self.races if race.key == version.race_key
                      and race.state in taper.TAPERED), None) if version.race_key else None
         return [_week(week, version.trame, self.pacing, self.current, written, self.rows,

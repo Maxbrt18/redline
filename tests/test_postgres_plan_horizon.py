@@ -103,3 +103,15 @@ def test_a_version_taken_to_start_later_opens_the_horizon_the_cycle_in_force_sto
     assert {week["certainty"] for week in shown["horizon"][0]["weeks"]} == {"draft"}
     later = plan_view.view(store, dt.date(2030, 4, 2), NOW)
     assert later["cycle"]["weeks"][0]["week"] == "2030-W14"
+
+
+def test_a_written_week_shows_the_volume_its_program_targets(store):
+    from test_weekly_plan import revision, session
+    _apply(store, _general("2030-W12"), CycleCause.MIGRATION)
+    store.append_plan_revision("2030-W13", revision(
+        computed_at="2030-03-17T19:10:00+01:00", volume_target_km=21.5,
+        sessions=[session("w13-mar-ef", date="2030-03-26")]))
+    weeks = {week["week"]: week for week in plan_view.view(store, TODAY, NOW)["cycle"]["weeks"]}
+    assert (weeks["2030-W13"]["volume_km"], weeks["2030-W13"]["written"]) == (21.5, True)
+    trame = {week.label: week.volume_km for week in _general("2030-W12").weeks}
+    assert weeks["2030-W14"]["volume_km"] == trame["2030-W14"], "unwritten: the trame's line"
