@@ -90,6 +90,15 @@ def test_an_illness_in_a_preparation_leaves_the_planner_s_cycle_pass_whole(simul
     assert "I21" not in sim.violated(), _report(sim, {"I21"})
 
 
+@pytest.mark.xfail(strict=True, raises=AssertionError,
+                   reason="the week after a race is stored without the race, so the engine's "
+                          "draft of the next week is an increase its own gate blocks: no plan "
+                          "on Monday")
+def test_the_week_after_a_race_has_a_plan_on_monday(simulated):
+    sim = simulated("beginner-3", RACE_WEEKS)
+    shown = {"I2", "I21"}
+    assert not sim.violated() & shown, _report(sim, shown)
+
 
 @pytest.mark.campaign
 @pytest.mark.parametrize("slug", [profile.slug for profile in PROFILES])
