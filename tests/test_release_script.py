@@ -218,7 +218,9 @@ def test_a_failed_release_puts_the_previous_declarations_back(site, tmp_path):
 
 def _migrating(site) -> str:
     site.env["MIGRATOR_DATABASE_URL"] = "postgresql+psycopg://migrator@/redline"
-    return _commit(site.origin, "third", {"migrations/0002.py": ""})
+    third = _commit(site.origin, "third", {"migrations/0002.py": ""})
+    _git(site.checkout, "fetch", "-q", "origin")  # `serves` reads the commit's trees
+    return third
 
 
 def test_a_migration_that_fails_whole_puts_the_previous_commit_back(site):
@@ -248,3 +250,16 @@ def test_a_migration_without_a_readable_revision_stops_before_anything_moves(sit
     assert "cannot be read" in done.stderr
     assert site.head() == site.first
     assert "upgrade" not in site.log.read_text()
+
+
+def test_a_rollback_across_a_migration_is_refused(site):
+    third = _migrating(site)
+    site.serves(third)
+    assert site.run(third).returncode == 0
+    stops = site.log.read_text().count("systemctl stop")
+
+    back = site.run("--rollback")
+    assert back.returncode == 1
+    assert "downgrade the schema with the current code first" in back.stderr
+    assert site.head() == third
+    assert site.log.read_text().count("systemctl stop") == stops

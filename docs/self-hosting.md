@@ -103,6 +103,11 @@ most ten seconds for a lock), so the previous commit goes back too. Once a migra
 moved the schema it does not: the schema belongs to the new code, and the script says
 which revision to downgrade to by hand. A rollback across a migration is refused for the
 same reason.
+
+**A rollback is a release.** The previous code must read today's data, and a downgrade
+can put back a value that code no longer reads: going back from a release that changed a
+vocabulary can bring back the very failure that release fixed. Rehearse a rollback like a
+release, on a copy of production, and prefer a small fix forward when one exists.
 Overrides (`REDLINE_CHECKOUT`, `REDLINE_VENV`, `REDLINE_VAULT`, `REDLINE_EXTRAS`…) are at
 the top of the script; it targets this systemd layout, not Compose.
 
