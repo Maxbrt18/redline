@@ -135,6 +135,10 @@ struct DayHead: View {
                         .compactMap { $0 }.joined(separator: ", "))
                         .textRole(.secondary)
                         .foregroundStyle(Palette.muted)
+                    // A session in blocks reads each block at its pace, as on the Plan tab.
+                    ForEach(PlanWords.blockLines(of: key), id: \.self) { line in
+                        Text(line).textRole(.secondary).foregroundStyle(Palette.muted)
+                    }
                 }
                 .padding(.top, Space.xs)
                 .accessibilityElement(children: .combine)
