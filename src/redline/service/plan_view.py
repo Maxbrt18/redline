@@ -19,6 +19,7 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 from redline.analysis import cycle_report, ledger, taper, weekly_draft
@@ -30,7 +31,8 @@ from redline.model.intensity import Rendered
 from redline.model.pacing import Pacing
 from redline.model.plan_generator import Key, Trame, Week
 from redline.model.prescription import Effort
-from redline.model.vocabulary import CycleKind, KeyRole, PlanPhase
+from redline.model.progression import Dose
+from redline.model.vocabulary import CycleKind, KeyRole, PlanPhase, SessionStatus
 from redline.model.weekly_plan import active
 
 #: The weeks from the current one whose written program the screen points to.
@@ -101,13 +103,14 @@ def _on_trame(planned: float, done: float, tolerance_pct: int) -> bool | None:
 
 
 def _week(week: Week, trame: Trame, pacing: Pacing, current: str,
-          written: Mapping[str, float | None], rows: list[ledger.Row], certainty: str,
+          written: Mapping[str, dict], rows: list[ledger.Row], certainty: str,
           race_km: float = 0.0) -> views.PlanWeek:
     """`race_km`: the race the week runs, which its trame volume leaves aside, as the taper
-    does, and which the km it ran include. `written`: the volume each written week's
-    program targets, which stands for the trame's line once the week is written."""
+    does, and which the km it ran include. `written`: each written week's active revision,
+    whose volume target and key sessions stand for the trame's once the week is written."""
     state = "done" if week.label < current else "current" if week.label == current else "upcoming"
-    target = written.get(week.label)
+    revision = written.get(week.label)
+    target = revision.get("volume_target_km") if revision is not None else None
     volume = round((week.volume_km if target is None else target) + race_km, 1)
     sure = ("written" if week.label in written or state == "done" else "draft"
             if certainty == "draft" else certainty)
@@ -126,10 +129,27 @@ def _week(week: Week, trame: Trame, pacing: Pacing, current: str,
             "segment_rising": bool(week.segment and week.segment.rising),
             "segment_pace_s": (_band(pacing.render(week.segment.intensity, trame, week.label))
                                if week.segment is not None else None),
-            "keys": [_key(key, trame, pacing) for key in trame.keys
+            "keys": [_key(_as_written(key, revision), trame, pacing) for key in trame.keys
                      if key.week == week.label],
             "state": _slug(state), "written": week.label in written,
             "certainty": _slug(sure)}
+
+
+def _as_written(key: Key, revision: dict | None) -> Key:
+    """The key session as the written program runs it: the blocks or the repetitions the
+    progression kept for the week, which may stand a level below the trame's."""
+    session = next((session for session in (revision or {}).get("sessions") or []
+                    if session.get("key_position") == key.position
+                    and session.get("status") != SessionStatus.CANCELLED), None)
+    if session is None:
+        return key
+    if session.get("blocks"):
+        return replace(key, blocks=session_types.blocks_of(session["blocks"]), dose=None)
+    if session.get("reps") is not None and key.dose is not None:
+        return replace(key, dose=Dose(tuple(
+            (name, float(session[name]) if session.get(name) is not None else value)
+            for name, value in key.dose.values)))
+    return key
 
 
 def key_place(trame: Trame, week: str, position: int) -> tuple[Key, PlanPhase, int, int] | None:
@@ -210,9 +230,8 @@ class _Reading:
         self.current = iso_week.of(today)
         near = [iso_week.shift(self.current, offset) for offset in range(DETAILED_WEEKS)]
         plans = {label: ops.load_plan(label) for label in near}
-        self.written: dict[str, float | None] = {
-            label: active(plan).get("volume_target_km")
-            for label, plan in plans.items() if plan is not None}
+        self.written: dict[str, dict] = {label: active(plan)
+                                         for label, plan in plans.items() if plan is not None}
         goal = race_model.active_goal(ops)
         self.pacing = cycle_report.pacing(ops, goal.goal if goal is not None else None)
         self.rows = ledger.parse_ledger(ops)
