@@ -165,6 +165,9 @@ def test_a_key_session_served_in_blocks_lists_its_blocks_each_at_its_pace():
     calibrated = Pacing(References(critical_speed_mps=4.0), TEMPLATES, CATALOGUE)
     line = cycle_report._key(key, general, calibrated)
     assert "8 min à 4:32–4:46/km, récup 2 min trot · 3 × (3 min à 4:18–4:29/km" in line
+    assert line.count("/km") == line.count("km à") + line.count("min à"), \
+        "each block at its pace, the session's not said again"
+    assert not line.endswith(";")
     blind = cycle_report._key(key, general, Pacing(References(), TEMPLATES, CATALOGUE))
     assert "8 min à l'effort de sa durée" in blind, "the effort in words before a calibration"
 
@@ -188,3 +191,11 @@ def test_without_a_goal_time_the_goal_pace_is_the_calibration_s_estimate_over_it
     assert cycle_report.goal_speed(timed, found) == pytest.approx(21100 / 5400), "a time first"
     assert cycle_report.goal_speed(half, None) is None
     assert cycle_report.goal_speed(None, found) is None
+
+
+def test_an_effort_band_of_one_value_is_said_once():
+    from redline.model.cycle_templates import Range
+    from redline.model.intensity import Rendered
+    from redline.model.vocabulary import IntensityRef
+    assert cycle_report._intensity(Rendered(IntensityRef.RPE, rpe=Range(8, 8))) == "RPE 8"
+    assert cycle_report._intensity(Rendered(IntensityRef.RPE, rpe=Range(7, 8))) == "RPE 7–8"

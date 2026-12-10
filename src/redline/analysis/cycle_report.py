@@ -63,9 +63,11 @@ def _dose(dose: Dose | None) -> str:
 def _intensity(rendered: Rendered | None) -> str:
     if rendered is None:
         return ""
-    rpe = (text.RPE.format(low=text.number(rendered.rpe.low),
-                           high=text.number(rendered.rpe.high))
-           if rendered.rpe is not None else None)
+    rpe = None
+    if rendered.rpe is not None:
+        low, high = text.number(rendered.rpe.low), text.number(rendered.rpe.high)
+        rpe = text.RPE_ONE.format(value=low) if low == high else text.RPE.format(low=low,
+                                                                              high=high)
     if rendered.pace_s is not None:
         pace = text.PACE.format(fast=_clock(rendered.pace_s.high),
                                 slow=_clock(rendered.pace_s.low))
@@ -84,15 +86,22 @@ def _key(key: Key, trame: Trame, pacing: Pacing) -> str:
     if key.role == KeyRole.FIRST:
         return text.FIRST.format(position=key.position,
                                  label=transitions.label(key.transition or ""))
+    rendered = pacing.key(key, trame)
+    if key.blocks is None:
+        dose, intensity = _dose(key.dose), _intensity(rendered)
+    elif rendered is not None and rendered.pace_s is not None:
+        # Each block carries its own pace: the session's is not said twice.
+        dose, intensity = _blocks(key, trame, pacing), ""
+    else:
+        dose, intensity = (text.BLOCKS.format(blocks=_blocks(key, trame, pacing)),
+                           _intensity(rendered))
     return text.KEY.format(position=key.position,
                            role=text.FLAGSHIP if key.role == KeyRole.FLAGSHIP else "",
                            workout=key.workout if key.session_type is None else
                            text.TYPED.format(workout=key.workout, type=key.session_type,
                                              level=key.level,
                                              slot=text.SLOT_ROLES.get(str(key.slot_role), "")),
-                           dose=_dose(key.dose) if key.blocks is None else
-                           text.BLOCKS.format(blocks=_blocks(key, trame, pacing)),
-                           intensity=_intensity(pacing.key(key, trame))).strip()
+                           dose=dose, intensity=intensity).strip()
 
 
 def _blocks(key: Key, trame: Trame, pacing: Pacing) -> str:

@@ -67,6 +67,7 @@ BLOCKS = "{blocks} ;"
 BLOCKS_JOINED = " · "
 PACE = "à {fast}–{slow}/km"
 RPE = "RPE {low}–{high}"
+RPE_ONE = "RPE {value}"
 #: A pace with the effort the session type aims at next to it.
 PACE_AND_RPE = "{pace}, {rpe}"
 HEART_RATE = "FC {low}–{high}"
