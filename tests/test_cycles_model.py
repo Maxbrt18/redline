@@ -149,3 +149,7 @@ def test_a_general_block_a_preparation_may_cut_is_announced_up_to_its_earliest_s
     assert (cut["weeks"], cut["preparation_from"]) == (2, "2030-W51")
     assert cut["volume_km"] == max(week.volume_km for week in trame.weeks[:2])
     assert cycles.announcement(version, "2031-W10")["preparation_from"] is None, "past its end"
+    first = cycles.announcement(version, "2030-W49")
+    assert (first["weeks"], first["preparation_from"]) == (len(trame.weeks), "2030-W49"), \
+        "a preparation that may start in the block's first week leaves its length a ceiling"
+    assert first["volume_km"] == max(week.volume_km for week in trame.weeks)
