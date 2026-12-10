@@ -20,6 +20,7 @@ from ..schema import (
     conversation_messages,
     conversation_questions,
     observations,
+    proactive_markers,
     turn_commands,
 )
 from ._common import _audit, _jsonable, _uuid
@@ -173,6 +174,7 @@ class TurnCommands(StravaIntake, Strength, Proposals, Days, Cycles):
             commands.BREAK_UPSERT: self._apply_break,
             commands.CYCLE_PROPOSE: self._apply_cycle_propose,
             commands.CYCLE_LEVEL: self._apply_cycle_level,
+            commands.CYCLE_DEFER: self._apply_cycle_defer,
             commands.PREDICTION_UPSERT: self._apply_prediction,
             commands.CORRECTION_REGISTER: self._apply_correction,
             commands.PERMIT_SEAL: self._apply_permit_seal,
@@ -399,6 +401,17 @@ class TurnCommands(StravaIntake, Strength, Proposals, Days, Cycles):
                                         fallen=payload.get("fallen") or (), actor=actor)
         self.offer_cycle_in(connection, version, payload["race"], expires, now)
         return str(version.id)
+
+    def _apply_cycle_defer(self, connection: Connection, payload: dict, actor: str) -> str:
+        """The candidate the coach waits for: a marker the plan review reads, which the
+        purge never removes, and the decision in the audit."""
+        from redline.model import cycle_transitions
+        key = cycle_transitions.deferral_key(payload["race_key"], payload["week"])
+        connection.execute(pg_insert(proactive_markers).values(
+            marker_key=key).on_conflict_do_nothing())
+        _audit(connection, actor, "cycle.deferred", "plan_review", uuid.uuid5(
+            uuid.NAMESPACE_URL, key), payload)
+        return key
 
     def _apply_cycle_level(self, connection: Connection, payload: dict, actor: str) -> str:
         from redline.model import cycles as cycle_model

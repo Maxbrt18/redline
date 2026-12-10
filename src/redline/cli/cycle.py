@@ -11,13 +11,15 @@ paces are rendered from the calibration in force (`redline.analysis.cycle_report
 rulebook's `cycle_proposal_days`, a lower `--peak-km` if chosen: the athlete takes it,
 never the coach. Proposed while the goal's preparation is in force, it is its replanning,
 and carries the hypotheses that fell. `level` writes the general preparation at another level from next week.
-Both carry their typed decision (`--decision`, as a revision's).
+`defer` retains a candidate that starts later: the plan review waits for its first week.
+All three carry their typed decision (`--decision`, as a revision's).
 
     redline cycle show
     redline cycle candidates
     redline cycle candidates --kind general --level progress
     redline cycle propose --candidate balanced --decision '{"by": "judgment", ...}'
     redline cycle level --set progress --decision '{"by": "request", ...}'
+    redline cycle defer --candidate specific --decision '{"by": "judgment", ...}'
 """
 
 from __future__ import annotations
@@ -58,10 +60,13 @@ def main() -> int:
                           help="a peak under the proposed one, in km a week")
     leveled = commands.add_parser("level", help="the general preparation at another level")
     leveled.add_argument("--set", dest="level", required=True, choices=tuple(GeneralLevel))
-    for sub in (proposed, leveled):
+    deferred = commands.add_parser("defer", help="a candidate that starts later, waited for")
+    deferred.add_argument("--candidate", required=True,
+                          help="the candidate's slug, as `cycle candidates` names it")
+    for sub in (proposed, leveled, deferred):
         sub.add_argument("--decision", type=json.loads, required=True,
                          help="JSON: by (rule, judgment, request), rule, alternatives")
-    for sub in (show, listed, proposed, leveled):
+    for sub in (show, listed, proposed, leveled, deferred):
         sub.add_argument("--date", type=dt.date.fromisoformat, default=None,
                          help="reference day YYYY-MM-DD (default: today)")
     args = parser.parse_args()
@@ -69,7 +74,7 @@ def main() -> int:
 
     store = open_store(ACTOR)
     today = args.date or dt.date.today()
-    if args.command in ("propose", "level"):
+    if args.command in ("propose", "level", "defer"):
         print(_write(store, args, today))
         return 0
     if args.command == "show":
@@ -96,7 +101,8 @@ def _decision(value: object) -> dict:
 
 
 def _write(store, args, today: dt.date) -> str:
-    """The proposal or the new level, submitted as the turn's command."""
+    """The proposal, the new level or the candidate waited for, submitted as the turn's
+    command."""
     decision = _decision(args.decision)
     if args.command == "propose":
         days = rulebook.current().parameters.cycle_proposal_days
@@ -110,6 +116,12 @@ def _write(store, args, today: dt.date) -> str:
             "fallen": [str(found) for found in cycle_choice.fallen(store, today, race)]}
         done = text.PROPOSED.format(candidate=args.candidate, race=race.name,
                                     on=expires.date())
+    elif args.command == "defer":
+        week, race = cycle_choice.deferral(store, today, args.candidate)
+        kind, payload = commands.CYCLE_DEFER, {
+            "race_key": race.key, "candidate": args.candidate, "week": week,
+            "decision": decision}
+        done = text.DEFERRED.format(candidate=args.candidate, monday=iso_week.monday(week))
     else:
         trame = cycle_choice.level(store, today, GeneralLevel(args.level))
         kind, payload = commands.CYCLE_LEVEL, {

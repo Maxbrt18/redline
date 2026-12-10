@@ -89,7 +89,7 @@ def test_a_key_session_served_in_blocks_shows_each_segment_at_its_pace(half):
 def test_a_week_shows_the_portion_its_long_run_ends_on(half):
     pacing = Pacing(References(critical_speed_mps=4.0, first_threshold_mps=3.3,
                                goal_speed_mps=3.9), cycle_templates.load(TEST_VAULT), CATALOGUE)
-    shown = [plan_view._week(week, half, pacing, "2026-W42", set(), [], "draft") for week in half.weeks]
+    shown = [plan_view._week(week, half, pacing, "2026-W42", {}, [], "draft") for week in half.weeks]
     worked = [week for week in shown if week["segment_km"] is not None]
     assert worked and all(week["segment_domain"] in ("goal_pace", "first_threshold")
                           for week in worked)
@@ -102,5 +102,48 @@ def test_the_race_week_expects_its_trame_volume_and_the_race(half):
     pacing = Pacing(References(critical_speed_mps=4.0), cycle_templates.load(TEST_VAULT),
                     CATALOGUE)
     race_week = half.weeks[-1]
-    shown = plan_view._week(race_week, half, pacing, "2026-W42", set(), [], "draft", 21.1)
+    shown = plan_view._week(race_week, half, pacing, "2026-W42", {}, [], "draft", 21.1)
     assert shown["volume_km"] == round(race_week.volume_km + 21.1, 1)
+
+
+def test_a_planned_session_in_blocks_reads_each_segment_at_the_pace_of_its_week(half):
+    import types
+    import uuid
+
+    from redline.model import iso_week, session_types
+    from redline.model.cycles import CycleVersion
+    from redline.model.vocabulary import CycleCause, CycleVersionState
+    from redline.service import notebook_board
+    key = next(key for key in half.keys if key.blocks is not None)
+    version = CycleVersion(uuid.uuid4(), uuid.uuid4(), 1, CycleVersionState.ACTIVE, half,
+                           CycleCause.CREATE, None, None, None)
+    keys = plan_view.SessionKeys(types.SimpleNamespace(cycle_for_week=lambda week: version))
+    keys._pacing = Pacing(References(critical_speed_mps=4.0, goal_speed_mps=4.2),
+                          cycle_templates.load(TEST_VAULT), CATALOGUE)
+    session = {"date": iso_week.monday(key.week).isoformat(),
+               "blocks": session_types.payload(key.blocks)}
+    paced = " ".join(notebook_board._planned(session, keys.effort(session)))
+    words = " ".join(notebook_board._planned(session))
+    assert "/km" in paced and "/km" not in words, "the Plan screen's paces, not efforts"
+    assert keys.effort({"date": session["date"]}) is None, "no blocks, nothing to pace"
+
+
+def test_a_written_week_shows_its_key_sessions_as_the_program_runs_them(half):
+    import dataclasses
+
+    from redline.model import session_types
+    key = next(key for key in half.keys if key.blocks is not None)
+    week = half.week(key.week)
+    pacing = Pacing(References(critical_speed_mps=4.0), cycle_templates.load(TEST_VAULT),
+                    CATALOGUE)
+    first = key.blocks[0]
+    kept = session_types.payload((dataclasses.replace(first, repeat=first.repeat + 1),))
+    revision = {"volume_target_km": 20.0, "sessions": [
+        {"key_position": key.position, "status": "planned", "blocks": kept}]}
+    shown = plan_view._week(week, half, pacing, "2026-W42", {key.week: revision}, [], "draft")
+    [written] = [item for item in shown["keys"] if item["position"] == key.position]
+    assert written["blocks"][0]["repeat"] == first.repeat + 1 and shown["volume_km"] == 20.0
+    cancelled = {"sessions": [{**revision["sessions"][0], "status": "cancelled"}]}
+    trame = plan_view._week(week, half, pacing, "2026-W42", {key.week: cancelled}, [], "draft")
+    [held] = [item for item in trame["keys"] if item["position"] == key.position]
+    assert held["blocks"][0]["repeat"] == first.repeat, "a cancelled session leaves the trame's"

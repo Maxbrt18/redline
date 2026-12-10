@@ -64,6 +64,11 @@ def test_the_goal_s_window_is_told_while_another_cycle_is_in_force():
                                     early - dt.timedelta(weeks=2)) is None
     line = cycle_report.window_line(_store(general), TEMPLATES, general, early)
     assert line is not None and "`redline cycle candidates`" in line
+    week = generator.window_start(template, trajectory.RACE_ON)
+    assert f"s'ouvre en {week}" in line, "the Sunday before, it opens"
+    inside = cycle_report.window_line(_store(general), TEMPLATES, general,
+                                      iso_week.monday(week) + dt.timedelta(days=8))
+    assert inside is not None and f"est ouverte depuis {week}" in inside
     store = trajectory.simulate(through=opens).store
     assert cycle_report.window_line(store, TEMPLATES, store.cycle, early) is None, \
         "a preparation in force is the window taken"
@@ -165,5 +170,37 @@ def test_a_key_session_served_in_blocks_lists_its_blocks_each_at_its_pace():
     calibrated = Pacing(References(critical_speed_mps=4.0), TEMPLATES, CATALOGUE)
     line = cycle_report._key(key, general, calibrated)
     assert "8 min à 4:32–4:46/km, récup 2 min trot · 3 × (3 min à 4:18–4:29/km" in line
+    assert line.count("/km") == line.count("km à") + line.count("min à"), \
+        "each block at its pace, the session's not said again"
+    assert not line.endswith(";")
     blind = cycle_report._key(key, general, Pacing(References(), TEMPLATES, CATALOGUE))
     assert "8 min à l'effort de sa durée" in blind, "the effort in words before a calibration"
+
+
+def test_without_a_goal_time_the_goal_pace_is_the_calibration_s_estimate_over_its_distance():
+    from redline.analysis import race_estimate
+    from redline.model import race as race_model
+    from redline.model.calibration import Calibration
+    from redline.model.vocabulary import (
+        CalibrationConfidence,
+        CalibrationSource,
+        Decider,
+        RaceTerrain,
+    )
+    found = Calibration(dt.date(2030, 1, 5), CalibrationConfidence.MEASURED,
+                        CalibrationSource.TEST, (), Decider.RULE, vdot=50.0)
+    half = race_model.Goal(21.1, RaceTerrain.ROAD)
+    assert cycle_report.goal_speed(half, found) == pytest.approx(
+        21100 / race_estimate.time_for(50.0, 21.1))
+    timed = race_model.Goal(21.1, RaceTerrain.ROAD, goal_time_s=5400)
+    assert cycle_report.goal_speed(timed, found) == pytest.approx(21100 / 5400), "a time first"
+    assert cycle_report.goal_speed(half, None) is None
+    assert cycle_report.goal_speed(None, found) is None
+
+
+def test_an_effort_band_of_one_value_is_said_once():
+    from redline.model.cycle_templates import Range
+    from redline.model.intensity import Rendered
+    from redline.model.vocabulary import IntensityRef
+    assert cycle_report._intensity(Rendered(IntensityRef.RPE, rpe=Range(8, 8))) == "RPE 8"
+    assert cycle_report._intensity(Rendered(IntensityRef.RPE, rpe=Range(7, 8))) == "RPE 7–8"

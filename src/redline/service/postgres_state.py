@@ -45,6 +45,7 @@ from redline.model import (
     session_types,
 )
 from redline.model import efforts as effort_model
+from redline.model import plan_generator as generator
 from redline.model import race as race_model
 from redline.model import vocabulary as voc
 from redline.model.errors import RedlineError, StorageError
@@ -994,7 +995,9 @@ class PostgresStateStore(StateStore):
                 race_key=transition.race.key if transition.race is not None else None,
                 actor="intelligence")
             if transition.cause != voc.CycleCause.MIGRATION:
-                created += int(store.announce_cycle_in(connection, version, utc))
+                created += int(store.announce_cycle_in(
+                    connection, version, utc,
+                    PostgresStateStore._preparation_from(store, templates, today)))
         elif before is not None and cycle_choice.stale(before):
             created += PostgresStateStore._regenerate(connection, store, before, today, utc)
         goal = race_model.active_goal(store)
@@ -1006,7 +1009,8 @@ class PostgresStateStore(StateStore):
         proposal_open = store.open_cycle_proposal(utc) is not None
         week = cycle_transitions.review_week(
             active, goal, templates, today, proposal_open=proposal_open, reviewed=reviewed,
-            returned=returned)
+            returned=returned,
+            deferred=PostgresStateStore._deferred(connection, goal.key) if goal else None)
         if week is not None and goal is not None:
             key = prefix + week + (f":{before.id}" if returned and before is not None else "")
             created += int(PostgresProactiveState._enqueue(
@@ -1052,6 +1056,19 @@ class PostgresStateStore(StateStore):
             log.exception("the forecast of the cycles to come could not be written")
 
     @staticmethod
+    def _preparation_from(store: OperationalStore, templates, today: dt.date) -> str | None:
+        """The earliest week a preparation for the goal may start, or None without a goal
+        ahead whose distance a template serves."""
+        goal = race_model.active_goal(store)
+        if goal is None or goal.goal is None or goal.on < today:
+            return None
+        template = templates.preparation_for(goal.goal.distance_km, goal.goal.terrain)
+        if template is None:
+            return None
+        return max(generator.window_start(template, goal.on),
+                   iso_week.shift(iso_week.of(today), 1))
+
+    @staticmethod
     def _regenerate(connection, store: OperationalStore, active, today: dt.date,
                     utc: dt.datetime) -> int:
         """A version older than the engine holds, or a recovery or a rebuild an older engine
@@ -1079,6 +1096,15 @@ class PostgresStateStore(StateStore):
         """A plan review asked, kept in a marker the purge never removes: finished jobs
         are purged, the fact that the review was asked is not. False when it already was."""
         return PostgresStateStore._mark(connection, key)
+
+    @staticmethod
+    def _deferred(connection, goal_key: str) -> str | None:
+        """The first week of the candidate the coach last retained for the goal, or None."""
+        prefix = cycle_transitions.deferral_key(goal_key, "")
+        latest = connection.execute(sa.select(proactive_markers.c.marker_key).where(
+            proactive_markers.c.marker_key.startswith(prefix, autoescape=True)).order_by(
+            proactive_markers.c.created_at.desc()).limit(1)).scalar_one_or_none()
+        return None if latest is None else latest.removeprefix(prefix)
 
     @staticmethod
     def _reviewed(connection, prefix: str) -> bool:

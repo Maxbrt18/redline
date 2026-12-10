@@ -21,6 +21,8 @@ HEADER_RETURN = ("  Niveau d'avant la course : {level} km/sem ; le développemen
 HEADER_GOAL = "  Objectif : course du {on:%d/%m/%Y}, {distance} km."
 HEADER_CALIBRATION = "  Allures rendues depuis la calibration du {on:%d/%m/%Y}."
 NO_CALIBRATION = "  Aucune calibration : les allures attendent un test."
+HEADER_GOAL_ESTIMATED = ("  Pas de temps visé : l'allure objectif est l'allure {distance} km "
+                         "estimée de la calibration.")
 HEADER_TIME = "  Temps disponible : {minutes} min/sem à {pace}/km en footing."
 CANDIDATE = ("Candidat « {candidate} » : spécifique {specific} sem., décharge toutes les "
              "{every} sem., deuxième qualité {second}.")
@@ -65,6 +67,7 @@ BLOCKS = "{blocks} ;"
 BLOCKS_JOINED = " · "
 PACE = "à {fast}–{slow}/km"
 RPE = "RPE {low}–{high}"
+RPE_ONE = "RPE {value}"
 #: A pace with the effort the session type aims at next to it.
 PACE_AND_RPE = "{pace}, {rpe}"
 HEART_RATE = "FC {low}–{high}"
@@ -81,10 +84,15 @@ CAUSES = {"create": "créée pour l'objectif", "replan": "replanifiée",
           "extension": "prolongée", "recovered": "récupération écourtée"}
 NO_WEEK = "  Aucune semaine {week} dans ce cycle."
 NO_CYCLE = "Aucun cycle en cours : le planificateur en met un en place à son prochain passage."
-WINDOW_OPEN = ("La fenêtre de préparation de « {race} » ({on:%d/%m/%Y}) s'ouvre en {week} : "
+WINDOW_OPEN = ("La fenêtre de préparation de « {race} » ({on:%d/%m/%Y}) {opens} : "
                "une revue du plan propose un candidat (`redline cycle candidates`), "
                "l'athlète le prend.")
+#: When the window opens, against the current week.
+WINDOW_OPENS = "s'ouvre en {week}"
+WINDOW_OPENED = "est ouverte depuis {week}"
 UNNAMED_RACE = "l'objectif"
+DEFERRED = ("Candidat « {candidate} » retenu : la revue du plan revient le dimanche qui précède "
+            "le lundi {monday:%d/%m}, sa première semaine, pour le proposer.")
 PROPOSED = ("Candidat « {candidate} » proposé pour « {race} », ouvert jusqu'au {on:%d/%m} : "
             "l'athlète le prend d'un tap, le service lui envoie le résumé.")
 LEVELED = "Préparation générale « {level} » à partir de {week}, annoncée à l'athlète."

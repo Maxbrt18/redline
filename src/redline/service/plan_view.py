@@ -19,6 +19,7 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 from redline.analysis import cycle_report, ledger, taper, weekly_draft
@@ -29,7 +30,10 @@ from redline.model.cycles import CycleVersion
 from redline.model.intensity import Rendered
 from redline.model.pacing import Pacing
 from redline.model.plan_generator import Key, Trame, Week
-from redline.model.vocabulary import CycleKind, KeyRole, PlanPhase
+from redline.model.prescription import Effort
+from redline.model.progression import Dose
+from redline.model.vocabulary import CycleKind, KeyRole, PlanPhase, SessionStatus
+from redline.model.weekly_plan import active
 
 #: The weeks from the current one whose written program the screen points to.
 DETAILED_WEEKS = 3
@@ -99,12 +103,15 @@ def _on_trame(planned: float, done: float, tolerance_pct: int) -> bool | None:
 
 
 def _week(week: Week, trame: Trame, pacing: Pacing, current: str,
-          written: set[str], rows: list[ledger.Row], certainty: str,
+          written: Mapping[str, dict], rows: list[ledger.Row], certainty: str,
           race_km: float = 0.0) -> views.PlanWeek:
     """`race_km`: the race the week runs, which its trame volume leaves aside, as the taper
-    does, and which the km it ran include."""
+    does, and which the km it ran include. `written`: each written week's active revision,
+    whose volume target and key sessions stand for the trame's once the week is written."""
     state = "done" if week.label < current else "current" if week.label == current else "upcoming"
-    volume = round(week.volume_km + race_km, 1)
+    revision = written.get(week.label)
+    target = revision.get("volume_target_km") if revision is not None else None
+    volume = round((week.volume_km if target is None else target) + race_km, 1)
     sure = ("written" if week.label in written or state == "done" else "draft"
             if certainty == "draft" else certainty)
     done = None if state == "upcoming" else _done_km(rows, week.label)
@@ -122,10 +129,27 @@ def _week(week: Week, trame: Trame, pacing: Pacing, current: str,
             "segment_rising": bool(week.segment and week.segment.rising),
             "segment_pace_s": (_band(pacing.render(week.segment.intensity, trame, week.label))
                                if week.segment is not None else None),
-            "keys": [_key(key, trame, pacing) for key in trame.keys
+            "keys": [_key(_as_written(key, revision), trame, pacing) for key in trame.keys
                      if key.week == week.label],
             "state": _slug(state), "written": week.label in written,
             "certainty": _slug(sure)}
+
+
+def _as_written(key: Key, revision: dict | None) -> Key:
+    """The key session as the written program runs it: the blocks or the repetitions the
+    progression kept for the week, which may stand a level below the trame's."""
+    session = next((session for session in (revision or {}).get("sessions") or []
+                    if session.get("key_position") == key.position
+                    and session.get("status") != SessionStatus.CANCELLED), None)
+    if session is None:
+        return key
+    if session.get("blocks"):
+        return replace(key, blocks=session_types.blocks_of(session["blocks"]), dose=None)
+    if session.get("reps") is not None and key.dose is not None:
+        return replace(key, dose=Dose(tuple(
+            (name, float(session[name]) if session.get(name) is not None else value)
+            for name, value in key.dose.values)))
+    return key
 
 
 def key_place(trame: Trame, week: str, position: int) -> tuple[Key, PlanPhase, int, int] | None:
@@ -167,6 +191,18 @@ class SessionKeys:
         return {"key": _key(key, version.trame, self._paced()), "phase": _slug(phase),
                 "rank": rank, "count": count}
 
+    def effort(self, session: Mapping[str, Any]) -> Effort | None:
+        """What renders the segments of a session's blocks at the paces of its week, as the
+        Plan screen does; None for a week no version holds."""
+        if self.ops is None or not session.get("blocks"):
+            return None
+        week = iso_week.of(dt.date.fromisoformat(session["date"]))
+        if week not in self._versions:
+            self._versions[week] = self.ops.cycle_for_week(week)
+        version = self._versions[week]
+        return None if version is None else cycle_report.effort_of(version.trame, week,
+                                                                     self._paced())
+
     def _paced(self) -> Pacing:
         if self._pacing is None:
             goal = race_model.active_goal(self.ops)
@@ -192,8 +228,10 @@ class _Reading:
 
     def __init__(self, ops: Any, today: dt.date) -> None:
         self.current = iso_week.of(today)
-        near = {iso_week.shift(self.current, offset) for offset in range(DETAILED_WEEKS)}
-        self.written = {label for label in near if ops.load_plan(label) is not None}
+        near = [iso_week.shift(self.current, offset) for offset in range(DETAILED_WEEKS)]
+        plans = {label: ops.load_plan(label) for label in near}
+        self.written: dict[str, dict] = {label: active(plan)
+                                         for label, plan in plans.items() if plan is not None}
         goal = race_model.active_goal(ops)
         self.pacing = cycle_report.pacing(ops, goal.goal if goal is not None else None)
         self.rows = ledger.parse_ledger(ops)
@@ -203,7 +241,7 @@ class _Reading:
               before: str | None = None) -> list[views.PlanWeek]:
         """The version's weeks, up to `before`: the first week of a version that replaces
         it."""
-        written = self.written if certainty == "draft" else set()
+        written = self.written if certainty == "draft" else {}
         race = next((race for race in self.races if race.key == version.race_key
                      and race.state in taper.TAPERED), None) if version.race_key else None
         return [_week(week, version.trame, self.pacing, self.current, written, self.rows,

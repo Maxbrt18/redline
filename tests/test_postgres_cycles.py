@@ -402,6 +402,52 @@ def test_a_plan_review_asked_is_not_asked_again_once_its_job_is_purged(store):
     assert reviews() == [], "the window's review was asked already"
 
 
+def test_the_coach_waits_for_a_later_candidate_and_the_review_comes_back_on_its_week(
+        store, monkeypatch, capsys):
+    from conftest import VAULT_ROOT
+
+    from redline.cli import cycle
+    from redline.model.errors import InputError
+    template = cycle_templates.load(VAULT_ROOT).preparation_for(21.1, "road")
+    race_on = dt.date(2030, 6, 30)
+    starts = generator.candidate_starts(template, race_on)
+    first, later = min(starts.values()), max(starts.values())
+    between = sorted(start for start in starts.values() if first < start < later)
+    retained = next(slug for slug, start in starts.items() if start == later)
+    _goal(store, race_on)
+    state = PostgresStateStore(store.database)
+
+    def eve(week: str) -> dt.datetime:
+        return dt.datetime.combine(generator.iso_week.monday(week) - dt.timedelta(days=1),
+                                   dt.time(12), tzinfo=dt.UTC)
+
+    def reviews() -> list[str]:
+        return [job["id"] for job in state.proactive.jobs(active_only=True)
+                if job["kind"] == "plan_review"]
+
+    state.materialize_intelligence(eve(first))
+    [job] = [job for job in state.proactive.jobs(active_only=True)
+             if job["kind"] == "plan_review"]
+    state.proactive.complete_job(job["id"])
+    monkeypatch.setattr("redline.storage.open_store", lambda actor: store)
+    monkeypatch.delenv("REDLINE_TURN_ID", raising=False)
+    decision = json.dumps({"by": "judgment", "alternatives": [
+        {"option": "maintenant", "rejected_because": "trop tôt"}]})
+    monkeypatch.setattr("sys.argv", ["cycle", "defer", "--candidate", retained, "--decision",
+                                     decision, "--date", eve(first).date().isoformat()])
+    assert cycle.main() == 0
+    assert f"Candidat « {retained} » retenu" in capsys.readouterr().out
+    for week in between:
+        state.materialize_intelligence(eve(week))
+        assert reviews() == [], "a candidate the coach set aside asks nothing"
+    state.materialize_intelligence(eve(later))
+    assert [key.rsplit(":", 1)[-1] for key in reviews()] == [later]
+    monkeypatch.setattr("sys.argv", ["cycle", "defer", "--candidate", retained, "--decision",
+                                     decision, "--date", eve(later).date().isoformat()])
+    with pytest.raises(InputError, match="it now"):
+        cycle.main()
+
+
 def test_a_first_revision_keeps_its_draft_and_the_vault_projects_the_version(store, tmp_path,
                                                                               monkeypatch,
                                                                               capsys):
@@ -418,6 +464,7 @@ def test_a_first_revision_keeps_its_draft_and_the_vault_projects_the_version(sto
     projector.project_cycle(store, tmp_path)
     note = (tmp_path / "coaching" / "current-plan.md").read_text()
     assert note.startswith("# Plan en cours") and "| 2030-W12 | générale |" in note
+    assert "reps=" not in note and " × " in note, "doses in words, as the Plan screen says"
     monkeypatch.setattr("redline.storage.open_store", lambda actor: store)
     monkeypatch.setattr("sys.argv", ["week-plan", "draft", "--week", "2030-W13"])
     assert week_plan.main() == 0

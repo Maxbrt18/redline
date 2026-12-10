@@ -149,23 +149,19 @@ def plan_drift(store: OperationalStore, root: Path) -> list[str]:
 def project_cycle(store: OperationalStore, root: Path) -> None:
     """The cycle version in force, as `coaching/current-plan.md`, a projection like the
     others; left as it is before the first version."""
+    from redline.analysis import cycle_report
     from redline.coach.fr import cycle as text
-    from redline.coach.fr import session_labels
-    from redline.model import prescription, session_types
     from redline.model import race as race_model
     version = store.active_cycle()
     if version is None:
         return
     race = next((race for race in race_model.typed(store) if race.key == version.race_key),
                 None) if version.race_key else None
+    goal = race_model.active_goal(store)
+    pacing = cycle_report.pacing(store, goal.goal if goal is not None else None)
     weeks = [(week.label, str(week.phase), week.deload, week.volume_km, week.long_run_km,
-              week.run_km_max, week.qualities, "; ".join(
-                  f"[{key.position}] {session_labels.name(key.workout)}"
-                  + (f" {key.dose}" if key.dose is not None else "")
-                  + (" " + text.BLOCKS_JOINED.join(prescription.blocks_of(
-                      {"blocks": session_types.payload(key.blocks)}))
-                     if key.blocks is not None else "")
-                  for key in version.keys_of(week.label)))
+              week.run_km_max, week.qualities,
+              cycle_report.keys_line(week.label, version.trame, pacing))
              for week in version.trame.weeks]
     _atomic(root / vault_layout.CURRENT_PLAN, text.note(
         str(version.kind), str(version.level or ""), version.version, str(version.cause),

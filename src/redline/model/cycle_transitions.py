@@ -212,14 +212,24 @@ def _extension(active: CycleVersion, races: Sequence[Race],
     return Transition(CycleKind.RECOVERY, CycleCause.EXTENSION, race=race)
 
 
+#: The marker of a coach's decision to wait for a candidate that starts later, followed by
+#: the goal's key and the candidate's first week (`deferral_key`).
+DEFER_PREFIX = "plan-review-defer:"
+
+
+def deferral_key(goal_key: str, week: str) -> str:
+    return f"{DEFER_PREFIX}{goal_key}:{week}"
+
+
 def review_week(active: CycleVersion | None, goal: Race | None, templates: CycleTemplates,
                 today: dt.date, *, proposal_open: bool, reviewed: bool,
-                returned: bool = False) -> str | None:
+                returned: bool = False, deferred: str | None = None) -> str | None:
     """The week a plan review is due for, or None. It is due when a candidate of the goal's
     preparation can start the week after today, while no preparation is in force nor
     proposed: on the first week a candidate starts, or at once for a goal whose window was
     already open when no review had been asked yet (`reviewed`) or when a rebuild has just
-    ended (`returned`)."""
+    ended (`returned`). A coach who retained a candidate that starts later (`deferred`, its
+    first week) is asked again on that week only, unless a rebuild ends before."""
     if (goal is None or goal.goal is None or goal.on < today or proposal_open
             or (active is not None and active.kind == CycleKind.PREPARATION)):
         return None
@@ -230,7 +240,11 @@ def review_week(active: CycleVersion | None, goal: Race | None, templates: Cycle
     starts = set(generator.candidate_starts(template, goal.on).values())
     if upcoming < min(starts) or upcoming > iso_week.of(goal.on):
         return None
-    return upcoming if upcoming in starts or not reviewed or returned else None
+    if returned:
+        return upcoming
+    if deferred is not None and upcoming <= deferred:
+        return upcoming if upcoming == deferred else None
+    return upcoming if upcoming in starts or not reviewed else None
 
 
 def trame(transition: Transition, templates: CycleTemplates, inputs: Inputs,

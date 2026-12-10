@@ -33,6 +33,7 @@ from redline.model import (
 )
 from redline.model import plan_generator as generator
 from redline.model import race as race_model
+from redline.model.calibration import Calibration
 from redline.model.cycle_templates import CycleTemplates
 from redline.model.cycles import CycleVersion
 from redline.model.errors import ConfigError, InputError
@@ -42,7 +43,7 @@ from redline.model.plan_generator import Key, Trame, Week
 from redline.model.progression import Dose
 from redline.model.vocabulary import CycleKind, GeneralLevel, KeyRole, PaceDomain, PlanPhase
 
-from . import calibration, critical_speed, cycle_inputs, fitness_report
+from . import calibration, critical_speed, cycle_inputs, fitness_report, race_estimate
 
 
 def _clock(seconds: float) -> str:
@@ -62,9 +63,11 @@ def _dose(dose: Dose | None) -> str:
 def _intensity(rendered: Rendered | None) -> str:
     if rendered is None:
         return ""
-    rpe = (text.RPE.format(low=text.number(rendered.rpe.low),
-                           high=text.number(rendered.rpe.high))
-           if rendered.rpe is not None else None)
+    rpe = None
+    if rendered.rpe is not None:
+        low, high = text.number(rendered.rpe.low), text.number(rendered.rpe.high)
+        rpe = text.RPE_ONE.format(value=low) if low == high else text.RPE.format(low=low,
+                                                                              high=high)
     if rendered.pace_s is not None:
         pace = text.PACE.format(fast=_clock(rendered.pace_s.high),
                                 slow=_clock(rendered.pace_s.low))
@@ -83,36 +86,54 @@ def _key(key: Key, trame: Trame, pacing: Pacing) -> str:
     if key.role == KeyRole.FIRST:
         return text.FIRST.format(position=key.position,
                                  label=transitions.label(key.transition or ""))
+    rendered = pacing.key(key, trame)
+    if key.blocks is None:
+        dose, intensity = _dose(key.dose), _intensity(rendered)
+    elif rendered is not None and rendered.pace_s is not None:
+        # Each block carries its own pace: the session's is not said twice.
+        dose, intensity = _blocks(key, trame, pacing), ""
+    else:
+        dose, intensity = (text.BLOCKS.format(blocks=_blocks(key, trame, pacing)),
+                           _intensity(rendered))
     return text.KEY.format(position=key.position,
                            role=text.FLAGSHIP if key.role == KeyRole.FLAGSHIP else "",
                            workout=key.workout if key.session_type is None else
                            text.TYPED.format(workout=key.workout, type=key.session_type,
                                              level=key.level,
                                              slot=text.SLOT_ROLES.get(str(key.slot_role), "")),
-                           dose=_dose(key.dose) if key.blocks is None else
-                           text.BLOCKS.format(blocks=_blocks(key, trame, pacing)),
-                           intensity=_intensity(pacing.key(key, trame))).strip()
+                           dose=dose, intensity=intensity).strip()
 
 
 def _blocks(key: Key, trame: Trame, pacing: Pacing) -> str:
     """A key session's blocks, each segment at its pace rendered in its week, at its
     effort in words while no calibration renders one."""
     assert key.blocks is not None
+    return text.BLOCKS_JOINED.join(prescription.blocks_of(
+        {"blocks": session_types.payload(key.blocks)}, effort_of(trame, key.week, pacing)))
+
+
+def effort_of(trame: Trame, week: str, pacing: Pacing) -> prescription.Effort:
+    """What renders a segment of `week` at its pace, None while no calibration renders
+    one: the effort is then said in words."""
 
     def paced(domain: PaceDomain, seconds: int | None) -> str | None:
-        rendered = pacing.segment(domain, trame, key.week, seconds)
+        rendered = pacing.segment(domain, trame, week, seconds)
         return None if rendered is None or rendered.pace_s is None else _intensity(rendered)
 
-    return text.BLOCKS_JOINED.join(prescription.blocks_of(
-        {"blocks": session_types.payload(key.blocks)}, paced))
+    return paced
+
+
+def keys_line(week: str, trame: Trame, pacing: Pacing) -> str:
+    """A week's key sessions in words, each dose and block at its pace, as the Plan screen
+    renders them."""
+    return "; ".join(_key(key, trame, pacing) for key in trame.keys if key.week == week)
 
 
 def week_line(week: Week, trame: Trame, pacing: Pacing) -> str:
     segment = (text.SEGMENT.format(km=week.segment.km, intensity=_intensity(
         pacing.render(week.segment.intensity, trame, week.label)))
                if week.segment else "")
-    listed = "; ".join(_key(key, trame, pacing) for key in trame.keys
-                       if key.week == week.label)
+    listed = keys_line(week.label, trame, pacing)
     return text.WEEK.format(
         week=week.label, phase=text.PHASES[week.phase], deload=text.DELOAD if week.deload else "",
         volume=week.volume_km,
@@ -150,6 +171,9 @@ def header(trame: Trame) -> list[str]:
                                              distance=text.number(trame.goal.distance_km)))
     lines.append(text.HEADER_CALIBRATION.format(on=inputs.calibration_on)
                  if inputs.calibration_on is not None else text.NO_CALIBRATION)
+    if trame.goal is not None and not trame.goal.goal_time_s and inputs.calibration_on:
+        lines.append(text.HEADER_GOAL_ESTIMATED.format(
+            distance=text.number(trame.goal.distance_km)))
     if inputs.minutes_per_week is not None and inputs.easy_pace_s:
         lines.append(text.HEADER_TIME.format(minutes=inputs.minutes_per_week,
                                              pace=_clock(inputs.easy_pace_s)))
@@ -172,14 +196,24 @@ def render(trames: list[Trame], pacing: Pacing,
     return lines
 
 
+def goal_speed(goal: race_model.Goal | None, found: Calibration | None) -> float | None:
+    """The goal's speed: its declared time, else the time the calibration in force
+    estimates over its distance (its VDOT), else None."""
+    if goal is None:
+        return None
+    if goal.goal_time_s:
+        return goal.distance_km * 1000 / goal.goal_time_s
+    if found is not None and found.vdot is not None:
+        return goal.distance_km * 1000 / race_estimate.time_for(found.vdot, goal.distance_km)
+    return None
+
+
 def references(store: Any, goal: race_model.Goal | None) -> intensity.References:
     """What a trame's intensities are rendered against today."""
     athlete = instance.load(paths.vault_root())
-    speed = (goal.distance_km * 1000 / goal.goal_time_s
-             if goal is not None and goal.goal_time_s else None)
-    return calibration.references(calibration_model.in_force(store.calibration_rows()),
-                                  critical_speed.settings(), speed, athlete.hr_rest,
-                                  athlete.hr_max)
+    found = calibration_model.in_force(store.calibration_rows())
+    return calibration.references(found, critical_speed.settings(), goal_speed(goal, found),
+                                  athlete.hr_rest, athlete.hr_max)
 
 
 def pacing(store: Any, goal: race_model.Goal | None) -> Pacing:
@@ -273,7 +307,9 @@ def window_line(store: Any, templates: CycleTemplates, version: CycleVersion | N
     opens = generator.window_start(template, race.on)
     if iso_week.of(today) < iso_week.shift(opens, -1):
         return None
-    return text.WINDOW_OPEN.format(race=race.name or text.UNNAMED_RACE, on=race.on, week=opens)
+    when = (text.WINDOW_OPENED if iso_week.of(today) >= opens else text.WINDOW_OPENS)
+    return text.WINDOW_OPEN.format(race=race.name or text.UNNAMED_RACE, on=race.on,
+                                   opens=when.format(week=opens))
 
 
 def review_bound(store: Any, week: str) -> tuple[CycleVersion, Week] | None:

@@ -8,7 +8,9 @@ prochaine : dis ce qui est tombé et ce que la nouvelle version change.
 Choisis-en UN, en tenant compte de ce que tu sais de ⟨athlète⟩ : son temps, ses douleurs,
 sa motivation, ses courses B. Un pic plus bas que celui proposé se choisit avec
 `--peak-km` ; plus haut, jamais. Un candidat qui commence plus tard se propose
-à sa semaine, pas avant.
+à sa semaine, pas avant : si c'est lui que tu retiens, écris-le, et la revue reviendra
+à sa semaine seulement : `redline cycle defer --candidate <slug> --decision '{"by":
+"judgment", "alternatives": [...]}'`. ⟨athlète⟩ ne reçoit rien.
 
 Écris la proposition : `redline cycle propose --candidate <slug> --decision '{"by":
 "judgment", "alternatives": [{"option": "<candidat>", "rejected_because": "<raison>"}]}'`,

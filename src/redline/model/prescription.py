@@ -187,11 +187,12 @@ def portion_of(session: dict) -> str:
     return template.format(km=f"{float(km):g}".replace(".", ","), effort=text.DOMAINS[domain])
 
 
-def readout(session: dict) -> list[str]:
+def readout(session: dict, effort: Effort | None = None) -> list[str]:
     """What the declared prescription asks, in reading order: repetitions or blocks, a
     long run's portion, relief, climbs, descents, efforts. A default the coach did not
-    declare is not shown."""
-    parts = [dose_of(session), *blocks_of(session), portion_of(session), relief_of(session)]
+    declare is not shown. `effort` renders each block's segments at their pace."""
+    parts = [dose_of(session), *blocks_of(session, effort), portion_of(session),
+             relief_of(session)]
     if session.get("climb_intent") is not None:
         parts.append(text.CLIMB_INTENTS[climb_intent(session)].format(
             grade=session.get("power_hike_from_pct")))

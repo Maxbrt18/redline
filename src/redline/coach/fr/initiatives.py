@@ -69,10 +69,12 @@ def gear_alert(name: str, km: float | None, limit: float | None) -> str:
 
 
 def cycle_transition(kind: str, level: str, monday: dt.date, weeks: int,
-                     volume: str) -> str:
-    """A new cycle in force: `kind` and `level` are already French labels."""
+                     volume: str, preparation_from: dt.date | None = None) -> str:
+    """A new cycle in force: `kind` and `level` are already French labels. A general block
+    a preparation may cut says it lasts until then, `preparation_from` at the earliest."""
     named = f"{kind} « {level} »" if level else kind
-    span = "1 semaine" if weeks == 1 else f"{weeks} semaines"
+    span = ("1 semaine" if weeks == 1 else f"{weeks} semaines") if preparation_from is None \
+        else f"jusqu'au début de la préparation (au plus tôt le lundi {preparation_from:%d/%m})"
     return (f"Nouveau cycle à partir du lundi {monday:%d/%m} : {named}, {span}, jusqu’à "
             f"{volume} km par semaine. Je prépare chaque semaine dans ce cadre.")
 
