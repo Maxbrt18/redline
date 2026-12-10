@@ -72,6 +72,15 @@ container, hence `--user postgres` in the commands below.
 The `DATABASE_URL` of the service and of the migrator then uses the socket:
 `postgresql+psycopg://redline_app:…@/redline?host=/run/redline-postgres`.
 
+**Rehearse first.** `deploy/rehearse <ref> [--declarations <dir>]` runs the target
+engine on copies of production, on the host, and writes nothing to production: its
+config-check, a dump of the database restored in a throwaway container and migrated, one
+pass of the planner, the projection of every vault view, vault-check, and the vault files
+the release would rewrite. When the schema moves, it also downgrades the copy and has the
+running engine project it, which is what a rollback would meet. A release whose
+projection fails here is not released: the projection is where a stored value the new
+code no longer reads shows up, and the service would log it every ten minutes.
+
 **The service and a release.** `deploy/release` moves the checkout to another commit
 and back, from the deploy account:
 
@@ -106,8 +115,8 @@ same reason.
 
 **A rollback is a release.** The previous code must read today's data, and a downgrade
 can put back a value that code no longer reads: going back from a release that changed a
-vocabulary can bring back the very failure that release fixed. Rehearse a rollback like a
-release, on a copy of production, and prefer a small fix forward when one exists.
+vocabulary can bring back the very failure that release fixed. `deploy/rehearse` checks
+that before the release; prefer a small fix forward when one exists.
 Overrides (`REDLINE_CHECKOUT`, `REDLINE_VENV`, `REDLINE_VAULT`, `REDLINE_EXTRAS`…) are at
 the top of the script; it targets this systemd layout, not Compose.
 
