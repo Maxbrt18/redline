@@ -72,6 +72,15 @@ container, hence `--user postgres` in the commands below.
 The `DATABASE_URL` of the service and of the migrator then uses the socket:
 `postgresql+psycopg://redline_app:…@/redline?host=/run/redline-postgres`.
 
+**Rehearse first.** `deploy/rehearse <ref> [--declarations <dir>]` runs the target
+engine on copies of production, on the host, and writes nothing to production: its
+config-check, a dump of the database restored in a throwaway container and migrated, one
+pass of the planner, the projection of every vault view, vault-check, and the vault files
+the release would rewrite. When the schema moves, it also downgrades the copy and has the
+running engine project it, which is what a rollback would meet. A release whose
+projection fails here is not released: the projection is where a stored value the new
+code no longer reads shows up, and the service would log it every ten minutes.
+
 **The service and a release.** `deploy/release` moves the checkout to another commit
 and back, from the deploy account:
 
@@ -97,9 +106,17 @@ It does, in this order:
    fingerprints the engine's code, so a vault commit does not move it but different
    code does.
 
-A failure in 2 or 3 puts the previous commit and declarations back and restarts it. After a migration it
-does not: the schema belongs to the new code, and the script says which revision to
-downgrade to by hand. A rollback across a migration is refused for the same reason.
+A failure in 2 or 3 puts the previous commit and declarations back and restarts it. A
+migration that fails changes nothing (the whole upgrade is one transaction, and waits at
+most ten seconds for a lock), so the previous commit goes back too. Once a migration has
+moved the schema it does not: the schema belongs to the new code, and the script says
+which revision to downgrade to by hand. A rollback across a migration is refused for the
+same reason.
+
+**A rollback is a release.** The previous code must read today's data, and a downgrade
+can put back a value that code no longer reads: going back from a release that changed a
+vocabulary can bring back the very failure that release fixed. `deploy/rehearse` checks
+that before the release; prefer a small fix forward when one exists.
 Overrides (`REDLINE_CHECKOUT`, `REDLINE_VENV`, `REDLINE_VAULT`, `REDLINE_EXTRAS`…) are at
 the top of the script; it targets this systemd layout, not Compose.
 
@@ -164,12 +181,49 @@ Run it on the latest archive once a month, and after any change to the chain.
 
 | | Target | Rests on |
 |---|---|---|
-| RPO, PostgreSQL | 1 hour | the hourly backup, once copied off the host |
+| RPO, PostgreSQL, host alive | 1 hour | the hourly archives on the host |
+| RPO, PostgreSQL, host lost | what the copy off the host gives: 8 to 24 hours with a scheduled GitHub Actions workflow | the latest archive copied off the host |
 | RPO, vault | 10 minutes | the push after each delivery and at maintenance |
-| RTO | 2 hours (target, measured only by a rehearsal) | a new host from this page, the latest archive restored, the vault cloned |
+| RTO | 2 hours | a new host from this page, the latest archive restored, the vault cloned, the secrets set again |
 
 The archives on the host cover a failed migration or a deleted row, not the loss of the
-host: the RPO holds only as long as the copy off the host runs at least hourly.
+host. A copy off the host scheduled every two hours by GitHub Actions does not run every
+two hours: GitHub delays scheduled workflows and skips some. Measured over a hundred
+runs of such a copy, the gap between two copies was 8 hours at the median and 24 at
+worst; that gap is the data lost with the host. A tighter RPO needs a copy the host
+pushes itself.
+
+The technical part of the RTO, from the archive to `/ready` and a projected vault, takes
+about a minute (the restore of the [runbook](runbook.md#the-host-is-lost)). The rest is
+the host itself and the secrets: the Meta page token, the model token, the Strava app
+and its login, the speech-to-text key. Keep a copy of the service's environment file and
+of the age private key outside the host, in a password manager for instance: a backup
+nobody can decrypt is no backup.
+
+## Monitoring
+
+Three healthchecks.io checks, each alerting by mail when its pings stop or fail; none of
+them depends on the host to send the alert:
+
+| Check | Pinged by | Period / grace to set | Sees |
+|---|---|---|---|
+| heartbeat | the service, every 5 min (`HEALTHCHECK_PING_URL`) | 5 min / 10 min | the host, the service, PostgreSQL or the worker down or stuck |
+| backup | `backup.sh`, every hour (`REDLINE_BACKUP_PING_URL`) | 1 h / 30 min | a backup that fails or stops |
+| probe | `redline-probe.timer`, every 10 min (`REDLINE_PROBE_PING_URL`) | 10 min / 15 min | what the heartbeat cannot: `/ready` failing, the same internal incident 3 times in 30 minutes, an expired model token, no backup for 2 hours, the disk over 85 % |
+
+The heartbeat stays up while the service runs but fails: a projection that breaks every
+ten minutes leaves the worker answering. The probe reads the service's journal, the
+backups and the disk, and reports the incident keys it found, never a message:
+
+```bash
+sudo install -m 0640 -o root -g ubuntu config/probe.env.example /etc/redline/probe.env   # then fill it in
+sudo cp deploy/systemd/redline-probe.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now redline-probe.timer
+deploy/probe/redline-probe          # by hand: prints `probe: ok` or what fails
+```
+
+healthchecks.io notifies on a change of state only: one mail when a check fails, one
+when it holds again.
 
 ## Strava
 
@@ -220,10 +274,14 @@ installed outside the vault, owned by root: the coach cannot widen its own right
 
 ## Diagnostics
 
+The [runbook](runbook.md) takes each failure in turn: how it shows, what to read, how to
+recover.
+
 ```bash
 docker compose logs --tail 200 redline          # or: journalctl -u coach-messenger -n 200
 curl -s http://127.0.0.1:8000/health
 curl -s http://127.0.0.1:8000/ready
+deploy/probe/redline-probe                      # what the probe would report now
 ```
 
 In order:

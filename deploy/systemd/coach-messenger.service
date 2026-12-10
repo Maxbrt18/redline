@@ -1,6 +1,8 @@
 [Unit]
 Description=Redline coach (Codex or Claude Code on the vault, Messenger webhook)
-After=network-online.target
+# PostgreSQL runs in a Docker container that Docker starts at boot: without this order the
+# service starts first and spends its restart budget waiting for the socket.
+After=network-online.target docker.service
 Wants=network-online.target
 # Bound crash loops. Deployment is external; Restart=always only recovers runtime
 # failures and does not update the checkout.
@@ -56,12 +58,15 @@ RestrictRealtime=yes
 LockPersonality=yes
 UMask=0077
 
-ExecStartPre=/usr/bin/test -S /run/redline-postgres/.s.PGSQL.5432
+# The container's socket appears some seconds after Docker itself: wait for it, bounded,
+# rather than fail at once and burn the start limit.
+ExecStartPre=/usr/bin/timeout 90 /bin/sh -c 'until test -S /run/redline-postgres/.s.PGSQL.5432; do sleep 1; done'
 ExecStartPre=/usr/bin/test -x /usr/local/bin/redline-agent-cli
 ExecStartPre=/usr/bin/test -r /usr/local/share/redline/agent-cli-tools.txt
 ExecStart=/home/ubuntu/.venvs/redline-current/bin/python -m redline
 Restart=always
 RestartSec=5
+TimeoutStartSec=120
 
 [Install]
 WantedBy=multi-user.target

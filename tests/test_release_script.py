@@ -35,6 +35,22 @@ if (pathlib.Path(__file__).parents[1] / "requires_needed").exists() and "needed"
     sys.exit("rulebook.toml: field 'needed' missing")
 """
 
+# `current` prints the revision of $FAKE_REVISION; `upgrade` moves it to 0002, unless
+# $FAKE_UPGRADE is `fails` (one transaction rolled back) or `fails-after` (the revision
+# moved, then the command failed).
+ALEMBIC = """\
+#!/bin/sh
+echo "alembic $*" >> "$LOG"
+case "$1" in
+  current) cat "$FAKE_REVISION" ;;
+  upgrade)
+    [ "$FAKE_UPGRADE" = fails ] && exit 1
+    echo "0002 (head)" > "$FAKE_REVISION"
+    [ "$FAKE_UPGRADE" = fails-after ] && exit 1
+    exit 0 ;;
+esac
+"""
+
 STUBS = {
     # `sudo -u <user> cmd` runs cmd; any other sudo is logged, never run.
     "sudo": 'if [ "$1" = -u ]; then shift 2; exec "$@"; fi\necho "sudo $*" >> "$LOG"\n',
@@ -90,8 +106,7 @@ def site(tmp_path):
         '#!/bin/sh\nif [ "$1" = -m ] && [ "$2" = pip ]; then echo "pip" >> "$LOG"; exit 0; fi\n'
         f'exec {sys.executable} "$@"\n', encoding="utf-8")
     (venv / "python").chmod(0o755)
-    (venv / "alembic").write_text('#!/bin/sh\necho "alembic $*" >> "$LOG"\n',
-                                  encoding="utf-8")
+    (venv / "alembic").write_text(ALEMBIC, encoding="utf-8")
     (venv / "alembic").chmod(0o755)
     vault = tmp_path / "vault"
     vault.mkdir()
@@ -106,9 +121,12 @@ def site(tmp_path):
     s.log = tmp_path / "log"
     s.log.touch()
     s.health = tmp_path / "health.json"
+    s.revision = tmp_path / "revision"
+    s.revision.write_text("0001 (head)\n")
     s.env = {
         "PATH": f"{stubs}:{os.environ['PATH']}", "HOME": str(tmp_path),
-        "LOG": str(s.log), "FAKE_HEALTH": str(s.health),
+        "LOG": str(s.log), "FAKE_HEALTH": str(s.health), "FAKE_REVISION": str(s.revision),
+        "FAKE_UPGRADE": "",
         "REDLINE_CHECKOUT": str(checkout), "REDLINE_VENV": str(venv.parent),
         "REDLINE_VAULT": str(vault), "REDLINE_SERVICE_USER": "nobody",
         "REDLINE_READY_ATTEMPTS": "1",
@@ -196,3 +214,52 @@ def test_a_failed_release_puts_the_previous_declarations_back(site, tmp_path):
     assert site.head() == site.first
     assert (site.vault / "rulebook.toml").read_text() == "[parameters]\n"
     assert site.vault_log().splitlines()[0].startswith("Restore the declarations")
+
+
+def _migrating(site) -> str:
+    site.env["MIGRATOR_DATABASE_URL"] = "postgresql+psycopg://migrator@/redline"
+    third = _commit(site.origin, "third", {"migrations/0002.py": ""})
+    _git(site.checkout, "fetch", "-q", "origin")  # `serves` reads the commit's trees
+    return third
+
+
+def test_a_migration_that_fails_whole_puts_the_previous_commit_back(site):
+    third = _migrating(site)
+    site.env["FAKE_UPGRADE"] = "fails"
+    site.serves(site.first)
+    done = site.run(third)
+    assert done.returncode == 1
+    assert f"{site.first[:12]} is live again" in done.stderr
+    assert site.head() == site.first
+
+
+def test_a_migration_that_moved_the_schema_keeps_the_new_code(site):
+    third = _migrating(site)
+    site.env["FAKE_UPGRADE"] = "fails-after"
+    done = site.run(third)
+    assert done.returncode == 1
+    assert "downgrade the schema by hand" in done.stderr
+    assert site.head() == third
+
+
+def test_a_migration_without_a_readable_revision_stops_before_anything_moves(site):
+    third = _migrating(site)
+    site.revision.write_text("")
+    done = site.run(third)
+    assert done.returncode == 1
+    assert "cannot be read" in done.stderr
+    assert site.head() == site.first
+    assert "upgrade" not in site.log.read_text()
+
+
+def test_a_rollback_across_a_migration_is_refused(site):
+    third = _migrating(site)
+    site.serves(third)
+    assert site.run(third).returncode == 0
+    stops = site.log.read_text().count("systemctl stop")
+
+    back = site.run("--rollback")
+    assert back.returncode == 1
+    assert "downgrade the schema with the current code first" in back.stderr
+    assert site.head() == third
+    assert site.log.read_text().count("systemctl stop") == stops

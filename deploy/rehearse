@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# Rehearses a release on copies of production, on the production host, before
+# deploy/release runs it for real. Nothing it does writes to production.
+#
+#   deploy/rehearse <ref> [--declarations <dir>]
+#
+# On copies only (a scratch directory and a throwaway PostgreSQL container, both removed
+# on exit), with the TARGET engine:
+#   1. its config-check on the vault's declarations, or on those of <dir>;
+#   2. a dump of the production database restored, then `alembic upgrade head` and
+#      `alembic check`;
+#   3. one pass of the planner, then the projection of every vault view, which is where
+#      a stored value the new code no longer reads fails;
+#   4. vault-check, and the vault files the projection rewrote;
+#   5. when the schema moved: the downgrade back to the running revision, then the
+#      projection with the RUNNING engine, which is what `deploy/release --rollback`
+#      would meet.
+# Run it from the deploy account, like deploy/release; it needs Docker.
+set -euo pipefail
+
+checkout="${REDLINE_CHECKOUT:-/home/ubuntu/redline}"
+venv="${REDLINE_VENV:-/home/ubuntu/.venvs/redline-current}"
+vault="${REDLINE_VAULT:-/var/lib/redline/vault}"
+service_user="${REDLINE_SERVICE_USER:-redline}"
+postgres_container="${REDLINE_POSTGRES_CONTAINER:-postgres-postgres-1}"
+image="${REDLINE_REHEARSAL_IMAGE:-postgres:17-alpine}"
+declaration_names=(redline.toml rulebook.toml cycle_templates.toml session_types.toml)
+
+die() {
+  echo "rehearse: $*" >&2
+  exit 1
+}
+
+usage() {
+  sed -n '5p' "$0" | sed 's/^# *//' >&2
+  exit 2
+}
+
+[[ "$(id -u)" -ne 0 ]] || die "run as the deploy account, not root"
+ref="" staged=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --declarations) [[ $# -ge 2 ]] || usage; staged=$(cd "$2" && pwd); shift ;;
+    -*) usage ;;
+    *) [[ -z "$ref" ]] || usage; ref="$1" ;;
+  esac
+  shift
+done
+[[ -n "$ref" ]] || usage
+
+git -C "$checkout" fetch --quiet --tags origin
+target=$(git -C "$checkout" rev-parse --verify --quiet "$ref^{commit}") \
+  || target=$(git -C "$checkout" rev-parse --verify --quiet "origin/$ref^{commit}") \
+  || die "unknown ref: $ref"
+running=$(git -C "$checkout" rev-parse HEAD)
+
+work=$(mktemp -d)
+container="redline-rehearse-$$"
+trap 'docker rm --force "$container" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+mkdir "$work/engine" "$work/vault" "$work/state"
+
+step() {
+  echo "rehearse: $*"
+}
+
+git -C "$checkout" archive "$target" | tar -x -C "$work/engine"
+# The service account alone reads the vault; the copy belongs to the deploy account.
+sudo -u "$service_user" sh -c "cd /tmp && tar -C '$vault' -cf - ." | tar -x -C "$work/vault"
+if [[ -n "$staged" ]]; then
+  for name in "${declaration_names[@]}"; do
+    [[ -f "$staged/$name" ]] && cp "$staged/$name" "$work/vault/$name"
+  done
+fi
+
+# Python never writes bytecode into the copies, and reads the code of the engine it is
+# given, never the editable install of the running one.
+export PYTHONDONTWRITEBYTECODE=1 VAULT_PATH="$work/vault" REDLINE_STATE_DIR="$work/state"
+python_of() {
+  local engine="$1"
+  shift
+  (cd "$engine" && PYTHONPATH="$engine/src" "$venv/bin/python" -P "$@")
+}
+
+step "${target:0:12} on copies of production (running: ${running:0:12})"
+if [[ -f "$work/engine/src/redline/cli/config_check.py" ]]; then
+  python_of "$work/engine" -m redline.cli.config_check --vault "$work/vault" \
+    || die "the declarations do not suit ${target:0:12}: pass the ones it needs with" \
+           "--declarations <dir>"
+fi
+
+password=$(python3 -c 'import secrets; print(secrets.token_hex(16))')
+docker run --detach --rm --name "$container" -e POSTGRES_PASSWORD="$password" \
+  -p 127.0.0.1::5432 "$image" >/dev/null
+for _ in $(seq 60); do
+  docker exec "$container" pg_isready --username postgres --host 127.0.0.1 --quiet \
+    && break
+  sleep 1
+done
+docker exec "$container" pg_isready --username postgres --host 127.0.0.1 --quiet \
+  || die "the throwaway PostgreSQL did not start"
+# The roles the dump grants to; nobody logs in with them here.
+for role in redline_owner redline_migrator redline_app; do
+  docker exec --user postgres "$container" psql --quiet -c "CREATE ROLE $role NOLOGIN"
+done
+docker exec --user postgres "$container" createdb redline
+docker exec --user postgres "$postgres_container" pg_dump --dbname redline --format=custom \
+  | docker exec -i --user postgres "$container" pg_restore --dbname redline --exit-on-error \
+  || die "the production dump did not restore"
+port=$(docker port "$container" 5432/tcp | head -1)
+export DATABASE_URL="postgresql+psycopg://postgres:$password@${port}/redline"
+
+revision_before=$(python_of "$work/engine" -m alembic current 2>/dev/null \
+  | grep -oE '^[0-9a-z_]+' | head -1 || true)
+step "schema of production: ${revision_before:-unknown}"
+python_of "$work/engine" -m alembic upgrade head
+python_of "$work/engine" -m alembic check
+revision_after=$(python_of "$work/engine" -m alembic current 2>/dev/null \
+  | grep -oE '^[0-9a-z_]+' | head -1 || true)
+step "schema after the migrations: ${revision_after:-unknown}"
+
+python_of "$work/engine" - <<'PYTHON'
+import datetime as dt
+
+from redline.service.postgres_state import PostgresStateStore
+from redline.storage import open_store
+
+store = open_store("rehearsal")
+created = PostgresStateStore(store.database).materialize_intelligence(dt.datetime.now(dt.UTC))
+print(f"rehearse: the planner's pass created {created} job(s)")
+PYTHON
+python_of "$work/engine" -m redline.cli.storage_project --root "$work/vault" \
+  || die "${target:0:12} cannot project the vault from production's data: do not release it"
+
+step "vault-check of the projected copy:"
+(cd "$work/vault" && PYTHONPATH="$work/engine/src" "$venv/bin/python" -P \
+  -m redline.cli.vault_check) || true
+step "vault files the release would rewrite:"
+git -C "$work/vault" status --short
+
+if [[ -n "$revision_before" && "$revision_before" != "$revision_after" ]]; then
+  step "rollback: downgrade to $revision_before, then the running engine projects"
+  python_of "$work/engine" -m alembic downgrade "$revision_before"
+  if python_of "$checkout" -m redline.cli.storage_project --root "$work/vault"; then
+    step "a rollback to ${running:0:12} would project"
+  else
+    echo "rehearse: a rollback to ${running:0:12} would NOT project: once released," \
+         "fix forward rather than roll back" >&2
+  fi
+fi
+step "${target:0:12} rehearsed"

@@ -17,8 +17,8 @@
 #      requires or no longer knows stops here, before anything moves;
 #   2. backup, checkout, root-owned files, venv, migrations, declarations, restart;
 #   3. /ready answers and /health reports the target's code fingerprint.
-# A failure in 2 or 3 puts the previous commit back, unless a migration already ran:
-# the schema then belongs to the new code, and only an operator downgrades it.
+# A failure in 2 or 3 puts the previous commit back, unless a migration moved the schema:
+# it then belongs to the new code, and only an operator downgrades it.
 set -euo pipefail
 
 checkout="${REDLINE_CHECKOUT:-/home/ubuntu/redline}"
@@ -120,6 +120,32 @@ migrations_differ() {
   ! git diff --quiet "$previous" "$target" -- migrations
 }
 
+# The revision `alembic current` reports, or nothing when it cannot be read.
+schema_revision() {
+  local out line
+  out=$(DATABASE_URL="$MIGRATOR_DATABASE_URL" "$venv/bin/alembic" current 2>/dev/null) \
+    || return 0
+  while read -r line; do
+    if [[ "$line" =~ ^([0-9a-z_]+)( |$) ]]; then
+      printf '%s\n' "${BASH_REMATCH[1]}"
+      return 0
+    fi
+  done <<< "$out"
+}
+
+# The whole upgrade is one transaction: when it fails, the schema is still the one it
+# started from, and the previous code still suits it. Only a revision that moved, or one
+# that can no longer be read, leaves the schema to the new code.
+migrate_schema() {
+  $migrate || return 0
+  if DATABASE_URL="$MIGRATOR_DATABASE_URL" "$venv/bin/alembic" upgrade head; then
+    migrated=true
+    return 0
+  fi
+  [[ "$(schema_revision)" == "$revision_before" ]] || migrated=true
+  return 1
+}
+
 # Writes the declarations of <dir> that differ from the vault's and commits them in the
 # vault: a coach turn restores an uncommitted rulebook.toml or redline.toml to HEAD.
 write_declarations() {
@@ -184,7 +210,7 @@ verify() {
 
 preflight
 
-migrate=false
+migrate=false revision_before=""
 if migrations_differ; then
   ! $rollback \
     || die "migrations differ from ${target:0:12}: downgrade the schema with the current" \
@@ -192,6 +218,9 @@ if migrations_differ; then
   [[ -n "${MIGRATOR_DATABASE_URL:-}" ]] \
     || die "migrations change: set MIGRATOR_DATABASE_URL for the migrator role"
   migrate=true
+  revision_before=$(schema_revision)
+  [[ -n "$revision_before" ]] \
+    || die "the schema revision cannot be read with MIGRATOR_DATABASE_URL; nothing was changed"
 fi
 
 if systemctl cat redline-backup.service >/dev/null 2>&1; then
@@ -201,8 +230,7 @@ fi
 echo "release: ${previous:0:12} -> ${target:0:12}"
 migrated=false
 if install_commit "$target" \
-    && { ! $migrate || { migrated=true
-         DATABASE_URL="$MIGRATOR_DATABASE_URL" "$venv/bin/alembic" upgrade head; }; } \
+    && migrate_schema \
     && restart_on "$target" "$work/declarations" \
          "Declare what engine ${target:0:12} reads, with its release"; then
   install -d -m 0700 "$state_dir"

@@ -19,6 +19,10 @@ if not database_url:
     raise SystemExit("DATABASE_URL absent : migration refusée")
 config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 target_metadata = metadata
+# A release migrates while the service still runs. A DDL statement queued behind a lock
+# blocks every later query on its table, so the wait is bounded: past it the migration
+# fails whole (one transaction) and the release puts the previous commit back.
+LOCK_TIMEOUT = "10s"
 
 
 def run_migrations_offline() -> None:
@@ -46,6 +50,7 @@ def run_migrations_online() -> None:
         )).scalar_one()
         if is_migrator:
             connection.execute(text("SET ROLE redline_owner"))
+        connection.execute(text(f"SET lock_timeout = '{LOCK_TIMEOUT}'"))
         # The reads above open an implicit SQLAlchemy transaction. Alembic must start its
         # own DDL transaction, otherwise the outer context silently rolls back migration
         # and version when the connection is returned.

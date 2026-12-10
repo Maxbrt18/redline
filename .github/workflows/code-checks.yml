@@ -64,7 +64,7 @@ jobs:
       - name: Shell scripts
         run: |
           shellcheck .githooks/pre-commit templates/vault/.githooks/pre-commit \
-                     deploy/agent-cli/redline-agent-cli deploy/release deploy/postgres/*.sh \
+                     deploy/agent-cli/redline-agent-cli deploy/release deploy/rehearse deploy/postgres/*.sh deploy/probe/redline-probe \
                      ios/scripts/install-on-device
 
       - name: Database schema

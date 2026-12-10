@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Checks what the service's heartbeat cannot see, and reports it to a healthchecks.io
+# check of its own: the base URL when every check holds, `/fail` with the failed checks
+# otherwise. healthchecks notifies on a change of state only, so a failure that lasts
+# sends one mail, and another when it clears; a probe that stops reporting (the host is
+# down) alerts through the check's own schedule.
+#
+#   deploy/probe/redline-probe          by redline-probe.timer, or by hand to read the result
+#
+# The heartbeat (HEALTHCHECK_PING_URL) covers a dead host, service, database or worker.
+# This covers a service that runs but fails: the same internal incident again and
+# again, an expired model token, a backup that stopped, a disk filling up. It reads, it
+# never writes, and it reports incident keys and counts, never a message or a secret.
+set -uo pipefail
+
+ping_url="${REDLINE_PROBE_PING_URL:-}"
+unit="${REDLINE_UNIT:-coach-messenger}"
+base_url="${REDLINE_LOCAL_URL:-http://127.0.0.1:8000}"
+backup_dir="${REDLINE_BACKUP_DIR:-/var/lib/redline-backups}"
+window_minutes="${REDLINE_PROBE_WINDOW_MINUTES:-30}"
+repeat="${REDLINE_PROBE_REPEAT:-3}"
+backup_max_minutes="${REDLINE_PROBE_BACKUP_MAX_MINUTES:-120}"
+disk_path="${REDLINE_PROBE_DISK_PATH:-/}"
+disk_max_pct="${REDLINE_PROBE_DISK_MAX_PCT:-85}"
+
+failures=()
+
+if ! curl -fsS --max-time 5 --output /dev/null "$base_url/ready" 2>/dev/null; then
+  failures+=("/ready does not answer 200")
+fi
+
+# The service logs `ERROR Internal incident <key>: <text>`; the key names the cause
+# (`vault:projection`, `plan-render:<week>`), the text is never read here.
+if journal=$(journalctl --unit "$unit" --since "-${window_minutes}min" --no-pager \
+               --output cat 2>/dev/null); then
+  while read -r count key; do
+    [[ -n "$key" && "$count" -ge "$repeat" ]] \
+      && failures+=("incident $key ${count}x in ${window_minutes} min")
+  done < <(grep -oE 'Internal incident [^ ]+:( |$)' <<< "$journal" \
+             | sed -E 's/^Internal incident //; s/:( |$)//' | sort | uniq -c)
+  if grep -q 'Claude access expired' <<< "$journal"; then
+    failures+=("the model token expired (claude setup-token)")
+  fi
+else
+  failures+=("the journal of $unit cannot be read")
+fi
+
+if [[ ! -r "$backup_dir" ]]; then
+  failures+=("$backup_dir cannot be read")
+elif [[ -z "$(find "$backup_dir" -maxdepth 1 -name 'redline-*.dump.age' \
+                -mmin "-$backup_max_minutes" -print -quit)" ]]; then
+  failures+=("no backup in the last $backup_max_minutes min")
+fi
+
+used=$(df --output=pcent "$disk_path" 2>/dev/null | tail -1 | tr -dc '0-9')
+if [[ -z "$used" ]]; then
+  failures+=("the disk usage of $disk_path cannot be read")
+elif (( used > disk_max_pct )); then
+  failures+=("disk $disk_path ${used}% used")
+fi
+
+if [[ ${#failures[@]} -eq 0 ]]; then
+  report="probe: ok"
+  endpoint=""
+else
+  report=$(printf 'probe: %s\n' "${failures[@]}")
+  endpoint="/fail"
+fi
+echo "$report"
+if [[ -n "$ping_url" ]]; then
+  curl -fsS --max-time 10 --retry 3 --output /dev/null --data-raw "$report" \
+    "$ping_url$endpoint" || echo "probe: the ping failed" >&2  # the URL is a secret
+fi
+[[ ${#failures[@]} -eq 0 ]]
