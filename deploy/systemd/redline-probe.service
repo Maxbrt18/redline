@@ -1,0 +1,19 @@
+[Unit]
+Description=Redline probe: what the heartbeat cannot see, reported to healthchecks.io
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# The deploy account owns the backups; the journal group lets it read the service's logs
+# without sudo. The probe writes nothing.
+User=ubuntu
+SupplementaryGroups=systemd-journal
+EnvironmentFile=-/etc/redline/probe.env
+ExecStart=/home/ubuntu/redline/deploy/probe/redline-probe
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictSUIDSGID=true
+LockPersonality=true

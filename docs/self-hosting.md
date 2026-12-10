@@ -179,6 +179,31 @@ Run it on the latest archive once a month, and after any change to the chain.
 The archives on the host cover a failed migration or a deleted row, not the loss of the
 host: the RPO holds only as long as the copy off the host runs at least hourly.
 
+## Monitoring
+
+Three healthchecks.io checks, each alerting by mail when its pings stop or fail; none of
+them depends on the host to send the alert:
+
+| Check | Pinged by | Period / grace to set | Sees |
+|---|---|---|---|
+| heartbeat | the service, every 5 min (`HEALTHCHECK_PING_URL`) | 5 min / 10 min | the host, the service, PostgreSQL or the worker down or stuck |
+| backup | `backup.sh`, every hour (`REDLINE_BACKUP_PING_URL`) | 1 h / 30 min | a backup that fails or stops |
+| probe | `redline-probe.timer`, every 10 min (`REDLINE_PROBE_PING_URL`) | 10 min / 15 min | what the heartbeat cannot: `/ready` failing, the same internal incident 3 times in 30 minutes, an expired model token, no backup for 2 hours, the disk over 85 % |
+
+The heartbeat stays up while the service runs but fails: a projection that breaks every
+ten minutes leaves the worker answering. The probe reads the service's journal, the
+backups and the disk, and reports the incident keys it found, never a message:
+
+```bash
+sudo install -m 0640 -o root -g ubuntu config/probe.env.example /etc/redline/probe.env   # then fill it in
+sudo cp deploy/systemd/redline-probe.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now redline-probe.timer
+deploy/probe/redline-probe          # by hand: prints `probe: ok` or what fails
+```
+
+healthchecks.io notifies on a change of state only: one mail when a check fails, one
+when it holds again.
+
 ## Strava
 
 Strava does not sign its events, so the callback is authenticated only by the
@@ -232,6 +257,7 @@ installed outside the vault, owned by root: the coach cannot widen its own right
 docker compose logs --tail 200 redline          # or: journalctl -u coach-messenger -n 200
 curl -s http://127.0.0.1:8000/health
 curl -s http://127.0.0.1:8000/ready
+deploy/probe/redline-probe                      # what the probe would report now
 ```
 
 In order:
