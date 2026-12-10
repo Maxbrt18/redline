@@ -108,13 +108,19 @@ def _blocks(key: Key, trame: Trame, pacing: Pacing) -> str:
     """A key session's blocks, each segment at its pace rendered in its week, at its
     effort in words while no calibration renders one."""
     assert key.blocks is not None
+    return text.BLOCKS_JOINED.join(prescription.blocks_of(
+        {"blocks": session_types.payload(key.blocks)}, effort_of(trame, key.week, pacing)))
+
+
+def effort_of(trame: Trame, week: str, pacing: Pacing) -> prescription.Effort:
+    """What renders a segment of `week` at its pace, None while no calibration renders
+    one: the effort is then said in words."""
 
     def paced(domain: PaceDomain, seconds: int | None) -> str | None:
-        rendered = pacing.segment(domain, trame, key.week, seconds)
+        rendered = pacing.segment(domain, trame, week, seconds)
         return None if rendered is None or rendered.pace_s is None else _intensity(rendered)
 
-    return text.BLOCKS_JOINED.join(prescription.blocks_of(
-        {"blocks": session_types.payload(key.blocks)}, paced))
+    return paced
 
 
 def keys_line(week: str, trame: Trame, pacing: Pacing) -> str:

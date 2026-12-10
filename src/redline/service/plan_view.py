@@ -29,6 +29,7 @@ from redline.model.cycles import CycleVersion
 from redline.model.intensity import Rendered
 from redline.model.pacing import Pacing
 from redline.model.plan_generator import Key, Trame, Week
+from redline.model.prescription import Effort
 from redline.model.vocabulary import CycleKind, KeyRole, PlanPhase
 from redline.model.weekly_plan import active
 
@@ -169,6 +170,18 @@ class SessionKeys:
         assert version is not None, "a key session is placed in its version's trame"
         return {"key": _key(key, version.trame, self._paced()), "phase": _slug(phase),
                 "rank": rank, "count": count}
+
+    def effort(self, session: Mapping[str, Any]) -> Effort | None:
+        """What renders the segments of a session's blocks at the paces of its week, as the
+        Plan screen does; None for a week no version holds."""
+        if self.ops is None or not session.get("blocks"):
+            return None
+        week = iso_week.of(dt.date.fromisoformat(session["date"]))
+        if week not in self._versions:
+            self._versions[week] = self.ops.cycle_for_week(week)
+        version = self._versions[week]
+        return None if version is None else cycle_report.effort_of(version.trame, week,
+                                                                     self._paced())
 
     def _paced(self) -> Pacing:
         if self._pacing is None:

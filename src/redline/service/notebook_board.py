@@ -182,8 +182,9 @@ def _distance(session: views.SessionItem) -> float | None:
     return targets.get("distance_target_km") or targets.get("distance_cap_km")
 
 
-def _planned(session: dict) -> list[str]:
-    """What is binding, short and plain, from the typed fields only."""
+def _planned(session: dict, effort: prescription.Effort | None = None) -> list[str]:
+    """What is binding, short and plain, from the typed fields only; `effort` renders the
+    blocks' segments at their pace."""
     parts = []
     target, cap = session.get("distance_target_km"), session.get("distance_cap_km")
     if target is not None:
@@ -196,7 +197,7 @@ def _planned(session: dict) -> list[str]:
         parts.append(session["hr_zone"])
     if session.get("cadence_target"):
         parts.append(f"cadence ~{session['cadence_target']}")
-    parts += prescription.readout(session)
+    parts += prescription.readout(session, effort)
     if session.get("carbs_target_g_h") is not None:
         parts.append(" ".join(filter(None, (
             notebook_text.CARBS.format(grams=session["carbs_target_g_h"]),
@@ -318,7 +319,7 @@ class Board:
             "kind": session["kind"], "workout": session["workout"], "status": status,
             "start_time": session.get("start_time"), "location": session.get("location_label"),
             "note": session.get("note") or (session.get("strength") or {}).get("note"),
-            "planned": _planned(session), "fact": None, "entry_id": None,
+            "planned": _planned(session, self.keys.effort(session)), "fact": None, "entry_id": None,
             "transition": transitions.label(session["transition"])
             if session.get("transition") else None,
             "targets": _targets(session), "change": None, "key": self.keys.of(session),

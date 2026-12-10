@@ -104,3 +104,25 @@ def test_the_race_week_expects_its_trame_volume_and_the_race(half):
     race_week = half.weeks[-1]
     shown = plan_view._week(race_week, half, pacing, "2026-W42", {}, [], "draft", 21.1)
     assert shown["volume_km"] == round(race_week.volume_km + 21.1, 1)
+
+
+def test_a_planned_session_in_blocks_reads_each_segment_at_the_pace_of_its_week(half):
+    import types
+    import uuid
+
+    from redline.model import iso_week, session_types
+    from redline.model.cycles import CycleVersion
+    from redline.model.vocabulary import CycleCause, CycleVersionState
+    from redline.service import notebook_board
+    key = next(key for key in half.keys if key.blocks is not None)
+    version = CycleVersion(uuid.uuid4(), uuid.uuid4(), 1, CycleVersionState.ACTIVE, half,
+                           CycleCause.CREATE, None, None, None)
+    keys = plan_view.SessionKeys(types.SimpleNamespace(cycle_for_week=lambda week: version))
+    keys._pacing = Pacing(References(critical_speed_mps=4.0, goal_speed_mps=4.2),
+                          cycle_templates.load(TEST_VAULT), CATALOGUE)
+    session = {"date": iso_week.monday(key.week).isoformat(),
+               "blocks": session_types.payload(key.blocks)}
+    paced = " ".join(notebook_board._planned(session, keys.effort(session)))
+    words = " ".join(notebook_board._planned(session))
+    assert "/km" in paced and "/km" not in words, "the Plan screen's paces, not efforts"
+    assert keys.effort({"date": session["date"]}) is None, "no blocks, nothing to pace"
