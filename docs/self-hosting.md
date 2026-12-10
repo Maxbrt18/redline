@@ -181,12 +181,24 @@ Run it on the latest archive once a month, and after any change to the chain.
 
 | | Target | Rests on |
 |---|---|---|
-| RPO, PostgreSQL | 1 hour | the hourly backup, once copied off the host |
+| RPO, PostgreSQL, host alive | 1 hour | the hourly archives on the host |
+| RPO, PostgreSQL, host lost | what the copy off the host gives: 8 to 24 hours with a scheduled GitHub Actions workflow | the latest archive copied off the host |
 | RPO, vault | 10 minutes | the push after each delivery and at maintenance |
-| RTO | 2 hours (target, measured only by a rehearsal) | a new host from this page, the latest archive restored, the vault cloned |
+| RTO | 2 hours | a new host from this page, the latest archive restored, the vault cloned, the secrets set again |
 
 The archives on the host cover a failed migration or a deleted row, not the loss of the
-host: the RPO holds only as long as the copy off the host runs at least hourly.
+host. A copy off the host scheduled every two hours by GitHub Actions does not run every
+two hours: GitHub delays scheduled workflows and skips some. Measured over a hundred
+runs of such a copy, the gap between two copies was 8 hours at the median and 24 at
+worst; that gap is the data lost with the host. A tighter RPO needs a copy the host
+pushes itself.
+
+The technical part of the RTO, from the archive to `/ready` and a projected vault, takes
+about a minute (the restore of the [runbook](runbook.md#the-host-is-lost)). The rest is
+the host itself and the secrets: the Meta page token, the model token, the Strava app
+and its login, the speech-to-text key. Keep a copy of the service's environment file and
+of the age private key outside the host, in a password manager for instance: a backup
+nobody can decrypt is no backup.
 
 ## Monitoring
 
