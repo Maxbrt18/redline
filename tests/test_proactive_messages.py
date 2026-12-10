@@ -30,6 +30,11 @@ from redline.service.proactive_messages import (
                                      "starts_on": "2030-W49", "weeks": 2, "volume_km": 40,
                                      "preparation_from": "2030-W51"}),
      "« maintenir », jusqu'au début de la préparation (au plus tôt le lundi 16/12), jusqu’à 40"),
+    ("cycle_transition", json.dumps({"kind": "general", "level": "maintain",
+                                     "starts_on": "2030-W49", "weeks": 4, "volume_km": 47.5,
+                                     "preparation_from": "2030-W49"}),
+     "4 semaines au plus, jusqu’à 47,5 km par semaine ; la préparation peut commencer dès ce "
+     "lundi."),
     ("cycle_transition", json.dumps({"kind": "recovery", "level": None,
                                      "starts_on": "2030-W49", "weeks": 1, "volume_km": 20}),
      "Récupération, 1 semaine, jusqu’à 20 km"),
