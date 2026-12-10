@@ -63,6 +63,28 @@ def proposal(store: Any, today: dt.date, candidate: str,
     return trame, race
 
 
+def deferral(store: Any, today: dt.date, candidate: str) -> tuple[str, race_model.Race]:
+    """The first week of a goal's candidate the coach waits for, and the goal: a candidate
+    that starts after next week, proposed on its week."""
+    race = race_model.active_goal(store)
+    if race is None or race.goal is None or race.on < today:
+        raise InputError("no active goal ahead with its distance and terrain: "
+                         "`redline fact-write deadline --kind race --priority a`")
+    templates = cycle_templates.load(paths.vault_root())
+    template = templates.preparation_for(race.goal.distance_km, race.goal.terrain)
+    if template is None:
+        raise ConfigError(f"no cycle template serves {race.goal.distance_km:g} km on "
+                          f"{race.goal.terrain}")
+    starts = generator.candidate_starts(template, race.on)
+    if candidate not in starts:
+        raise InputError(f"no candidate {candidate} (candidates: {', '.join(starts)})")
+    upcoming = iso_week.shift(iso_week.of(today), 1)
+    if starts[candidate] <= upcoming:
+        raise InputError(f"the candidate {candidate} can start in {upcoming}: "
+                         "`redline cycle propose` it now")
+    return starts[candidate], race
+
+
 def fallen(store: Any, today: dt.date, race: race_model.Race) -> tuple[HypothesisKind, ...]:
     """The hypotheses of the race's preparation in force that call for its replanning;
     none without one."""

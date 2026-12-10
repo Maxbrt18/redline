@@ -130,6 +130,24 @@ def test_a_plan_review_is_due_when_a_candidate_can_start_next_week():
         "a preparation in force is the window taken"
 
 
+def test_a_candidate_retained_for_later_holds_the_review_until_its_week():
+    goal = race_model.typed(_store())[0]
+    general = _store(GeneralLevel.MAINTAIN).cycle
+    later = max(STARTS.values())
+
+    def due(week, **kwargs):
+        flags = {"proposal_open": False, "reviewed": True, "deferred": later, **kwargs}
+        return cycle_transitions.review_week(general, goal, TEMPLATES, _eve(week), **flags)
+
+    between = [start for start in STARTS.values() if min(STARTS.values()) < start < later]
+    assert between, "the fixture has a candidate between the first and the retained one"
+    assert due(between[0]) is None, "a candidate the coach set aside asks nothing"
+    assert due(between[0], reviewed=False) is None
+    assert due(later) == later, "the retained candidate's week is reviewed"
+    assert due(between[0], returned=True) == between[0], "a rebuild that ends reopens it"
+    assert due(iso_week.shift(later, 1)) is None, "past its week, the window's rules again"
+
+
 def test_the_proposal_message_carries_its_summary_and_the_two_answers():
     version = str(uuid.uuid4())
     detail = json.dumps({"version_id": version, "race": "Semi", "candidate": "balanced",

@@ -91,6 +91,8 @@ WINDOW_OPEN = ("La fenêtre de préparation de « {race} » ({on:%d/%m/%Y}) {ope
 WINDOW_OPENS = "s'ouvre en {week}"
 WINDOW_OPENED = "est ouverte depuis {week}"
 UNNAMED_RACE = "l'objectif"
+DEFERRED = ("Candidat « {candidate} » retenu : la revue du plan revient le dimanche qui précède "
+            "le lundi {monday:%d/%m}, sa première semaine, pour le proposer.")
 PROPOSED = ("Candidat « {candidate} » proposé pour « {race} », ouvert jusqu'au {on:%d/%m} : "
             "l'athlète le prend d'un tap, le service lui envoie le résumé.")
 LEVELED = "Préparation générale « {level} » à partir de {week}, annoncée à l'athlète."
