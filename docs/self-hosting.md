@@ -262,6 +262,9 @@ installed outside the vault, owned by root: the coach cannot widen its own right
 
 ## Diagnostics
 
+The [runbook](runbook.md) takes each failure in turn: how it shows, what to read, how to
+recover.
+
 ```bash
 docker compose logs --tail 200 redline          # or: journalctl -u coach-messenger -n 200
 curl -s http://127.0.0.1:8000/health
