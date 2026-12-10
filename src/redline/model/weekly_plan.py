@@ -629,9 +629,10 @@ def semantic_errors(plan: dict, where: str = "weekly_plan",
         return problems
     week = plan["week"]
     allowed = {day.isoformat() for day in iso_week.dates(week)}
-    # Strength resolves against the current program: this is a prescription guard.
-    # A closed week has nothing left to prescribe, and the program may have changed since
-    # -- judging it that way would make its archive unreadable.
+    # The session and spacing rules are prescription guards, read with today's vocabulary,
+    # rulebook and strength program: they judge the revision in force of a week still to
+    # run. A closed week, or a revision replaced, has nothing left to prescribe, and the
+    # rules may have changed since -- judging it that way would make its archive unreadable.
     prescribable = iso_week.sunday(week) >= (today or dt.date.today())
     revisions = plan["revisions"]
     numbers = [revision["revision"] for revision in revisions]
@@ -647,19 +648,20 @@ def semantic_errors(plan: dict, where: str = "weekly_plan",
         if len(ids) != len(set(ids)):
             problems.append(f"{prefix}: duplicate session ids")
         problems.extend(transitions.per_week_errors(sessions, prefix))
+        judged = revision is revisions[-1] and prescribable
         for session in sessions:
             if session["date"] not in allowed:
                 problems.append(
                     f"{prefix}.{session['id']}: date {session['date']} outside {week}")
-            problems.extend(_session_errors(session, f"{prefix}.{session['id']}"))
-            if revision is revisions[-1] and prescribable:
+            if judged:
+                problems.extend(_session_errors(session, f"{prefix}.{session['id']}"))
                 problems.extend(_strength_program_errors(
                     session, f"{prefix}.{session['id']}"))
             for label in ("title", "note"):
                 if session.get(label):
                     problems.extend(_text_errors(
                         session[label], f"{prefix}.{session['id']}", label, gate_ids))
-        if revision is revisions[-1] and prescribable:
+        if judged:
             problems.extend(_spacing_errors(sessions, prefix))
             problems.extend(_quality_count_errors(sessions, prefix))
 
@@ -683,7 +685,8 @@ def semantic_errors(plan: dict, where: str = "weekly_plan",
             problems.extend(_gate_typing_errors(gate, where_gate, sessions))
 
         hard_days = sorted({dt.date.fromisoformat(s["date"]) for s in sessions
-                            if s["status"] != SessionStatus.CANCELLED and s["demanding"]})
+                            if judged and s["status"] != SessionStatus.CANCELLED
+                            and s["demanding"]})
         for first, second in pairwise(hard_days):
             if (second - first).days == 1:
                 problems.append(
