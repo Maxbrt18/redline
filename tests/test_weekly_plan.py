@@ -41,6 +41,10 @@ def revision(number=1, sessions=None, **overrides):
     return payload
 
 
+#: A day before the fixture's week 2026-W32: its rules judge a week still to run.
+WEEK_TO_RUN = dt.date(2026, 8, 2)
+
+
 def plan(sessions=None):
     return {"week": "2026-W32", "revisions": [revision(sessions=sessions)]}
 
@@ -125,9 +129,9 @@ def test_a_session_time_is_optional_but_strictly_local():
 def test_location_and_gut_target_are_typed():
     long_run = session("w32-dim-sl", "2026-08-09", "long", start_time="08:00",
                        location_label="Bois de Vincennes", carbs_target_g_h=60)
-    assert weekly_plan.validate(plan([long_run]))
+    assert weekly_plan.validate(plan([long_run]), today=WEEK_TO_RUN)
     with pytest.raises(SchemaError, match="fuelling target"):
-        weekly_plan.validate(plan([session(carbs_target_g_h=60)]))
+        weekly_plan.validate(plan([session(carbs_target_g_h=60)]), today=WEEK_TO_RUN)
 
 
 @pytest.mark.parametrize("retired", [
@@ -150,10 +154,10 @@ def test_current_schema_owns_strength_modulation():
     revision = written_today(sessions=[strength])
 
     with pytest.raises(SchemaError, match="strength missing"):
-        weekly_plan.validate({"week": "2026-W32", "revisions": [revision]})
+        weekly_plan.validate({"week": "2026-W32", "revisions": [revision]}, today=WEEK_TO_RUN)
 
     strength["strength"] = {}
-    assert weekly_plan.validate({"week": "2026-W32", "revisions": [revision]})
+    assert weekly_plan.validate({"week": "2026-W32", "revisions": [revision]}, today=WEEK_TO_RUN)
 
 
 def test_active_strength_variant_must_exist_in_the_program():
@@ -205,7 +209,7 @@ def test_obsolete_plan_fields_are_refused(obsolete):
 def test_target_above_cap_is_refused():
     broken = plan([session(distance_target_km=10.0, distance_cap_km=9.0)])
     with pytest.raises(SchemaError, match="above the cap"):
-        weekly_plan.validate(broken)
+        weekly_plan.validate(broken, today=WEEK_TO_RUN)
 
 
 def test_human_title_is_required_and_is_the_rendered_label():
@@ -251,11 +255,11 @@ def test_a_session_outside_its_iso_week_is_refused():
 
 def test_two_real_hard_days_in_a_row_are_refused_but_easy_jogs_are_not():
     weekly_plan.validate(plan([session("lun", "2026-08-03"),
-                               session("mar", "2026-08-04")]))
+                               session("mar", "2026-08-04")]), today=WEEK_TO_RUN)
     hard = [session("lun-sl", "2026-08-03", "long"),
             session("mar-seuil", "2026-08-04", "threshold")]
     with pytest.raises(SchemaError, match="consecutive demanding days"):
-        weekly_plan.validate(plan(hard))
+        weekly_plan.validate(plan(hard), today=WEEK_TO_RUN)
 
 
 def test_strength_keeps_the_placement_its_program_declares():
@@ -695,10 +699,10 @@ def test_a_strength_session_names_its_routine_and_only_it_does():
     strength = session("w32-jeu-a", "2026-08-06", "strength", demanding=False)
     strength.pop("routine")
     with pytest.raises(SchemaError, match="routine missing"):
-        weekly_plan.validate(plan([strength]))
+        weekly_plan.validate(plan([strength]), today=WEEK_TO_RUN)
     easy = session(routine="a")
     with pytest.raises(SchemaError, match="routine only applies to a strength session"):
-        weekly_plan.validate(plan([easy]))
+        weekly_plan.validate(plan([easy]), today=WEEK_TO_RUN)
 
 
 def test_a_routine_the_vault_does_not_declare_is_refused():
@@ -709,7 +713,7 @@ def test_a_routine_the_vault_does_not_declare_is_refused():
 
 def test_the_kind_is_the_family_of_the_workout():
     with pytest.raises(SchemaError, match="kind must be run for easy"):
-        weekly_plan.validate(plan([session(kind="bike")]))
+        weekly_plan.validate(plan([session(kind="bike")]), today=WEEK_TO_RUN)
 
 
 def test_a_new_revision_must_say_what_settled_it():
@@ -770,7 +774,7 @@ def test_above_the_mix_threshold_the_session_names_a_glucose_fructose_mix():
 def test_a_mix_without_a_target_is_refused():
     lone = session("w32-dim-sl", "2026-08-09", "long", carbs_mix="glucose")
     with pytest.raises(SchemaError, match="carbs_mix only goes with"):
-        weekly_plan.validate({"week": "2026-W32", "revisions": [written_today(sessions=[lone])]})
+        weekly_plan.validate({"week": "2026-W32", "revisions": [written_today(sessions=[lone])]}, today=WEEK_TO_RUN)
 
 
 def test_a_threshold_the_rulebook_does_not_declare_does_not_apply(monkeypatch):
@@ -891,3 +895,21 @@ def test_only_the_engine_decides_by_engine():
     assert "the engine's own revision" in refused
     assert decision_errors(engine, engine=True) == []
     assert decision_errors(judged, engine=True)
+
+
+def test_a_closed_week_is_read_by_its_shape_not_by_todays_session_rules():
+    """A test was not a run, nor demanding, for the engine that wrote August's plans: the
+    rules of a later engine leave such an archive readable."""
+    hard = [session("w32-lun-sl", "2026-08-03", "long"),
+            session("w32-mar-test", "2026-08-04", "test", distance_target_km=None,
+                    distance_cap_km=None)]
+    found = weekly_plan.semantic_errors(plan(hard), today=WEEK_TO_RUN)
+    assert any("requires a target" in problem for problem in found)
+    assert any("demanding must be true for test" in problem for problem in found)
+    assert weekly_plan.validate(plan(hard), today=dt.date(2026, 12, 10))
+    replaced = {"week": "2026-W32", "revisions": [
+        revision(1, sessions=hard),
+        revision(2, sessions=[session("w32-lun-sl", "2026-08-03", "long")])]}
+    assert weekly_plan.validate(replaced, today=WEEK_TO_RUN), \
+        "a revision replaced is history too"
+
