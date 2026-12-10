@@ -307,7 +307,9 @@ def window_line(store: Any, templates: CycleTemplates, version: CycleVersion | N
     opens = generator.window_start(template, race.on)
     if iso_week.of(today) < iso_week.shift(opens, -1):
         return None
-    return text.WINDOW_OPEN.format(race=race.name or text.UNNAMED_RACE, on=race.on, week=opens)
+    when = (text.WINDOW_OPENED if iso_week.of(today) >= opens else text.WINDOW_OPENS)
+    return text.WINDOW_OPEN.format(race=race.name or text.UNNAMED_RACE, on=race.on,
+                                   opens=when.format(week=opens))
 
 
 def review_bound(store: Any, week: str) -> tuple[CycleVersion, Week] | None:

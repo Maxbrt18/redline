@@ -64,6 +64,11 @@ def test_the_goal_s_window_is_told_while_another_cycle_is_in_force():
                                     early - dt.timedelta(weeks=2)) is None
     line = cycle_report.window_line(_store(general), TEMPLATES, general, early)
     assert line is not None and "`redline cycle candidates`" in line
+    week = generator.window_start(template, trajectory.RACE_ON)
+    assert f"s'ouvre en {week}" in line, "the Sunday before, it opens"
+    inside = cycle_report.window_line(_store(general), TEMPLATES, general,
+                                      iso_week.monday(week) + dt.timedelta(days=8))
+    assert inside is not None and f"est ouverte depuis {week}" in inside
     store = trajectory.simulate(through=opens).store
     assert cycle_report.window_line(store, TEMPLATES, store.cycle, early) is None, \
         "a preparation in force is the window taken"

@@ -84,9 +84,12 @@ CAUSES = {"create": "créée pour l'objectif", "replan": "replanifiée",
           "extension": "prolongée", "recovered": "récupération écourtée"}
 NO_WEEK = "  Aucune semaine {week} dans ce cycle."
 NO_CYCLE = "Aucun cycle en cours : le planificateur en met un en place à son prochain passage."
-WINDOW_OPEN = ("La fenêtre de préparation de « {race} » ({on:%d/%m/%Y}) s'ouvre en {week} : "
+WINDOW_OPEN = ("La fenêtre de préparation de « {race} » ({on:%d/%m/%Y}) {opens} : "
                "une revue du plan propose un candidat (`redline cycle candidates`), "
                "l'athlète le prend.")
+#: When the window opens, against the current week.
+WINDOW_OPENS = "s'ouvre en {week}"
+WINDOW_OPENED = "est ouverte depuis {week}"
 UNNAMED_RACE = "l'objectif"
 PROPOSED = ("Candidat « {candidate} » proposé pour « {race} », ouvert jusqu'au {on:%d/%m} : "
             "l'athlète le prend d'un tap, le service lui envoie le résumé.")
