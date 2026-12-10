@@ -38,6 +38,7 @@ from ..schema import (
     cycle_versions,
     cycle_weeks,
     deadlines,
+    declared_starts,
     proactive_jobs,
 )
 from ._common import StoreBase, _audit, _jsonable, _native, _request_projection, _uuid
@@ -81,6 +82,27 @@ class Cycles(StoreBase):
         with self.database.engine.connect() as connection:
             found = self._versions_in(connection, cycle_versions.c.id == version_id)
         return found[0] if found else None
+
+    def declared_starts(self) -> list[dict]:
+        """Every start the coach declared (`redline.model.declared_start`), oldest first."""
+        with self.database.engine.connect() as connection:
+            rows = connection.execute(sa.select(declared_starts).where(
+                declared_starts.c.athlete_id == self.athlete_id).order_by(
+                declared_starts.c.declared_on)).mappings()
+            return [dict(row) for row in rows]
+
+    def declare_start_in(self, connection: Connection, payload: dict, *, actor: str) -> None:
+        """The start declared from `declared_on`; a second one the same day replaces it."""
+        values = {"declared_on": dt.date.fromisoformat(str(payload["declared_on"])),
+                  "start_km": payload["km"], "start_long_km": payload["long_km"],
+                  "decision": payload["decision"]}
+        connection.execute(pg_insert(declared_starts).values(
+            athlete_id=self.athlete_id, **values).on_conflict_do_update(
+            index_elements=[declared_starts.c.athlete_id, declared_starts.c.declared_on],
+            set_={key: value for key, value in values.items() if key != "declared_on"}))
+        _audit(connection, actor, "cycle.start_declared", "declared_start",
+               uuid.uuid5(uuid.NAMESPACE_URL, f"declared-start:{values['declared_on']}"),
+               _jsonable(payload))
 
     def cycle_for_week(self, week: str) -> CycleVersion | None:
         """The taken version that holds `week` (`_held_weeks_in`); None when none does,

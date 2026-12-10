@@ -34,10 +34,18 @@ from dataclasses import replace
 from typing import Any
 
 from redline.model import calibration as calibration_model
-from redline.model import iso_week, rulebook, session_kinds, week_days, week_settings
+from redline.model import (
+    declared_start,
+    iso_week,
+    rulebook,
+    session_kinds,
+    week_days,
+    week_settings,
+)
 from redline.model import race as race_model
 from redline.model.cycle_templates import CycleTemplates
 from redline.model.cycle_transitions import Standing
+from redline.model.errors import InputError
 from redline.model.hypotheses import ClosedWeek
 from redline.model.plan_generator import Goal, Inputs, Week
 from redline.model.progression import LEVEL
@@ -226,6 +234,24 @@ def _start(volume: Callable[[str], float | None], closed: Sequence[str],
     return max(statistics.fmean(lived) if lived else 0.0, floor)
 
 
+class NoStart(InputError):
+    """No volume run gives a cycle its start, and the coach has declared none
+    (`redline.model.declared_start`)."""
+
+
+NO_START = ("no volume run to start a cycle from: the coach declares one with "
+            "`redline cycle start --km <km> --long-km <km> --decision ...`")
+
+
+def start_missing(store: Any, templates: CycleTemplates, today: dt.date) -> bool:
+    """Whether a cycle starting the week after `today` has no start to grow from."""
+    try:
+        inputs(store, templates, today)
+    except NoStart:
+        return True
+    return False
+
+
 def standing(store: Any, templates: CycleTemplates, today: dt.date,
              planned_low: Collection[str]) -> Standing:
     """Where the athlete stands on `today`; `planned_low`: the weeks a cycle planned low."""
@@ -281,12 +307,18 @@ def inputs(store: Any, templates: CycleTemplates, today: dt.date) -> Inputs:
                    [iso_week.shift(current, -offset)
                     for offset in range(parameters.cycle_held_weeks)],
                    low, held * templates.rebuild.floor_pct / 100)
+    longest = ledger.longest_recent(rows, today) or 0.0
+    if start <= 0:
+        declared = declared_start.in_force(store.declared_starts(), today)
+        if declared is None:
+            raise NoStart(NO_START)
+        start, longest = declared.km, longest or declared.long_km
     found = calibration_model.in_force(store.calibration_rows())
     fresh = parameters.calibration_fresh_weeks
     calibrated = (found is not None and found.confidence == CalibrationConfidence.MEASURED
                   and fresh is not None and (today - found.adopted_on).days <= fresh * 7)
     origin = iso_week.shift(current, 1)
-    return Inputs(origin, round(start, 1), ledger.longest_recent(rows, today) or 0.0,
+    return Inputs(origin, round(start, 1), round(longest, 1),
                   round(held, 1), parameters.cycle_ramp_max_pct,
                   parameters.cycle_long_step_max_pct,
                   minutes(store, iso_week.monday(origin)), _easy_pace(rows, today),

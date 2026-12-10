@@ -36,9 +36,22 @@ def clean_database():
     reset_database()
 
 
+#: The start the fictional athlete's coach declared: these lives begin with no run in the
+#: ledger, and a cycle grows from a start (`redline.model.declared_start`).
+DECLARED = {"declared_on": "2020-01-06", "km": 40.0, "long_km": 14.0,
+            "decision": {"by": "judgment", "alternatives": []}}
+
+
 @pytest.fixture
-def store():
+def bare_store():
     return OperationalStore(Database(URL, application_name="pytest"))
+
+
+@pytest.fixture
+def store(bare_store):
+    with bare_store.database.transaction() as connection:
+        bare_store.declare_start_in(connection, dict(DECLARED), actor="pytest")
+    return bare_store
 
 
 def _inputs(origin: str) -> generator.Inputs:
@@ -445,6 +458,41 @@ def test_the_coach_waits_for_a_later_candidate_and_the_review_comes_back_on_its_
     monkeypatch.setattr("sys.argv", ["cycle", "defer", "--candidate", retained, "--decision",
                                      decision, "--date", eve(later).date().isoformat()])
     with pytest.raises(InputError, match="it now"):
+        cycle.main()
+
+
+def test_an_athlete_without_history_waits_for_the_start_the_coach_declares(
+        bare_store, monkeypatch, capsys):
+    store = bare_store
+    from redline.analysis import cycle_report
+    from redline.cli import cycle
+    from redline.model.errors import InputError
+    state = PostgresStateStore(store.database)
+    sunday = dt.datetime(2030, 3, 10, 12, tzinfo=dt.UTC)
+    state.materialize_intelligence(sunday)
+    assert store.active_cycle() is None, "no cycle grown from nothing"
+    lines = cycle_report.review_lines(store, "2030-W10", sunday.date())
+    assert any("`redline cycle start" in line for line in lines), lines
+    monkeypatch.setattr("redline.storage.open_store", lambda actor: store)
+    monkeypatch.delenv("REDLINE_TURN_ID", raising=False)
+    decision = json.dumps({"by": "judgment", "alternatives": [
+        {"option": "attendre un historique", "rejected_because": "premier footing"}]})
+    monkeypatch.setattr("sys.argv", ["cycle", "start", "--km", "12", "--long-km", "5",
+                                     "--decision", decision, "--date", "2030-03-10"])
+    assert cycle.main() == 0
+    assert "Départ déclaré : 12 km par semaine" in capsys.readouterr().out
+    state.materialize_intelligence(sunday)
+    found = store.active_cycle()
+    assert found is not None and found.trame.weeks[0].volume_km == pytest.approx(12.0)
+    for back in range(1, 5):
+        day = dt.date(2030, 3, 6) - dt.timedelta(weeks=back)
+        store.add_observation({
+            "occurred_on": day, "kind": "easy", "idempotency_key": f"run:{day}",
+            "measurements": {"distance_km": {"state": "known", "value": 8.0},
+                             "duration_s": {"state": "known", "value": 2880}}})
+    monkeypatch.setattr("sys.argv", ["cycle", "start", "--km", "12", "--long-km", "5",
+                                     "--decision", decision, "--date", "2030-03-10"])
+    with pytest.raises(InputError, match="has run a volume"):
         cycle.main()
 
 

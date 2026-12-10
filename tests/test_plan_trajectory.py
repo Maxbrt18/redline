@@ -4,8 +4,7 @@ review week by week is shown, and what the gate lets them run (`trajectory.py`).
 The trame is generated once, when the candidate is taken, and read by every review after
 it: what the recomputed skeleton lost week after week (its deloads, its ramp, its phases)
 holds, and the gate holds each week to it: a taper week to the week before the taper, its
-cut to the taper band. The strict expected failure is what is still missing, labelled with
-its code in the planning audit (C3).
+cut to the taper band.
 """
 
 from __future__ import annotations
@@ -16,6 +15,7 @@ import pytest
 import trajectory
 from trajectory import Lived
 
+from redline.analysis import cycle_inputs
 from redline.model import iso_week
 from redline.model.plan_generator import BUILD_PHASES
 from redline.model.vocabulary import (
@@ -117,11 +117,6 @@ def test_the_taper_band_accepts_a_first_taper_week_cut_by_a_fifth(followed):
     assert trajectory.CyclePlanner().refusals(store, week, cut) == []
 
 
-# ------------------------------------------------------------------ what is still missing
-
-#: A trame multiplies the start, and zero times anything is zero.
-C3 = "C3: from a zero start every volume of the trame is zero"
-
 
 def test_the_review_shows_the_bound_the_gate_applies_before_the_taper(followed):
     apart = [(lived.week, lived.shown.volume_km, lived.ceiling_km) for lived in followed
@@ -130,11 +125,15 @@ def test_the_review_shows_the_bound_the_gate_applies_before_the_taper(followed):
     assert apart == []
 
 
-@pytest.mark.xfail(strict=True, reason=C3)
-def test_an_athlete_without_history_is_given_a_volume_to_run():
-    lived = trajectory.simulate(start_km=0, start_long_km=0).weeks
-    assert all(week.shown and week.shown.volume_km > 0 for week in lived), \
-        [week.shown for week in lived]
+def test_an_athlete_without_history_starts_from_the_start_the_coach_declares():
+    with pytest.raises(cycle_inputs.NoStart, match="redline cycle start"):
+        trajectory.simulate(start_km=0, start_long_km=0)
+    result = trajectory.simulate(start_km=0, start_long_km=0, declared=(12.0, 5.0))
+    assert all(week.shown and week.shown.volume_km > 0 for week in result.weeks), \
+        [week.shown for week in result.weeks]
+    first = result.store.cycle.trame.weeks[0]
+    assert first.volume_km <= 12.0 * 1.1 and first.long_run_km <= 5.0 * 1.1, \
+        "the trame grows from the declared start, not from an invented one"
 
 
 def _replanned(lived: tuple[Lived, ...]) -> list[str]:

@@ -62,6 +62,7 @@ class Store:
 
     def __init__(self, goal: dict, race_on: dt.date, others: tuple[dict, ...] = ()) -> None:
         self.goal, self.race_on, self.others = goal, race_on, others
+        self.starts: list[dict] = []
         self.observations: list[dict] = []
         #: The first times run, each a session typed with its transition.
         self.firsts: list[dict] = []
@@ -84,6 +85,9 @@ class Store:
 
     def break_rows(self) -> list[dict]:
         return []
+
+    def declared_starts(self) -> list[dict]:
+        return list(self.starts)
 
     def calibration_rows(self) -> list[dict]:
         return []
@@ -286,17 +290,22 @@ def simulate(*, start_km: float = 30, start_long_km: float = 14,
              skip_firsts: bool = False, through: str | None = None, goal: dict = HALF,
              first: str = FIRST_WEEK, race_on: dt.date = RACE_ON,
              planner: Planner | None = None, history: Sequence[float] = (),
-             others: tuple[dict, ...] = ()) -> Preparation:
+             others: tuple[dict, ...] = (),
+             declared: tuple[float, float] | None = None) -> Preparation:
     """The preparation from its window's first week to the race week, or to `through`,
     lived by an athlete who ran `start_km` a week before it (`start_long_km` the long run),
     or the volumes of `history`, oldest first, in the weeks before it; who has the races
     `others` besides the goal, took the balanced candidate the Sunday before, misses the
     weeks whose index is in `missed`, runs only the share `short` gives of the weeks it
     names, and runs the race's first times on the weeks that carry them, unless
-    `skip_firsts`."""
+    `skip_firsts`. `declared`: the weekly volume and longest run the coach declared as the
+    start, the Sunday before."""
     planner = planner or CyclePlanner()
     store = Store(goal, race_on, others)
     start = window_start(first, race_on)
+    if declared is not None:
+        store.starts.append({"declared_on": review_day(start), "start_km": declared[0],
+                             "start_long_km": declared[1]})
     volumes = list(history) or [start_km] * HISTORY_WEEKS
     for back, km in zip(range(len(volumes), 0, -1), volumes, strict=True):
         run_week(store, iso_week.shift(start, -back), km, start_long_km)

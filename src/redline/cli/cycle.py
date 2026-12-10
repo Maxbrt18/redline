@@ -12,7 +12,9 @@ rulebook's `cycle_proposal_days`, a lower `--peak-km` if chosen: the athlete tak
 never the coach. Proposed while the goal's preparation is in force, it is its replanning,
 and carries the hypotheses that fell. `level` writes the general preparation at another level from next week.
 `defer` retains a candidate that starts later: the plan review waits for its first week.
-All three carry their typed decision (`--decision`, as a revision's).
+`start` declares the weekly volume and the longest run a cycle starts from, for an athlete
+without a volume run to start from (`redline.model.declared_start`).
+All four carry their typed decision (`--decision`, as a revision's).
 
     redline cycle show
     redline cycle candidates
@@ -20,6 +22,7 @@ All three carry their typed decision (`--decision`, as a revision's).
     redline cycle propose --candidate balanced --decision '{"by": "judgment", ...}'
     redline cycle level --set progress --decision '{"by": "request", ...}'
     redline cycle defer --candidate specific --decision '{"by": "judgment", ...}'
+    redline cycle start --km 10 --long-km 4 --decision '{"by": "judgment", ...}'
 """
 
 from __future__ import annotations
@@ -63,10 +66,15 @@ def main() -> int:
     deferred = commands.add_parser("defer", help="a candidate that starts later, waited for")
     deferred.add_argument("--candidate", required=True,
                           help="the candidate's slug, as `cycle candidates` names it")
-    for sub in (proposed, leveled, deferred):
+    started = commands.add_parser("start", help="the start of an athlete without one")
+    started.add_argument("--km", type=float, required=True,
+                         help="the weekly volume the cycle starts from, in km")
+    started.add_argument("--long-km", type=float, required=True,
+                         help="the longest run the cycle starts from, in km")
+    for sub in (proposed, leveled, deferred, started):
         sub.add_argument("--decision", type=json.loads, required=True,
                          help="JSON: by (rule, judgment, request), rule, alternatives")
-    for sub in (show, listed, proposed, leveled, deferred):
+    for sub in (show, listed, proposed, leveled, deferred, started):
         sub.add_argument("--date", type=dt.date.fromisoformat, default=None,
                          help="reference day YYYY-MM-DD (default: today)")
     args = parser.parse_args()
@@ -74,7 +82,7 @@ def main() -> int:
 
     store = open_store(ACTOR)
     today = args.date or dt.date.today()
-    if args.command in ("propose", "level", "defer"):
+    if args.command in ("propose", "level", "defer", "start"):
         print(_write(store, args, today))
         return 0
     if args.command == "show":
@@ -116,6 +124,12 @@ def _write(store, args, today: dt.date) -> str:
             "fallen": [str(found) for found in cycle_choice.fallen(store, today, race)]}
         done = text.PROPOSED.format(candidate=args.candidate, race=race.name,
                                     on=expires.date())
+    elif args.command == "start":
+        cycle_choice.check_start(store, today, args.km, args.long_km)
+        kind, payload = commands.CYCLE_START, {
+            "declared_on": today.isoformat(), "km": args.km, "long_km": args.long_km,
+            "decision": decision}
+        done = text.START_DECLARED.format(km=args.km, long_km=args.long_km)
     elif args.command == "defer":
         week, race = cycle_choice.deferral(store, today, args.candidate)
         kind, payload = commands.CYCLE_DEFER, {

@@ -987,8 +987,11 @@ class PostgresStateStore(StateStore):
                                                                              today):
             transition = cycle_transitions.general_after(templates)
         if transition is not None:
-            trame = cycle_transitions.trame(transition, templates,
-                                            cycle_inputs.inputs(store, templates, today),
+            try:
+                inputs = cycle_inputs.inputs(store, templates, today)
+            except cycle_inputs.NoStart:
+                return created
+            trame = cycle_transitions.trame(transition, templates, inputs,
                                             session_types.load(paths.vault_root()))
             version = store.apply_transition_in(
                 connection, trame, transition.cause, level=transition.level,

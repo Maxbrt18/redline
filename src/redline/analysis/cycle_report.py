@@ -336,7 +336,9 @@ def review_lines(store: Any, week: str, today: dt.date) -> list[str]:
                                    pacing(store, race.goal if race else None)))
         else:
             lines.append(text.NO_WEEK.format(week=iso_week.shift(week, 1)))
-    else:
-        lines.append(text.NO_CYCLE)
-    opened = window_line(store, cycle_templates.load(paths.vault_root()), version, today)
+    templates = cycle_templates.load(paths.vault_root())
+    if version is None:
+        lines.append(text.NO_START if cycle_inputs.start_missing(store, templates, today)
+                     else text.NO_CYCLE)
+    opened = window_line(store, templates, version, today)
     return [*lines, *([opened] if opened else [])]

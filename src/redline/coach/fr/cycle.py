@@ -84,6 +84,10 @@ CAUSES = {"create": "créée pour l'objectif", "replan": "replanifiée",
           "extension": "prolongée", "recovered": "récupération écourtée"}
 NO_WEEK = "  Aucune semaine {week} dans ce cycle."
 NO_CYCLE = "Aucun cycle en cours : le planificateur en met un en place à son prochain passage."
+NO_START = ("Aucun cycle en cours, et aucun volume couru d'où le faire partir : déclare le "
+            "départ de l'athlète (`redline cycle start --km <km> --long-km <km> --decision "
+            "...`), d'après ce que tu sais de lui : premier footing de sa vie ou historique "
+            "que le registre n'a pas. Le planificateur écrit le cycle à son passage suivant.")
 WINDOW_OPEN = ("La fenêtre de préparation de « {race} » ({on:%d/%m/%Y}) {opens} : "
                "une revue du plan propose un candidat (`redline cycle candidates`), "
                "l'athlète le prend.")
@@ -91,6 +95,8 @@ WINDOW_OPEN = ("La fenêtre de préparation de « {race} » ({on:%d/%m/%Y}) {ope
 WINDOW_OPENS = "s'ouvre en {week}"
 WINDOW_OPENED = "est ouverte depuis {week}"
 UNNAMED_RACE = "l'objectif"
+START_DECLARED = ("Départ déclaré : {km:g} km par semaine, sortie longue de {long_km:g} km. "
+                  "Le planificateur écrit le cycle à son passage suivant.")
 DEFERRED = ("Candidat « {candidate} » retenu : la revue du plan revient le dimanche qui précède "
             "le lundi {monday:%d/%m}, sa première semaine, pour le proposer.")
 PROPOSED = ("Candidat « {candidate} » proposé pour « {race} », ouvert jusqu'au {on:%d/%m} : "

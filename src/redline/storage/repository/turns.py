@@ -175,6 +175,7 @@ class TurnCommands(StravaIntake, Strength, Proposals, Days, Cycles):
             commands.CYCLE_PROPOSE: self._apply_cycle_propose,
             commands.CYCLE_LEVEL: self._apply_cycle_level,
             commands.CYCLE_DEFER: self._apply_cycle_defer,
+            commands.CYCLE_START: self._apply_cycle_start,
             commands.PREDICTION_UPSERT: self._apply_prediction,
             commands.CORRECTION_REGISTER: self._apply_correction,
             commands.PERMIT_SEAL: self._apply_permit_seal,
@@ -412,6 +413,9 @@ class TurnCommands(StravaIntake, Strength, Proposals, Days, Cycles):
         _audit(connection, actor, "cycle.deferred", "plan_review", uuid.uuid5(
             uuid.NAMESPACE_URL, key), payload)
         return key
+
+    def _apply_cycle_start(self, connection: Connection, payload: dict, actor: str) -> None:
+        self.declare_start_in(connection, payload, actor=actor)
 
     def _apply_cycle_level(self, connection: Connection, payload: dict, actor: str) -> str:
         from redline.model import cycles as cycle_model
