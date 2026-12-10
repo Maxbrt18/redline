@@ -97,9 +97,12 @@ It does, in this order:
    fingerprints the engine's code, so a vault commit does not move it but different
    code does.
 
-A failure in 2 or 3 puts the previous commit and declarations back and restarts it. After a migration it
-does not: the schema belongs to the new code, and the script says which revision to
-downgrade to by hand. A rollback across a migration is refused for the same reason.
+A failure in 2 or 3 puts the previous commit and declarations back and restarts it. A
+migration that fails changes nothing (the whole upgrade is one transaction, and waits at
+most ten seconds for a lock), so the previous commit goes back too. Once a migration has
+moved the schema it does not: the schema belongs to the new code, and the script says
+which revision to downgrade to by hand. A rollback across a migration is refused for the
+same reason.
 Overrides (`REDLINE_CHECKOUT`, `REDLINE_VENV`, `REDLINE_VAULT`, `REDLINE_EXTRAS`…) are at
 the top of the script; it targets this systemd layout, not Compose.
 
