@@ -10,7 +10,7 @@ import pytest
 import trajectory
 from conftest import CATALOGUE
 
-from redline.analysis import cycle_choice
+from redline.analysis import cycle_choice, cycle_inputs
 from redline.model import cycle_transitions, iso_week
 from redline.model import plan_generator as generator
 from redline.model import race as race_model
@@ -98,8 +98,13 @@ def test_a_level_is_the_general_preparation_s_and_changes_it():
         cycle_choice.level(_store(), day, GeneralLevel.PROGRESS)
     with pytest.raises(InputError, match="already at maintain"):
         cycle_choice.level(_store(GeneralLevel.MAINTAIN), day, GeneralLevel.MAINTAIN)
-    trame = cycle_choice.level(_store(GeneralLevel.MAINTAIN), day, GeneralLevel.PROGRESS)
+    with pytest.raises(cycle_inputs.NoStart):
+        cycle_choice.level(_store(GeneralLevel.MAINTAIN), day, GeneralLevel.PROGRESS)
+    declared = _store(GeneralLevel.MAINTAIN)
+    declared.starts.append({"declared_on": day, "start_km": 30.0, "start_long_km": 12.0})
+    trame = cycle_choice.level(declared, day, GeneralLevel.PROGRESS)
     assert trame.template == GeneralLevel.PROGRESS and trame.weeks[0].label == trajectory.FIRST_WEEK
+    assert trame.weeks[0].volume_km > 0, "the level grows from the declared start"
 
 
 def test_a_plan_review_is_due_when_a_candidate_can_start_next_week():

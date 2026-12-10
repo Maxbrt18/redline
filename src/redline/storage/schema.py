@@ -1198,6 +1198,18 @@ day_habits = sa.Table(
 
 #: The week the athlete declares (`redline.model.week_settings`), from a day on; a change
 #: made the same day replaces that day's.
+declared_starts = sa.Table(
+    "declared_starts", metadata,
+    sa.Column("athlete_id", sa.Text, sa.ForeignKey("redline.athletes.id"), primary_key=True),
+    sa.Column("declared_on", sa.Date, primary_key=True),
+    sa.Column("start_km", sa.Numeric(5, 1), nullable=False),
+    sa.Column("start_long_km", sa.Numeric(5, 1), nullable=False),
+    sa.Column("decision", JSONB, nullable=False),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=UTC_NOW),
+    sa.CheckConstraint("start_km > 0 AND start_long_km > 0 AND start_long_km <= start_km",
+                       name="ck_declared_starts_km"),
+)
+
 week_settings = sa.Table(
     "week_settings", metadata,
     sa.Column("athlete_id", sa.Text, sa.ForeignKey("redline.athletes.id"), primary_key=True),

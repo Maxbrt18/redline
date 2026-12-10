@@ -63,6 +63,18 @@ def proposal(store: Any, today: dt.date, candidate: str,
     return trame, race
 
 
+def check_start(store: Any, today: dt.date, km: float, long_km: float) -> None:
+    """A start the coach may declare: positive, its longest run within its volume, and only
+    for an athlete whose cycle has no volume run to start from."""
+    if km <= 0 or long_km <= 0 or long_km > km:
+        raise InputError(f"--km {km:g}, --long-km {long_km:g}: both positive, the longest "
+                         "run within the weekly volume")
+    templates = cycle_templates.load(paths.vault_root())
+    if not cycle_inputs.start_missing(store, templates, today):
+        raise InputError("the athlete has run a volume a cycle starts from: the engine reads "
+                         "it, and a declared start would not be read")
+
+
 def deferral(store: Any, today: dt.date, candidate: str) -> tuple[str, race_model.Race]:
     """The first week of a goal's candidate the coach waits for, and the goal: a candidate
     that starts after next week, proposed on its week."""
