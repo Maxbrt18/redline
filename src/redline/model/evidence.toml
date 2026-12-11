@@ -1,0 +1,2469 @@
+# The engine's evidence register (`redline.model.evidence`): what supports each number of
+# the default declarations and each rule of the default rulebook.
+#
+# A source is declared once and cited by its id; only published works enter here, a book
+# marked as one. A claim grades the DEFAULT value of a key: `strong` (several trials or a
+# meta-analysis testing it in runners), `moderate` (one trial, concordant cohorts, or a
+# meta-analysis on a close population), `weak` (observational, indirect, mechanistic or
+# extrapolated), `convention` (no study tests the value). `position` says where the value
+# stands against the published `range`, in the key's unit. Its `note` is what the coach
+# reads, in French. `read` says whether the grade rests on the full text or the abstract.
+#
+# Every numeric path of the five default files has a claim (`tests/test_evidence.py`).
+
+# ------------------------------------------------------------------ sources: volume and ramp
+
+[[source]]
+id = "buist-2008"
+cite = "Buist et al. 2008, Am J Sports Med"
+doi = "10.1177/0363546507307505"
+design = "rct"
+n = 532
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "nielsen-2014"
+cite = "Nielsen et al. 2014, J Orthop Sports Phys Ther"
+doi = "10.2519/jospt.2014.5164"
+design = "cohort"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "damsted-2018"
+cite = "Damsted et al. 2018, Int J Sports Phys Ther"
+doi = "10.26603/ijspt20180931"
+design = "systematic_review"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "damsted-2019"
+cite = "Damsted et al. 2019, J Orthop Sports Phys Ther"
+doi = "10.2519/jospt.2019.8541"
+design = "cohort"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "fredette-2022"
+cite = "Fredette et al. 2022, J Athl Train"
+doi = "10.4085/1062-6050-0195.21"
+design = "systematic_review"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "frandsen-2025"
+cite = "Frandsen et al. 2025, Br J Sports Med"
+doi = "10.1136/bjsports-2024-109380"
+design = "cohort"
+n = 5205
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "gabbett-2016"
+cite = "Gabbett 2016, Br J Sports Med"
+doi = "10.1136/bjsports-2015-095788"
+design = "narrative_review"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "impellizzeri-2020"
+cite = "Impellizzeri et al. 2020, Int J Sports Physiol Perform"
+doi = "10.1123/ijspp.2019-0864"
+design = "narrative_review"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "nosaka-2001"
+cite = "Nosaka et al. 2001, Med Sci Sports Exerc"
+doi = "10.1097/00005768-200109000-00011"
+design = "mechanistic"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "mujika-padilla-2000a"
+cite = "Mujika & Padilla 2000, Sports Med (part I)"
+doi = "10.2165/00007256-200030020-00002"
+design = "narrative_review"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "mujika-padilla-2000b"
+cite = "Mujika & Padilla 2000, Sports Med (part II)"
+doi = "10.2165/00007256-200030030-00001"
+design = "narrative_review"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "houmard-1990"
+cite = "Houmard et al. 1990, Int J Sports Med"
+doi = "10.1055/s-2007-1024761"
+design = "rct"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "houmard-1992"
+cite = "Houmard et al. 1992, Int J Sports Med"
+doi = "10.1055/s-2007-1024567"
+design = "cohort"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "mcconell-1993"
+cite = "McConell et al. 1993, Int J Sports Med"
+doi = "10.1055/s-2007-1021142"
+design = "rct"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "coyle-1984"
+cite = "Coyle et al. 1984, J Appl Physiol"
+doi = "10.1152/jappl.1984.57.6.1857"
+design = "cohort"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "fokkema-2020"
+cite = "Fokkema et al. 2020, Scand J Med Sci Sports"
+doi = "10.1111/sms.13725"
+design = "cohort"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "rasmussen-2013"
+cite = "Rasmussen et al. 2013, Int J Sports Phys Ther"
+design = "cohort"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "doherty-2020"
+cite = "Doherty et al. 2020, J Sci Med Sport"
+doi = "10.1016/j.jsams.2019.09.013"
+design = "cohort"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "haugen-2022"
+cite = "Haugen et al. 2022, Sports Med Open"
+doi = "10.1186/s40798-022-00438-7"
+design = "narrative_review"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "casado-2022"
+cite = "Casado et al. 2022, Int J Sports Physiol Perform"
+doi = "10.1123/ijspp.2021-0435"
+design = "cross_sectional"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "seiler-2010"
+cite = "Seiler 2010, Int J Sports Physiol Perform"
+doi = "10.1123/ijspp.5.3.276"
+design = "narrative_review"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "seiler-2007"
+cite = "Seiler et al. 2007, Med Sci Sports Exerc"
+doi = "10.1249/mss.0b013e318060f17d"
+design = "cross_sectional"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "stanley-2013"
+cite = "Stanley et al. 2013, Sports Med"
+doi = "10.1007/s40279-013-0083-4"
+design = "narrative_review"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "ronnestad-2014"
+cite = "Rønnestad et al. 2014, Scand J Med Sci Sports"
+doi = "10.1111/j.1600-0838.2012.01485.x"
+design = "rct"
+n = 19
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "daniels-book"
+cite = "Daniels, Daniels' Running Formula (livre)"
+design = "book"
+read = "abstract"
+checked_year = 2026
+
+# ------------------------------------------------------------------ sources: intensity
+
+[[source]]
+id = "jones-vanhatalo-2017"
+cite = "Jones & Vanhatalo 2017, Sports Med"
+doi = "10.1007/s40279-017-0688-0"
+design = "narrative_review"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "jones-2019"
+cite = "Jones et al. 2019, Physiol Rep"
+doi = "10.14814/phy2.14098"
+design = "narrative_review"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "dotan-2022"
+cite = "Dotan 2022, Eur J Appl Physiol"
+doi = "10.1007/s00421-022-04922-6"
+design = "narrative_review"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "vandewalle-2018"
+cite = "Vandewalle 2018, BioMed Res Int"
+doi = "10.1155/2018/8203062"
+design = "narrative_review"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "hunter-2024"
+cite = "Hunter et al. 2024, Int J Sports Physiol Perform"
+doi = "10.1123/ijspp.2024-0101"
+design = "meta_analysis"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "smith-jones-2001"
+cite = "Smith & Jones 2001, Eur J Appl Physiol"
+doi = "10.1007/s004210100384"
+design = "cross_sectional"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "hopkins-hewson-2001"
+cite = "Hopkins & Hewson 2001, Med Sci Sports Exerc"
+doi = "10.1097/00005768-200109000-00024"
+design = "cohort"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "blythe-kiraly-2016"
+cite = "Blythe & Király 2016, PLoS One"
+doi = "10.1371/journal.pone.0157257"
+design = "cohort"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "vickers-vertosick-2016"
+cite = "Vickers & Vertosick 2016, BMC Sports Sci Med Rehabil"
+doi = "10.1186/s13102-016-0052-y"
+design = "cohort"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "riegel-1981"
+cite = "Riegel 1981, American Scientist"
+design = "cross_sectional"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "billat-1999"
+cite = "Billat et al. 1999, Med Sci Sports Exerc"
+doi = "10.1097/00005768-199901000-00024"
+design = "rct"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "seiler-sjursen-2004"
+cite = "Seiler & Sjursen 2004, Scand J Med Sci Sports"
+doi = "10.1046/j.1600-0838.2003.00353.x"
+design = "cross_sectional"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "smyth-muniz-pumares-2020"
+cite = "Smyth & Muniz-Pumares 2020, Med Sci Sports Exerc"
+doi = "10.1249/mss.0000000000002412"
+design = "cross_sectional"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "wen-2019"
+cite = "Wen et al. 2019, J Sci Med Sport"
+doi = "10.1016/j.jsams.2019.01.013"
+design = "meta_analysis"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "stoggl-sperlich-2014"
+cite = "Stöggl & Sperlich 2014, Front Physiol"
+doi = "10.3389/fphys.2014.00033"
+design = "narrative_review"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "oliveira-2024"
+cite = "Oliveira et al. 2024, Sports Med"
+doi = "10.1007/s40279-024-02034-z"
+design = "meta_analysis"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "rosenblat-2025"
+cite = "Rosenblat et al. 2025, Sports Med"
+doi = "10.1007/s40279-024-02149-3"
+design = "meta_analysis"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "casado-2023"
+cite = "Casado et al. 2023, Int J Environ Res Public Health"
+doi = "10.3390/ijerph20053782"
+design = "narrative_review"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "seiler-hetlelid-2005"
+cite = "Seiler & Hetlelid 2005, Med Sci Sports Exerc"
+doi = "10.1249/01.mss.0000177560.18014.d8"
+design = "rct"
+read = "abstract"
+checked_year = 2026
+
+# ------------------------------------------------------------------ sources: taper and fuelling
+
+[[source]]
+id = "bosquet-2007"
+cite = "Bosquet et al. 2007, Med Sci Sports Exerc"
+doi = "10.1249/mss.0b013e31806010e0"
+design = "meta_analysis"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "wang-2023"
+cite = "Wang et al. 2023, PLoS One"
+doi = "10.1371/journal.pone.0282838"
+design = "meta_analysis"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "smyth-lawlor-2021"
+cite = "Smyth & Lawlor 2021, Front Sports Act Living"
+doi = "10.3389/fspor.2021.735220"
+design = "cohort"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "mujika-padilla-2003"
+cite = "Mujika & Padilla 2003, Med Sci Sports Exerc"
+doi = "10.1249/01.mss.0000074448.73931.11"
+design = "narrative_review"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "spilsbury-2015"
+cite = "Spilsbury et al. 2015, Eur J Sport Sci"
+doi = "10.1080/17461391.2014.955128"
+design = "cross_sectional"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "spiering-2021"
+cite = "Spiering et al. 2021, J Strength Cond Res"
+doi = "10.1519/jsc.0000000000003964"
+design = "narrative_review"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "berryman-2020"
+cite = "Berryman, Mujika & Bosquet 2020, Sports"
+doi = "10.3390/sports9010001"
+design = "rct"
+n = 8
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "mchugh-2003"
+cite = "McHugh 2003, Scand J Med Sci Sports"
+doi = "10.1034/j.1600-0838.2003.02477.x"
+design = "narrative_review"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "smith-2013"
+cite = "Smith et al. 2013, Med Sci Sports Exerc"
+doi = "10.1249/mss.0b013e31827205d1"
+design = "rct"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "jeukendrup-2014"
+cite = "Jeukendrup 2014, Sports Med"
+doi = "10.1007/s40279-014-0148-z"
+design = "narrative_review"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "acsm-2016"
+cite = "Thomas, Erdman & Burke 2016, Med Sci Sports Exerc (prise de position ACSM)"
+doi = "10.1249/mss.0000000000000852"
+design = "consensus"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "morton-2026"
+cite = "Morton et al. 2026, J Nutr"
+doi = "10.1016/j.tjnut.2026.101442"
+design = "narrative_review"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "plews-2026"
+cite = "Plews et al. 2026, Sports Med (opinion)"
+doi = "10.1007/s40279-026-02462-z"
+design = "narrative_review"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "podlogar-2022"
+cite = "Podlogar et al. 2022, Eur J Appl Physiol"
+doi = "10.1007/s00421-022-05019-w"
+design = "rct"
+n = 11
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "tiller-2019"
+cite = "Tiller et al. 2019, J Int Soc Sports Nutr (prise de position ISSN)"
+doi = "10.1186/s12970-019-0312-9"
+design = "consensus"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "costa-2017"
+cite = "Costa et al. 2017, Appl Physiol Nutr Metab"
+doi = "10.1139/apnm-2016-0453"
+design = "rct"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "martinez-2023"
+cite = "Martinez et al. 2023, Sports Med"
+doi = "10.1007/s40279-023-01841-0"
+design = "systematic_review"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "hew-butler-2015"
+cite = "Hew-Butler et al. 2015, Clin J Sport Med (consensus EAH)"
+doi = "10.1097/jsm.0000000000000221"
+design = "consensus"
+read = "abstract"
+checked_year = 2026
+
+# ------------------------------------------------------------------ sources: recovery after a race
+
+[[source]]
+id = "millet-2011"
+cite = "Millet et al. 2011, PLoS One"
+doi = "10.1371/journal.pone.0017059"
+design = "cohort"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "saugy-2013"
+cite = "Saugy et al. 2013, PLoS One"
+doi = "10.1371/journal.pone.0065596"
+design = "cohort"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "petersen-2007"
+cite = "Petersen et al. 2007, Eur J Appl Physiol"
+doi = "10.1007/s00421-007-0504-x"
+design = "cohort"
+n = 8
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "sherman-1984"
+cite = "Sherman et al. 1984, J Appl Physiol"
+doi = "10.1152/jappl.1984.57.6.1668"
+design = "rct"
+n = 10
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "warhol-1985"
+cite = "Warhol et al. 1985, Am J Pathol"
+design = "mechanistic"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "martinez-navarro-2021"
+cite = "Martínez-Navarro et al. 2021, Eur J Sport Sci"
+doi = "10.1080/17461391.2020.1857441"
+design = "rct"
+n = 64
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "lecina-2024"
+cite = "Lecina et al. 2024, Muscles"
+doi = "10.3390/muscles3030022"
+design = "cohort"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "bontemps-2020"
+cite = "Bontemps et al. 2020, Sports Med"
+doi = "10.1007/s40279-020-01355-z"
+design = "narrative_review"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "minetti-2002"
+cite = "Minetti et al. 2002, J Appl Physiol"
+doi = "10.1152/japplphysiol.01177.2001"
+design = "mechanistic"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "scarf-2007"
+cite = "Scarf 2007, J Sports Sci"
+doi = "10.1080/02640410600874906"
+design = "cross_sectional"
+read = "abstract"
+checked_year = 2026
+
+# ------------------------------------------------------------------ sources: deloads, signals, pain
+
+[[source]]
+id = "bell-2023"
+cite = "Bell et al. 2023, Sports Med Open"
+doi = "10.1186/s40798-023-00633-0"
+design = "consensus"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "rogerson-2024"
+cite = "Rogerson et al. 2024, Sports Med Open"
+doi = "10.1186/s40798-024-00691-y"
+design = "consensus"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "nuuttila-2022"
+cite = "Nuuttila et al. 2022, Med Sci Sports Exerc"
+doi = "10.1249/mss.0000000000002968"
+design = "rct"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "kiely-2018"
+cite = "Kiely 2018, Sports Med"
+doi = "10.1007/s40279-017-0823-y"
+design = "narrative_review"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "manresa-rocamora-2021"
+cite = "Manresa-Rocamora et al. 2021, Int J Environ Res Public Health"
+doi = "10.3390/ijerph181910299"
+design = "meta_analysis"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "saw-2016"
+cite = "Saw, Main & Gastin 2016, Br J Sports Med"
+doi = "10.1136/bjsports-2015-094758"
+design = "systematic_review"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "craven-2022"
+cite = "Craven et al. 2022, Sports Med"
+doi = "10.1007/s40279-022-01706-y"
+design = "meta_analysis"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "dobrosielski-2021"
+cite = "Dobrosielski et al. 2021, Sports Med"
+doi = "10.1007/s40279-020-01416-3"
+design = "systematic_review"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "meeusen-2013"
+cite = "Meeusen et al. 2013, Med Sci Sports Exerc (consensus ECSS-ACSM)"
+doi = "10.1249/mss.0b013e318279a10a"
+design = "consensus"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "buchheit-2014"
+cite = "Buchheit 2014, Front Physiol"
+doi = "10.3389/fphys.2014.00073"
+design = "narrative_review"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "silbernagel-crossley-2015"
+cite = "Silbernagel & Crossley 2015, J Orthop Sports Phys Ther"
+doi = "10.2519/jospt.2015.5885"
+design = "narrative_review"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "silbernagel-2007"
+cite = "Silbernagel et al. 2007, Am J Sports Med"
+doi = "10.1177/0363546506298279"
+design = "rct"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "esculier-2018"
+cite = "Esculier et al. 2018, Br J Sports Med"
+doi = "10.1136/bjsports-2016-096988"
+design = "rct"
+read = "abstract"
+checked_year = 2026
+
+# ------------------------------------------------------------------ sources: RPE and load
+
+[[source]]
+id = "foster-2001"
+cite = "Foster et al. 2001, J Strength Cond Res"
+design = "cross_sectional"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "haddad-2017"
+cite = "Haddad et al. 2017, Front Neurosci"
+doi = "10.3389/fnins.2017.00612"
+design = "narrative_review"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "wallace-2014-ejap"
+cite = "Wallace et al. 2014, Eur J Appl Physiol"
+doi = "10.1007/s00421-013-2745-1"
+design = "cohort"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "wallace-2014-jscr"
+cite = "Wallace et al. 2014, J Strength Cond Res"
+doi = "10.1519/jsc.0000000000000416"
+design = "cohort"
+n = 10
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "scott-2013"
+cite = "Scott et al. 2013, J Strength Cond Res"
+doi = "10.1519/jsc.0b013e3182541d2e"
+design = "cohort"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "seiler-kjerland-2006"
+cite = "Seiler & Kjerland 2006, Scand J Med Sci Sports"
+doi = "10.1111/j.1600-0838.2004.00418.x"
+design = "cross_sectional"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "zourdos-2016"
+cite = "Zourdos et al. 2016, J Strength Cond Res"
+doi = "10.1519/jsc.0000000000001049"
+design = "cross_sectional"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "lamberts-2004"
+cite = "Lamberts et al. 2004, J Sports Sci"
+design = "cohort"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "smyth-2018"
+cite = "Smyth 2018, J Sports Analytics"
+doi = "10.3233/jsa-170205"
+design = "cohort"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "smyth-2021"
+cite = "Smyth 2021, PLoS One"
+doi = "10.1371/journal.pone.0251513"
+design = "cohort"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "smyth-2022"
+cite = "Smyth et al. 2022, Sports Med"
+doi = "10.1007/s40279-022-01680-5"
+design = "cohort"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "wingo-2012"
+cite = "Wingo et al. 2012, Aviat Space Environ Med"
+doi = "10.3357/asem.3246.2012"
+design = "mechanistic"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "wingo-2020"
+cite = "Wingo, Stone & Ng 2020, Med Sci Sports Exerc"
+doi = "10.1249/mss.0000000000002324"
+design = "mechanistic"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "edwards-2018"
+cite = "Edwards 2018, Exerc Sport Sci Rev"
+doi = "10.1249/jes.0000000000000163"
+design = "narrative_review"
+read = "abstract"
+checked_year = 2026
+
+# ------------------------------------------------------------------ sources: hills
+
+[[source]]
+id = "barnes-2013"
+cite = "Barnes et al. 2013, Int J Sports Physiol Perform"
+doi = "10.1123/ijspp.8.6.639"
+design = "rct"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "alemu-2025"
+cite = "Alemu, Tadesse & Birhanu 2025, Sci Rep"
+doi = "10.1038/s41598-025-08275-w"
+design = "rct"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "ferley-2013"
+cite = "Ferley et al. 2013, J Strength Cond Res"
+doi = "10.1519/jsc.0b013e3182736923"
+design = "rct"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "ferley-2016"
+cite = "Ferley, Hopper & Vukovich 2016, Int J Sports Med"
+doi = "10.1055/s-0042-109539"
+design = "rct"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "held-2023"
+cite = "Held et al. 2023, Front Physiol"
+doi = "10.3389/fphys.2023.1117314"
+design = "rct"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "ando-2024"
+cite = "Ando et al. 2024, Int J Sports Physiol Perform"
+doi = "10.1123/ijspp.2023-0342"
+design = "rct"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "paavolainen-1999"
+cite = "Paavolainen et al. 1999, J Appl Physiol"
+doi = "10.1152/jappl.1999.86.5.1527"
+design = "rct"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "townshend-2010"
+cite = "Townshend et al. 2010, Med Sci Sports Exerc"
+doi = "10.1249/mss.0b013e3181af21e2"
+design = "cohort"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "tan-2017"
+cite = "Tan, Tan & Bosch 2017, Int J Exerc Sci"
+doi = "10.70252/hbei2580"
+design = "cross_sectional"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "giandolini-2016"
+cite = "Giandolini et al. 2016, Eur J Appl Physiol"
+doi = "10.1007/s00421-016-3437-4"
+design = "cohort"
+read = "abstract"
+checked_year = 2026
+
+# ------------------------------------------------------------------ sources: strength
+
+[[source]]
+id = "blagrove-2018"
+cite = "Blagrove, Howatson & Hayes 2018, Sports Med"
+doi = "10.1007/s40279-017-0835-7"
+design = "systematic_review"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "llanos-lagos-2024a"
+cite = "Llanos-Lagos et al. 2024, Sports Med 54:1801"
+doi = "10.1007/s40279-024-02018-z"
+design = "meta_analysis"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "llanos-lagos-2024b"
+cite = "Llanos-Lagos et al. 2024, Sports Med 54:895"
+doi = "10.1007/s40279-023-01978-y"
+design = "meta_analysis"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "ronnestad-2010"
+cite = "Rønnestad, Hansen & Raastad 2010, Eur J Appl Physiol"
+doi = "10.1007/s00421-010-1622-4"
+design = "rct"
+n = 12
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "ronnestad-2011"
+cite = "Rønnestad, Nymark & Raastad 2011, J Strength Cond Res"
+doi = "10.1519/jsc.0b013e31822dcd96"
+design = "rct"
+n = 14
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "bickel-2011"
+cite = "Bickel, Cross & Bamman 2011, Med Sci Sports Exerc"
+doi = "10.1249/mss.0b013e318207c15d"
+design = "rct"
+n = 70
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "doma-2017"
+cite = "Doma, Deakin & Bentley 2017, Sports Med"
+doi = "10.1007/s40279-017-0758-3"
+design = "systematic_review"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "doma-2019"
+cite = "Doma et al. 2019, Sports Med Open"
+doi = "10.1186/s40798-019-0195-y"
+design = "meta_analysis"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "robineau-2016"
+cite = "Robineau et al. 2016, J Strength Cond Res"
+doi = "10.1519/jsc.0000000000000798"
+design = "rct"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "schumann-2022"
+cite = "Schumann et al. 2022, Sports Med"
+doi = "10.1007/s40279-021-01587-7"
+design = "meta_analysis"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "murlasits-2018"
+cite = "Murlasits, Kneffel & Thalib 2018, J Sports Sci"
+doi = "10.1080/02640414.2017.1364405"
+design = "meta_analysis"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "moran-navarro-2017"
+cite = "Morán-Navarro et al. 2017, Eur J Appl Physiol"
+doi = "10.1007/s00421-017-3725-7"
+design = "rct"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "grgic-2022"
+cite = "Grgic et al. 2022, J Sport Health Sci"
+doi = "10.1016/j.jshs.2021.01.007"
+design = "meta_analysis"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "eihara-2022"
+cite = "Eihara et al. 2022, Sports Med Open"
+doi = "10.1186/s40798-022-00511-1"
+design = "meta_analysis"
+read = "full_text"
+checked_year = 2026
+
+[[source]]
+id = "chen-2012"
+cite = "Chen, Nosaka & Chen 2012, Eur J Appl Physiol"
+doi = "10.1007/s00421-011-1999-8"
+design = "rct"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "plotkin-2022"
+cite = "Plotkin et al. 2022, PeerJ"
+doi = "10.7717/peerj.14142"
+design = "rct"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "ferrauti-2010"
+cite = "Ferrauti et al. 2010, J Strength Cond Res"
+doi = "10.1519/jsc.0b013e3181d64e9c"
+design = "rct"
+read = "abstract"
+checked_year = 2026
+
+[[source]]
+id = "toresdahl-2020"
+cite = "Toresdahl et al. 2020, Sports Health"
+doi = "10.1177/1941738119877180"
+design = "rct"
+n = 720
+read = "abstract"
+checked_year = 2026
+
+# ================================================================== claims: rulebook
+
+[[claim]]
+key = "rulebook:parameters.transition_lookback_days"
+grade = "weak"
+position = "inside"
+range = [30, 30]
+sources = ["frandsen-2025"]
+contradicted_by = ["nosaka-2001"]
+note = "Fenêtre de la plus longue sortie récente : celle de Frandsen 2025 (association, pas essai). Pour une nature absente (n8), une convention ; la protection d'une séance excentrique dure bien plus longtemps."
+
+[[claim]]
+key = "rulebook:parameters.transitions_per_week"
+grade = "convention"
+position = "no_range"
+note = "Une première fois par semaine au plus : convention, aucune étude."
+
+[[claim]]
+key = "rulebook:parameters.gate_effort_peak"
+grade = "weak"
+position = "edge"
+range = [0, 5]
+sources = ["silbernagel-crossley-2015", "esculier-2018"]
+note = "Haut de la zone sûre du modèle de suivi de la douleur (tendinopathie) ; 2 et 5 réussissent tous deux, aucun essai ne les départage."
+
+[[claim]]
+key = "rulebook:parameters.gate_trend_weeks"
+grade = "convention"
+position = "no_range"
+note = "Deux semaines sans hausse du pic : convention."
+
+[[claim]]
+key = "rulebook:parameters.hard_min_hours"
+grade = "convention"
+position = "no_range"
+contradicted_by = ["seiler-2007", "stanley-2013"]
+note = "Une sortie facile devient exigeante à 1 h 15 : convention ; 2 h sous le premier seuil perturbent à peine le coureur entraîné."
+
+[[claim]]
+key = "rulebook:parameters.missed_after_hours"
+grade = "convention"
+position = "no_range"
+note = "Réglage de fonctionnement, pas une dose."
+
+[[claim]]
+key = "rulebook:parameters.signal_window_days"
+grade = "convention"
+position = "no_range"
+sources = ["saw-2016"]
+note = "Fenêtre du signal quotidien : convention. Le principe d'un signal subjectif est soutenu (Saw 2016), pas la fenêtre."
+
+[[claim]]
+key = "rulebook:parameters.low_desire_checkins"
+grade = "convention"
+position = "no_range"
+sources = ["saw-2016"]
+note = "Trois check-ins d'envie basse de suite : convention ; les mesures subjectives suivent mieux la charge que les objectives (Saw 2016)."
+
+[[claim]]
+key = "rulebook:parameters.missed_sessions_signal"
+grade = "convention"
+position = "no_range"
+note = "Deux séances manquées dans la fenêtre : convention."
+
+[[claim]]
+key = "rulebook:parameters.gear_alert_pct"
+grade = "convention"
+position = "no_range"
+note = "Réglage de fonctionnement, pas une dose."
+
+[[claim]]
+key = "rulebook:parameters.carbs_cap_g_h"
+grade = "moderate"
+position = "edge"
+range = [30, 90]
+sources = ["smith-2013", "acsm-2016"]
+contradicted_by = ["morton-2026", "podlogar-2022", "tiller-2019", "plews-2026"]
+note = "Haut des consensus : aucun gain de performance montré au-delà de 90 g/h. L'oxydation est plus haute à 120 g/h (une revue de 2026 propose 120) ; l'ISSN dit 30 à 50 g/h en ultra."
+
+[[claim]]
+key = "rulebook:parameters.carbs_mix_above_g_h"
+grade = "moderate"
+position = "inside"
+range = [60, 60]
+sources = ["jeukendrup-2014", "morton-2026"]
+note = "Au-delà d'environ 60 g/h, un seul transporteur sature : consensus. Le rapport du mélange (1:0,8 à 1:1) n'est pas nommé."
+
+[[claim]]
+key = "rulebook:parameters.quality_sessions_per_week"
+grade = "weak"
+position = "edge"
+range = [2, 3]
+sources = ["seiler-2010", "billat-1999"]
+contradicted_by = ["casado-2023"]
+note = "Bas de la pratique décrite (2 à 3 séances dures) ; le modèle norvégien en fait davantage, et passer de 1 à 3 séances de VO2 n'a rien apporté chez Billat 1999."
+
+[[claim]]
+key = "rulebook:parameters.permit_weeks"
+grade = "convention"
+position = "no_range"
+note = "Durée de la période surveillée du permis : convention."
+
+[[claim]]
+key = "rulebook:parameters.permit_min_runs"
+grade = "convention"
+position = "no_range"
+note = "Nombre de footings du permis : convention."
+
+[[claim]]
+key = "rulebook:parameters.permit_agreement_min"
+grade = "convention"
+position = "no_range"
+note = "Marge d'accord avec le choix scellé : convention."
+
+[[claim]]
+key = "rulebook:parameters.permit_withdrawal_days"
+grade = "convention"
+position = "no_range"
+note = "Durée de retrait du permis : convention."
+
+[[claim]]
+key = "rulebook:parameters.permit_tolerance_min"
+grade = "convention"
+position = "no_range"
+note = "Tolérance de durée : convention."
+
+[[claim]]
+key = "rulebook:parameters.permit_tolerance_pct"
+grade = "convention"
+position = "no_range"
+note = "Tolérance de durée en part : convention."
+
+[[claim]]
+key = "rulebook:parameters.permit_minor_pct"
+grade = "convention"
+position = "no_range"
+sources = ["frandsen-2025"]
+note = "Écart mineur jusqu'à 15 % : convention ; Frandsen 2025 situe le risque au-delà de 10 % de la plus longue sortie récente, ce qui n'est pas la même référence."
+
+[[claim]]
+key = "rulebook:parameters.permit_minor_hr_bpm"
+grade = "weak"
+position = "inside"
+range = [3, 8]
+sources = ["lamberts-2004", "buchheit-2014"]
+contradicted_by = ["wingo-2012"]
+note = "Environ 1,5 à 3 erreurs types de la FC à allure fixe, mesurées surtout en laboratoire ; la dérive d'une sortie longue dépasse 6 bpm."
+
+[[claim]]
+key = "rulebook:parameters.permit_failure_withdrawal_days"
+grade = "convention"
+position = "no_range"
+note = "Retrait après un échec : convention."
+
+[[claim]]
+key = "rulebook:parameters.permit_raw_guard_pct"
+grade = "convention"
+position = "no_range"
+sources = ["edwards-2018"]
+note = "Garde sur la durée brute : convention ; la charge osseuse pèse l'intensité et le nombre de pas autrement que la charge du moteur (Edwards 2018)."
+
+[[claim]]
+key = "rulebook:parameters.runs_per_day"
+grade = "convention"
+position = "no_range"
+note = "Réglage de réorganisation : convention."
+
+[[claim]]
+key = "rulebook:parameters.sessions_per_day"
+grade = "convention"
+position = "no_range"
+note = "Réglage de réorganisation : convention."
+
+[[claim]]
+key = "rulebook:parameters.reorganize_load_margin_pct"
+grade = "convention"
+position = "no_range"
+note = "Marge de charge sur 3 jours : convention."
+
+[[claim]]
+key = "rulebook:parameters.long_run_weekdays"
+grade = "convention"
+position = "no_range"
+note = "Jours de la sortie longue : réglage, pas une dose."
+
+[[claim]]
+key = "rulebook:parameters.persistent_wake_mornings"
+grade = "convention"
+position = "no_range"
+sources = ["silbernagel-crossley-2015"]
+note = "Trois matins à la base : convention, bien plus stricte que la source de l'échelle, où ces matins restent en zone sûre."
+
+[[claim]]
+key = "rulebook:parameters.pain_no_quality_days"
+grade = "convention"
+position = "no_range"
+note = "Deux semaines sans qualité après une douleur persistante : convention, aucune source."
+
+[[claim]]
+key = "rulebook:parameters.pain_cut_pct"
+grade = "convention"
+position = "no_range"
+note = "Baisse de 30 % après une douleur persistante : convention, aucune source."
+
+[[claim]]
+key = "rulebook:parameters.long_run_wake_max"
+grade = "convention"
+position = "no_range"
+note = "Prévision de trace au plus 1 le lendemain d'une sortie longue : convention, sous la base de l'échelle."
+
+[[claim]]
+key = "rulebook:parameters.poor_nights_streak"
+grade = "convention"
+position = "no_range"
+contradicted_by = ["dobrosielski-2021"]
+sources = ["craven-2022"]
+note = "Trois mauvaises nuits de suite : convention ; pas de risque de blessure indépendant prouvé chez l'adulte."
+
+[[claim]]
+key = "rulebook:parameters.alarm_no_quality_days"
+grade = "convention"
+position = "no_range"
+sources = ["meeusen-2013"]
+note = "Sept jours sans qualité après une alarme : convention."
+
+[[claim]]
+key = "rulebook:parameters.cycle_ramp_max_pct"
+grade = "convention"
+position = "no_range"
+contradicted_by = ["buist-2008", "frandsen-2025", "fredette-2022", "damsted-2018", "damsted-2019", "impellizzeri-2020"]
+sources = ["nielsen-2014", "gabbett-2016"]
+note = "La règle des 10 % : une marge prudente, pas une protection démontrée ; le seul essai est nul et la plus grande cohorte ne lie pas la variation hebdomadaire au risque."
+
+[[claim]]
+key = "rulebook:parameters.cycle_long_step_max_pct"
+grade = "weak"
+position = "edge"
+range = [0, 10]
+sources = ["frandsen-2025"]
+note = "Une séance plus de 10 % au-dessus de la plus longue des 30 derniers jours est associée à plus de blessures (Frandsen 2025) ; une hausse sous 10 % n'est pas démontrée sûre."
+
+[[claim]]
+key = "rulebook:parameters.rpe_model_weeks"
+grade = "convention"
+position = "no_range"
+note = "Fenêtre de calibration du RPE attendu : convention."
+
+[[claim]]
+key = "rulebook:parameters.rpe_model_min_sessions"
+grade = "convention"
+position = "no_range"
+note = "Séances avant un RPE attendu : convention."
+
+[[claim]]
+key = "rulebook:parameters.rpe_range_width"
+grade = "convention"
+position = "outside"
+range = [1.4, 1.6]
+sources = ["wallace-2014-jscr", "scott-2013"]
+note = "Fourchette de ±1 : plus étroite que le bruit test-retest publié du RPE de séance."
+
+[[claim]]
+key = "rulebook:parameters.rpe_range_width_unsettled"
+grade = "convention"
+position = "inside"
+range = [1.4, 1.6]
+sources = ["wallace-2014-jscr", "scott-2013"]
+note = "Fourchette de ±1,5 : de l'ordre du bruit test-retest publié."
+
+[[claim]]
+key = "rulebook:parameters.rpe_model_settled_sessions"
+grade = "convention"
+position = "no_range"
+note = "Séances avant la fourchette étroite : convention."
+
+[[claim]]
+key = "rulebook:parameters.rpe_intensity_exponent"
+grade = "convention"
+position = "no_range"
+sources = ["wallace-2014-ejap"]
+note = "Exposant 2 de la convention rTSS, sans validation publiée ; appliqué à des kilomètres, il pèse la dose par minute comme l'intensité au cube."
+
+[[claim]]
+key = "rulebook:parameters.estimate_window_weeks"
+grade = "convention"
+position = "no_range"
+note = "Fenêtre des efforts de l'estimation : convention."
+
+[[claim]]
+key = "rulebook:parameters.estimate_min_source_km"
+grade = "weak"
+position = "no_range"
+sources = ["riegel-1981"]
+note = "Source d'au moins 3 km : l'extrapolation de Riegel se dégrade sous quelques minutes d'effort."
+
+[[claim]]
+key = "rulebook:parameters.estimate_noise_vdot"
+grade = "moderate"
+position = "edge"
+range = [1.2, 4.5]
+sources = ["hopkins-hewson-2001"]
+note = "Environ 2 % d'un temps : la variation course à course du quart le plus rapide sur 8 à 12 km. Les coureurs plus lents et les courses longues varient davantage."
+
+[[claim]]
+key = "rulebook:parameters.estimate_drift_vdot2_month"
+grade = "convention"
+position = "no_range"
+note = "Dérive de la forme sans effort : convention à calibrer."
+
+[[claim]]
+key = "rulebook:parameters.estimate_exponent_sd"
+grade = "weak"
+position = "inside"
+sources = ["blythe-kiraly-2016"]
+contradicted_by = ["vickers-vertosick-2016"]
+note = "Dispersion de l'exposant d'endurance individuel ; elle ne corrige pas le biais de Riegel, trop rapide au marathon pour les récréatifs."
+
+[[claim]]
+key = "rulebook:parameters.estimate_band_pct"
+grade = "convention"
+position = "no_range"
+note = "Couverture de la fourchette : convention."
+
+[[claim]]
+key = "rulebook:parameters.estimate_break_min_days"
+grade = "weak"
+position = "inside"
+sources = ["coyle-1984"]
+note = "Après trois semaines d'arrêt, la VO2max a déjà baissé (Coyle 1984)."
+
+[[claim]]
+key = "rulebook:parameters.estimate_bound_weeks"
+grade = "convention"
+position = "no_range"
+note = "Fenêtre des séances qui bornent la forme : convention."
+
+[[claim]]
+key = "rulebook:parameters.critical_speed_weeks"
+grade = "convention"
+position = "no_range"
+sources = ["jones-vanhatalo-2017"]
+contradicted_by = ["vandewalle-2018"]
+note = "Fenêtre de 12 semaines : convention. Les efforts de 2 à 20 min dépassent les 2 à 15 min usuels ; au-delà de 15 min l'hyperbole surestime."
+
+[[claim]]
+key = "rulebook:parameters.critical_speed_first_threshold_pct"
+grade = "moderate"
+position = "inside"
+range = [79.5, 87.7]
+sources = ["hunter-2024"]
+note = "Moyenne de population (82,3 %) ; selon la méthode le premier seuil va de 79,5 à 87,7 % de la VC, et il dépend du niveau. Pas le seuil d'un individu."
+
+[[claim]]
+key = "rulebook:parameters.critical_speed_threshold_low_pct"
+grade = "convention"
+position = "no_range"
+sources = ["smith-jones-2001"]
+note = "Plancher d'une séance de seuil : convention."
+
+[[claim]]
+key = "rulebook:parameters.critical_speed_threshold_high_pct"
+grade = "weak"
+position = "inside"
+range = [93, 100]
+sources = ["smith-jones-2001", "jones-2019"]
+contradicted_by = ["dotan-2022"]
+note = "Plafond sous la VC, proche de l'état stable du lactate ; le statut de seuil de la VC reste discuté."
+
+[[claim]]
+key = "rulebook:parameters.calibration_band_sd"
+grade = "convention"
+position = "no_range"
+note = "Bande de calibration à deux écarts types : convention statistique."
+
+[[claim]]
+key = "rulebook:parameters.calibration_fresh_weeks"
+grade = "convention"
+position = "no_range"
+note = "Âge d'une calibration fraîche : convention."
+
+[[claim]]
+key = "rulebook:parameters.cycle_held_weeks"
+grade = "convention"
+position = "no_range"
+note = "Fenêtre du plus haut volume tenu : convention."
+
+[[claim]]
+key = "rulebook:parameters.cycle_start_weeks"
+grade = "convention"
+position = "no_range"
+note = "Semaines du volume de départ : convention."
+
+[[claim]]
+key = "rulebook:parameters.cycle_return_weeks"
+grade = "convention"
+position = "outside"
+range = [0, 4]
+sources = ["houmard-1990", "mujika-padilla-2000b"]
+contradicted_by = ["mujika-padilla-2000a", "mcconell-1993"]
+note = "Six semaines dépassent les quatre étudiées. Le maintien n'est décrit qu'à intensité gardée ; une baisse de volume et d'intensité fait perdre vite chez les très entraînés."
+
+[[claim]]
+key = "rulebook:parameters.cycle_proposal_days"
+grade = "convention"
+position = "no_range"
+note = "Réglage de fonctionnement, pas une dose."
+
+[[claim]]
+key = "rulebook:parameters.cycle_floor_pct"
+grade = "convention"
+position = "no_range"
+note = "Seuil de coupe d'un brouillon : convention."
+
+[[claim]]
+key = "rulebook:parameters.cycle_week_tolerance_pct"
+grade = "convention"
+position = "no_range"
+note = "Tolérance d'affichage hors trame : convention."
+
+[[claim]]
+key = "rulebook:parameters.easy_min_minutes"
+grade = "convention"
+position = "no_range"
+note = "Footing d'au moins 30 min : convention."
+
+[[claim]]
+key = "rulebook:parameters.climb_hr_margin_bpm"
+grade = "weak"
+position = "inside"
+range = [3, 8]
+sources = ["lamberts-2004", "buchheit-2014"]
+note = "Environ 1,5 à 3 erreurs types de la FC à allure fixe."
+
+[[claim]]
+key = "rulebook:parameters.split_hr_margin_bpm"
+grade = "convention"
+position = "outside"
+sources = ["lamberts-2004", "buchheit-2014"]
+note = "Marge nulle : sous le bruit d'une FC moyenne au kilomètre."
+
+[[claim]]
+key = "rulebook:parameters.split_fast_start_pct"
+grade = "convention"
+position = "no_range"
+sources = ["smyth-2018"]
+note = "Départ rapide à 5 % : convention ; le lien entre départ rapide et effondrement est observé au marathon (Smyth 2018), pas ce seuil."
+
+[[claim]]
+key = "rulebook:parameters.split_fade_pct"
+grade = "convention"
+position = "no_range"
+sources = ["smyth-2021"]
+note = "Ralentissement à 5 % : convention."
+
+[[claim]]
+key = "rulebook:parameters.split_decoupling_pct"
+grade = "convention"
+position = "inside"
+sources = ["smyth-2022"]
+contradicted_by = ["wingo-2012", "wingo-2020"]
+note = "Découplage à 5 % : convention déclarée arbitraire dans la littérature ; il reste dans la dérive cardiaque normale d'une sortie au chaud."
+
+[[claim]]
+key = "rulebook:parameters.split_min_km"
+grade = "convention"
+position = "no_range"
+note = "Kilomètres avant de lire un départ ou un ralentissement : convention."
+
+[[claim]]
+key = "rulebook:scales.morning_trace.levels[].value"
+grade = "weak"
+position = "inside"
+sources = ["silbernagel-crossley-2015"]
+note = "Échelle numérique 0 à 10, base au haut de la zone sûre du modèle de suivi de la douleur."
+
+[[claim]]
+key = "rulebook:scales.effort_pain.step"
+grade = "convention"
+position = "no_range"
+note = "Pas de l'échelle : réglage."
+
+[[claim]]
+key = "rulebook:scales.effort_pain.levels[].value"
+grade = "weak"
+position = "inside"
+sources = ["silbernagel-crossley-2015", "silbernagel-2007"]
+contradicted_by = ["esculier-2018"]
+note = "Zones 0-2 sûre, 2-5 acceptable, au-delà risque élevé : le modèle de suivi de la douleur de la tendinopathie, étendu ici à toute douleur ; un plafond à 2 réussit aussi."
+
+[[claim]]
+key = "rulebook:progression.rises_per_group_week"
+grade = "convention"
+position = "no_range"
+note = "Une hausse par groupe et par semaine : convention."
+
+[[claim]]
+key = "rulebook:progression.difficulty_progress_up_to"
+grade = "convention"
+position = "no_range"
+sources = ["plotkin-2022"]
+note = "Seuil de progression d'une tenue : convention."
+
+[[claim]]
+key = "rulebook:progression.difficulty_regress_above"
+grade = "convention"
+position = "no_range"
+note = "Seuil de régression : convention ; il tombe sous le RPE d'environ 8 que valent « 2 en réserve »."
+
+[[claim]]
+key = "rulebook:progression.gut_max"
+grade = "convention"
+position = "no_range"
+sources = ["costa-2017", "martinez-2023"]
+note = "Symptômes tolérés pour monter : convention ; les essais imposent 90 g/h d'emblée pendant deux semaines."
+
+[[claim]]
+key = "rulebook:progression.lineages[].carbs_g_h.minimum"
+grade = "convention"
+position = "no_range"
+note = "Bas de l'échelle des glucides : réglage."
+
+[[claim]]
+key = "rulebook:progression.lineages[].carbs_g_h.maximum"
+grade = "moderate"
+position = "edge"
+range = [30, 90]
+sources = ["smith-2013", "acsm-2016"]
+contradicted_by = ["morton-2026"]
+note = "Le plafond de la règle f1."
+
+[[claim]]
+key = "rulebook:progression.lineages[].carbs_g_h.step"
+grade = "convention"
+position = "no_range"
+note = "Pas de 15 g/h : convention, aucune source."
+
+# ------------------------------------------------------------------ claims: rules
+
+[[claim]]
+key = "rulebook:rules[n1]"
+grade = "weak"
+position = "edge"
+sources = ["seiler-2010", "billat-1999", "stoggl-sperlich-2014", "casado-2022"]
+contradicted_by = ["oliveira-2024", "rosenblat-2025"]
+note = "Deux qualités par semaine : le bas de la pratique décrite ; la porte, une convention."
+
+[[claim]]
+key = "rulebook:rules[n2]"
+grade = "convention"
+position = "no_range"
+sources = ["bell-2023"]
+note = "Décharges sans ajout, fréquence gardée : convention, par analogie avec l'affûtage."
+
+[[claim]]
+key = "rulebook:rules[n3]"
+grade = "convention"
+position = "no_range"
+sources = ["silbernagel-crossley-2015"]
+note = "Le plafond de douleur suit le modèle de la tendinopathie (preuve faible) ; la baisse de 30 %, les paliers 50/70/85 % et les deux semaines sans qualité sont des conventions."
+
+[[claim]]
+key = "rulebook:rules[n4]"
+grade = "convention"
+position = "no_range"
+contradicted_by = ["meeusen-2013", "dobrosielski-2021", "buchheit-2014"]
+note = "Convention ; une FC haute en footing est un signal ambigu, et le surmenage tend plutôt à l'abaisser."
+
+[[claim]]
+key = "rulebook:rules[n5]"
+grade = "convention"
+position = "no_range"
+note = "Pas de rattrapage : convention de coaching."
+
+[[claim]]
+key = "rulebook:rules[n6]"
+grade = "convention"
+position = "no_range"
+sources = ["zourdos-2016"]
+note = "Une répétition en réserve : convention ; la lecture du RPE contre une fourchette, aussi."
+
+[[claim]]
+key = "rulebook:rules[n7]"
+grade = "weak"
+position = "inside"
+sources = ["stanley-2013"]
+contradicted_by = ["ronnestad-2014"]
+note = "24 à 48 h entre séances dures est la pratique décrite ; des blocs de jours durs consécutifs réussissent aussi chez des cyclistes."
+
+[[claim]]
+key = "rulebook:rules[n8]"
+grade = "convention"
+position = "no_range"
+sources = ["frandsen-2025"]
+note = "Un pari : sous-doser une première fois n'est testé par aucune étude."
+
+[[claim]]
+key = "rulebook:rules[po]"
+grade = "convention"
+position = "no_range"
+sources = ["silbernagel-crossley-2015"]
+note = "La porte : convention construite sur le modèle de suivi de la douleur."
+
+[[claim]]
+key = "rulebook:rules[f1]"
+grade = "moderate"
+position = "edge"
+sources = ["smith-2013", "jeukendrup-2014", "acsm-2016", "hew-butler-2015"]
+contradicted_by = ["morton-2026", "tiller-2019"]
+note = "Plafond et mélange : consensus ACSM ; pas de cible en mL/h : consensus EAH, contre l'ACSM 2007."
+
+# ================================================================== claims: cycle templates
+
+[[claim]]
+key = "cycle_templates:version"
+grade = "convention"
+position = "no_range"
+note = "Numéro de version, pas une dose."
+
+[[claim]]
+key = "cycle_templates:climb_m_per_effort_km"
+grade = "weak"
+position = "edge"
+range = [65, 125]
+sources = ["minetti-2002", "scarf-2007"]
+contradicted_by = ["bontemps-2020", "saugy-2013", "townshend-2010", "giandolini-2016"]
+note = "La convention du kilomètre-effort : juste en énergie à pente modérée, elle surestime un peu les côtes. Pour choisir une récupération, une convention : les dégâts viennent surtout de la descente."
+
+[[claim]]
+key = "cycle_templates:week.qualities_by_runs"
+grade = "convention"
+position = "no_range"
+sources = ["seiler-2010"]
+note = "Qualités par nombre de sorties : convention de la méthode."
+
+[[claim]]
+key = "cycle_templates:week.domain_runs_min"
+grade = "convention"
+position = "no_range"
+note = "Domaine de la méthode : convention."
+
+[[claim]]
+key = "cycle_templates:week.short_jog_from_runs"
+grade = "convention"
+position = "no_range"
+note = "Convention de la méthode."
+
+[[claim]]
+key = "cycle_templates:week.short_jog_minutes"
+grade = "convention"
+position = "no_range"
+note = "Convention de la méthode."
+
+[[claim]]
+key = "cycle_templates:week.hard_apart_from_runs"
+grade = "convention"
+position = "no_range"
+note = "Convention de la méthode."
+
+[[claim]]
+key = "cycle_templates:pace.threshold_pct_by_seconds"
+grade = "convention"
+position = "no_range"
+sources = ["seiler-sjursen-2004"]
+note = "Plus la répétition est longue, plus elle est lente : direction observée ; la pente du moteur est environ moitié de celle de Seiler & Sjursen."
+
+[[claim]]
+key = "cycle_templates:pace.by_duration_pct_by_seconds"
+grade = "convention"
+position = "no_range"
+sources = ["smyth-muniz-pumares-2020"]
+note = "Allure d'un segment par sa durée : convention de la méthode."
+
+[[claim]]
+key = "cycle_templates:pace.domains.steady.band"
+grade = "convention"
+position = "no_range"
+note = "Convention ; la bande recouvre celle du premier seuil."
+
+[[claim]]
+key = "cycle_templates:pace.domains.first_threshold.band"
+grade = "convention"
+position = "no_range"
+sources = ["hunter-2024"]
+note = "Juste sous le premier seuil estimé : convention."
+
+[[claim]]
+key = "cycle_templates:pace.domains.effort_marathon.band"
+grade = "weak"
+position = "inside"
+range = [80, 90]
+sources = ["smyth-muniz-pumares-2020"]
+note = "Les marathoniens récréatifs courent autour de 85 % de leur VC, les plus rapides plus près."
+
+[[claim]]
+key = "cycle_templates:pace.domains.effort_half.band"
+grade = "convention"
+position = "no_range"
+note = "Convention de la méthode."
+
+[[claim]]
+key = "cycle_templates:pace.domains.effort_10k.band"
+grade = "convention"
+position = "no_range"
+note = "Convention de la méthode, sous ce que donne le modèle à deux paramètres."
+
+[[claim]]
+key = "cycle_templates:pace.domains.effort_5k.band"
+grade = "weak"
+position = "inside"
+sources = ["jones-vanhatalo-2017"]
+note = "Ce que donne le modèle VC-D′ pour un 5 km."
+
+[[claim]]
+key = "cycle_templates:pace.domains.effort_3k.band"
+grade = "weak"
+position = "inside"
+sources = ["jones-vanhatalo-2017"]
+note = "Ce que donne le modèle VC-D′ pour un 3 km."
+
+[[claim]]
+key = "cycle_templates:pace.domains.goal_pace.band"
+grade = "convention"
+position = "no_range"
+note = "Bande autour de l'allure objectif : convention."
+
+[[claim]]
+key = "cycle_templates:long_run_format[].portion.band"
+grade = "convention"
+position = "no_range"
+note = "Bande d'une portion de sortie longue : convention de la méthode."
+
+[[claim]]
+key = "cycle_templates:long_run_format[].portion.share"
+grade = "convention"
+position = "no_range"
+note = "Part d'une portion de sortie longue : convention de la méthode."
+
+[[claim]]
+key = "cycle_templates:preparation[].distance_km_max"
+grade = "convention"
+position = "no_range"
+note = "Bornes de distance des gabarits : classement, pas une dose."
+
+[[claim]]
+key = "cycle_templates:preparation[].taper_weeks"
+applies_to = ["short-road", "half-road"]
+grade = "moderate"
+position = "inside"
+range = [1, 2]
+sources = ["bosquet-2007", "wang-2023"]
+note = "8 à 14 jours : la meilleure classe des deux méta-analyses."
+
+[[claim]]
+key = "cycle_templates:preparation[].taper_weeks"
+applies_to = ["marathon-road"]
+grade = "weak"
+position = "edge"
+range = [1, 3]
+sources = ["smyth-lawlor-2021"]
+contradicted_by = ["bosquet-2007", "wang-2023"]
+note = "Trois semaines : soutenu par une étude observationnelle de marathoniens récréatifs ; les méta-analyses classent 8 à 14 jours devant 15 à 21."
+
+[[claim]]
+key = "cycle_templates:preparation[].taper_weeks"
+applies_to = ["trail", "ultra"]
+grade = "convention"
+position = "no_range"
+note = "Extrapolé de la route : convention."
+
+[[claim]]
+key = "cycle_templates:preparation[].taper_cut_pct"
+applies_to = ["short-road", "half-road", "marathon-road"]
+grade = "moderate"
+position = "inside"
+range = [41, 60]
+sources = ["bosquet-2007", "wang-2023"]
+contradicted_by = ["mujika-padilla-2003"]
+note = "Une baisse de 41 à 60 % du volume : la meilleure classe des méta-analyses ; des baisses plus fortes réussissent aussi."
+
+[[claim]]
+key = "cycle_templates:preparation[].taper_cut_pct"
+applies_to = ["trail", "ultra"]
+grade = "convention"
+position = "edge"
+range = [41, 60]
+note = "30 à 50 % : convention, au bord bas de la fourchette de la route."
+
+[[claim]]
+key = "cycle_templates:preparation[].deload_every_weeks"
+grade = "convention"
+position = "inside"
+sources = ["bell-2023", "rogerson-2024"]
+contradicted_by = ["kiely-2018"]
+note = "Toutes les 3 à 4 semaines : une convention des plans linéaires, dans les pratiques décrites (2:1 à 4-6 semaines)."
+
+[[claim]]
+key = "cycle_templates:preparation[].deload_cut_pct"
+applies_to = ["short-road", "half-road", "marathon-road", "trail"]
+grade = "convention"
+position = "no_range"
+sources = ["nuuttila-2022"]
+note = "Un quart de moins : convention ; la même baisse que les décharges d'un essai guidé par signaux."
+
+[[claim]]
+key = "cycle_templates:preparation[].deload_cut_pct"
+applies_to = ["ultra"]
+grade = "convention"
+position = "no_range"
+note = "30 % : convention, aucune source."
+
+[[claim]]
+key = "cycle_templates:preparation[].window_weeks"
+grade = "convention"
+position = "no_range"
+note = "Fenêtre d'une préparation : convention de la méthode."
+
+[[claim]]
+key = "cycle_templates:preparation[].min_held_km"
+applies_to = ["marathon-road"]
+grade = "weak"
+position = "inside"
+sources = ["rasmussen-2013", "fokkema-2020"]
+note = "Les petits volumes avant un marathon sont associés à plus de blessures."
+
+[[claim]]
+key = "cycle_templates:preparation[].min_held_km"
+applies_to = ["short-road", "half-road", "trail", "ultra"]
+grade = "convention"
+position = "no_range"
+note = "Volume minimal tenu : convention de la méthode."
+
+[[claim]]
+key = "cycle_templates:preparation[].peak_pct_of_held"
+grade = "convention"
+position = "no_range"
+contradicted_by = ["fokkema-2020"]
+note = "Pic au plus 120 % du plus haut volume tenu : convention ; plus de volume ne blesse pas davantage en soi."
+
+[[claim]]
+key = "cycle_templates:preparation[].long_run_km_max"
+grade = "convention"
+position = "no_range"
+sources = ["doherty-2020"]
+note = "Plafond de sortie longue : convention."
+
+[[claim]]
+key = "cycle_templates:preparation[].long_run_minutes_by_runs"
+grade = "convention"
+position = "no_range"
+note = "Durée de sortie longue par nombre de sorties : convention de la méthode."
+
+[[claim]]
+key = "cycle_templates:preparation[].goal_pace_pct_by_weeks"
+grade = "convention"
+position = "no_range"
+sources = ["haugen-2022"]
+note = "Allure objectif courue à l'effort tôt, à 100 % à la fin : direction conforme à la pratique, valeurs de convention."
+
+[[claim]]
+key = "cycle_templates:preparation[].development.strength.sessions"
+grade = "moderate"
+position = "edge"
+range = [2, 3]
+sources = ["blagrove-2018", "llanos-lagos-2024a", "schumann-2022", "murlasits-2018"]
+contradicted_by = ["ferrauti-2010"]
+note = "Deux séances par semaine pour progresser : le bas de 2 à 3."
+
+[[claim]]
+key = "cycle_templates:preparation[].development.weeks"
+grade = "convention"
+position = "no_range"
+note = "Durée d'une phase : convention de la méthode."
+
+[[claim]]
+key = "cycle_templates:preparation[].development.long_run_share_max"
+applies_to = ["short-road", "half-road", "marathon-road"]
+grade = "convention"
+position = "edge"
+range = [0.25, 0.30]
+sources = ["daniels-book"]
+note = "Au plus 30 % du volume : le plafond d'un livre d'entraîneur."
+
+[[claim]]
+key = "cycle_templates:preparation[].development.long_run_share_max"
+applies_to = ["trail", "ultra"]
+grade = "convention"
+position = "outside"
+range = [0.25, 0.30]
+sources = ["tan-2017"]
+note = "Au-delà du plafond des livres de route : convention du trail."
+
+[[claim]]
+key = "cycle_templates:preparation[].development.slot[].turns_from_runs"
+grade = "convention"
+position = "no_range"
+note = "Convention de la méthode."
+
+[[claim]]
+key = "cycle_templates:preparation[].development.slot[].serve[].intensity.band"
+grade = "convention"
+position = "no_range"
+sources = ["smith-jones-2001", "jones-vanhatalo-2017"]
+note = "Bandes des créneaux : le plafond du seuil sous la VC est soutenu, les bandes elles-mêmes sont des conventions."
+
+[[claim]]
+key = "cycle_templates:preparation[].specific.strength.sessions"
+grade = "weak"
+position = "inside"
+sources = ["ronnestad-2010", "ronnestad-2011", "bickel-2011"]
+note = "Une séance par semaine maintient la force en saison : cyclistes et footballeurs, petits groupes."
+
+[[claim]]
+key = "cycle_templates:preparation[].specific.weeks"
+grade = "convention"
+position = "no_range"
+note = "Durée d'une phase : convention de la méthode."
+
+[[claim]]
+key = "cycle_templates:preparation[].specific.long_run_share_max"
+applies_to = ["short-road"]
+grade = "convention"
+position = "edge"
+range = [0.25, 0.30]
+sources = ["daniels-book"]
+note = "Au plus 30 % : le plafond d'un livre d'entraîneur."
+
+[[claim]]
+key = "cycle_templates:preparation[].specific.long_run_share_max"
+applies_to = ["half-road", "marathon-road", "trail", "ultra"]
+grade = "convention"
+position = "outside"
+range = [0.25, 0.30]
+sources = ["daniels-book"]
+note = "Au-delà du plafond de 30 % d'un livre d'entraîneur : convention."
+
+[[claim]]
+key = "cycle_templates:preparation[].specific.slot[].heavy_max"
+grade = "convention"
+position = "no_range"
+note = "Trois grosses séances au plus : convention de la méthode."
+
+[[claim]]
+key = "cycle_templates:preparation[].specific.slot[].heavy_spacing_days"
+grade = "convention"
+position = "no_range"
+note = "Une semaine entre deux grosses séances : convention de la méthode."
+
+[[claim]]
+key = "cycle_templates:preparation[].specific.slot[].serve[].intensity.band"
+grade = "convention"
+position = "no_range"
+sources = ["smith-jones-2001"]
+note = "Bandes des créneaux : conventions."
+
+[[claim]]
+key = "cycle_templates:preparation[].taper.strength.sessions"
+grade = "weak"
+position = "no_range"
+sources = ["spiering-2021"]
+contradicted_by = ["berryman-2020"]
+note = "Une séance réduite maintient ; quatre semaines sans renfo explosif ont aussi gardé le gain d'économie (petit essai)."
+
+[[claim]]
+key = "cycle_templates:preparation[].taper.strength.last_days_before_race"
+grade = "convention"
+position = "no_range"
+sources = ["mchugh-2003"]
+note = "Dernière séance à J-4 : convention de prudence."
+
+[[claim]]
+key = "cycle_templates:preparation[].taper.slot[].serve[].intensity.band"
+applies_to = ["short-road", "half-road", "marathon-road"]
+grade = "weak"
+position = "outside"
+sources = ["spilsbury-2015"]
+note = "L'intensité est gardée en affûtage ; l'élite y court plus vite que l'allure de course (110 à 114 %)."
+
+[[claim]]
+key = "cycle_templates:preparation[].taper.slot[].serve[].intensity.band"
+applies_to = ["trail", "ultra"]
+grade = "convention"
+position = "no_range"
+note = "RPE des côtes d'affûtage : convention."
+
+[[claim]]
+key = "cycle_templates:general[].strength.sessions"
+grade = "moderate"
+position = "edge"
+range = [2, 3]
+sources = ["blagrove-2018", "llanos-lagos-2024a"]
+contradicted_by = ["toresdahl-2020"]
+note = "Deux séances par semaine pour progresser."
+
+[[claim]]
+key = "cycle_templates:general[].deload_days"
+grade = "weak"
+position = "inside"
+range = [2, 4]
+sources = ["nuuttila-2022"]
+contradicted_by = ["manresa-rocamora-2021"]
+note = "Proche des décharges de 3 à 4 jours d'un essai guidé par signaux ; l'effet global de l'ajustement sur signaux reste faible."
+
+[[claim]]
+key = "cycle_templates:general[].deload_cut_pct"
+grade = "weak"
+position = "inside"
+range = [25, 25]
+sources = ["nuuttila-2022"]
+note = "Un quart de moins, comme dans l'essai de Nuuttila 2022."
+
+[[claim]]
+key = "cycle_templates:general[].deload_spacing_days"
+grade = "convention"
+position = "no_range"
+note = "Une semaine entre deux décharges : convention."
+
+[[claim]]
+key = "cycle_templates:general[].block_weeks"
+grade = "convention"
+position = "no_range"
+note = "Bloc de quatre semaines : convention."
+
+[[claim]]
+key = "cycle_templates:general[].volume_pct"
+grade = "convention"
+position = "no_range"
+contradicted_by = ["haugen-2022"]
+note = "Part du plus haut volume tenu : convention ; chez l'élite, la préparation générale est au contraire la période du plus gros volume."
+
+[[claim]]
+key = "cycle_templates:general[].band_from_km"
+grade = "convention"
+position = "no_range"
+note = "Convention de la méthode."
+
+[[claim]]
+key = "cycle_templates:general[].long_run_share_max"
+grade = "convention"
+position = "edge"
+range = [0.25, 0.30]
+sources = ["daniels-book"]
+note = "25 à 30 % : le plafond d'un livre d'entraîneur."
+
+[[claim]]
+key = "cycle_templates:general[].long_run_minutes_by_runs"
+grade = "convention"
+position = "no_range"
+note = "Durée de sortie longue par nombre de sorties : convention de la méthode."
+
+[[claim]]
+key = "cycle_templates:general[].min_held_km"
+grade = "convention"
+position = "no_range"
+note = "Volume minimal tenu : convention de la méthode."
+
+[[claim]]
+key = "cycle_templates:general[].slot[].turns_from_runs"
+grade = "convention"
+position = "no_range"
+note = "Convention de la méthode."
+
+[[claim]]
+key = "cycle_templates:general[].slot[].serve[].intensity.band"
+grade = "convention"
+position = "no_range"
+sources = ["smith-jones-2001"]
+note = "Bandes des créneaux : conventions."
+
+[[claim]]
+key = "cycle_templates:general[].ramp_max_pct"
+grade = "convention"
+position = "no_range"
+contradicted_by = ["buist-2008", "frandsen-2025"]
+note = "Rampe de 8 % : marge prudente, pas une protection démontrée."
+
+[[claim]]
+key = "cycle_templates:recovery[].distance_km"
+grade = "convention"
+position = "no_range"
+contradicted_by = ["saugy-2013", "lecina-2024"]
+note = "Ancres de distance, reliées par une droite : convention ; ni la distance ni le dénivelé ne prédisent proportionnellement les dégâts."
+
+[[claim]]
+key = "cycle_templates:recovery[].weeks"
+grade = "convention"
+position = "no_range"
+sources = ["millet-2011", "petersen-2007", "martinez-navarro-2021", "warhol-1985"]
+note = "Plus long que le retour de la fonction mesurée (4 à 7 jours après un marathon, 9 à 16 après un ultra) : marge de prudence."
+
+[[claim]]
+key = "cycle_templates:recovery[].early_weeks"
+grade = "convention"
+position = "no_range"
+sources = ["sherman-1984"]
+note = "Pas de fin anticipée dans les deux semaines d'un marathon : marge au-delà des mesures, qui s'arrêtent à 7 jours."
+
+[[claim]]
+key = "cycle_templates:recovery[].volume_pct"
+grade = "convention"
+position = "no_range"
+sources = ["martinez-navarro-2021"]
+contradicted_by = ["sherman-1984"]
+note = "Volume de récupération : convention ; courir dès 48 h n'a pas nui dans un essai, courir chaque jour la première semaine a ralenti la force dans un autre."
+
+[[claim]]
+key = "cycle_templates:recovery[].run_minutes_max"
+grade = "convention"
+position = "no_range"
+sources = ["martinez-navarro-2021"]
+note = "Footings d'une heure au plus : au-dessus des 40 min testées."
+
+[[claim]]
+key = "cycle_templates:recovery[].strength[].sessions"
+grade = "convention"
+position = "no_range"
+note = "Une activation puis une séance réduite : convention."
+
+[[claim]]
+key = "cycle_templates:rebuild[].floor_pct"
+grade = "convention"
+position = "no_range"
+sources = ["coyle-1984", "houmard-1992"]
+note = "Reprise depuis la moitié du volume tenu, quelle que soit la durée de la coupure : convention."
+
+[[claim]]
+key = "cycle_templates:rebuild[].ramp_max_pct"
+grade = "convention"
+position = "no_range"
+contradicted_by = ["buist-2008", "frandsen-2025"]
+note = "Rampe de 10 % : marge prudente, pas une protection démontrée."
+
+[[claim]]
+key = "cycle_templates:rebuild[].long_run_share_max"
+grade = "convention"
+position = "edge"
+range = [0.25, 0.30]
+sources = ["daniels-book"]
+note = "25 % : le bas du plafond d'un livre d'entraîneur."
+
+[[claim]]
+key = "cycle_templates:rebuild[].strength.sessions"
+grade = "convention"
+position = "no_range"
+note = "Deux séances réduites à la reprise : convention."
+
+# ================================================================== claims: session types
+
+[[claim]]
+key = "session_types:version"
+grade = "convention"
+position = "no_range"
+note = "Numéro de version, pas une dose."
+
+[[claim]]
+key = "session_types:levels"
+grade = "convention"
+position = "no_range"
+note = "Nombre de niveaux : convention."
+
+[[claim]]
+key = "session_types:type[].rpe"
+grade = "convention"
+position = "inside"
+sources = ["seiler-kjerland-2006", "foster-2001", "haddad-2017"]
+note = "RPE attendus des types : conventions de la méthode, dans les zones de RPE de séance décrites ; l'échelle et ses ancres ne sont pas déclarées."
+
+[[claim]]
+key = "session_types:type[].blocks[].segments[].seconds"
+applies_to = ["s1-repetitions", "s1-blocks-9-5", "descending-30-20-10", "threshold-3min", "threshold-5min", "threshold-10min", "steady-10k-blocks"]
+grade = "weak"
+position = "no_range"
+sources = ["haugen-2022", "seiler-hetlelid-2005"]
+note = "Longues répétitions au seuil avec récupérations courtes : la forme décrite chez les coureurs de fond ; la taille est une convention."
+
+[[claim]]
+key = "session_types:type[].blocks[].segments[].seconds"
+applies_to = ["hills-1min", "hills-5min", "hills-10min"]
+grade = "weak"
+position = "no_range"
+sources = ["barnes-2013", "held-2023", "ferley-2013"]
+contradicted_by = ["ferley-2016"]
+note = "Proches des groupes de Barnes 2013 ; aucun essai ne montre que plus long sert mieux l'ultra, le court a même gagné chez Ferley 2016."
+
+[[claim]]
+key = "session_types:type[].blocks[].segments[].seconds"
+applies_to = ["mixed-ladder", "mixed-pyramid", "fartlek-1-1", "goal-pace-3min", "goal-pace-10min", "goal-pace-15min", "strides", "short-hills"]
+grade = "convention"
+position = "no_range"
+sources = ["paavolainen-1999", "ando-2024"]
+note = "Formes de la méthode : conventions. Les accélérations courtes ont un principe soutenu, pas ces durées."
+
+[[claim]]
+key = "session_types:type[].blocks[].segments[].recovery.seconds"
+grade = "convention"
+position = "no_range"
+note = "Récupérations : conventions de la méthode."
+
+[[claim]]
+key = "session_types:type[].blocks[].segments[].recovery.metres"
+grade = "convention"
+position = "no_range"
+note = "Récupérations : conventions de la méthode."
+
+[[claim]]
+key = "session_types:type[].blocks[].segments[].metres"
+applies_to = ["vo2-1000s", "vo2-400s"]
+grade = "weak"
+position = "no_range"
+sources = ["wen-2019", "haugen-2022"]
+note = "Intervalles proches de la VO2max : effet montré en méta-analyse ; le volume du moteur est au-dessus de la pratique des fondeurs."
+
+[[claim]]
+key = "session_types:type[].blocks[].segments[].metres"
+applies_to = ["s1-progressive-1000s", "progressive-3000s", "threshold-400s", "threshold-3km"]
+grade = "weak"
+position = "no_range"
+sources = ["haugen-2022"]
+note = "Formes de seuil décrites chez les coureurs de fond ; la taille est une convention."
+
+[[claim]]
+key = "session_types:type[].blocks[].segments[].metres"
+applies_to = ["alternation-1k", "goal-3000s-relances", "multi-pace", "alternation-1k-marathon", "marathon-10-8"]
+grade = "convention"
+position = "no_range"
+note = "Séances d'allure spécifique : conventions de la méthode."
+
+[[claim]]
+key = "session_types:type[].size.range"
+grade = "convention"
+position = "no_range"
+note = "Tailles des types : conventions de la méthode."
+
+[[claim]]
+key = "session_types:type[].size.step"
+grade = "convention"
+position = "no_range"
+note = "Pas de taille : convention."
+
+[[claim]]
+key = "session_types:type[].size.max_by_weekly_km"
+grade = "convention"
+position = "no_range"
+note = "Taille par volume hebdomadaire : convention de la méthode."
+
+[[claim]]
+key = "session_types:type[].blocks[].repeat"
+grade = "convention"
+position = "no_range"
+note = "Répétitions fixes d'un bloc : convention de la méthode."
+
+[[claim]]
+key = "session_types:type[].min_weekly_km"
+grade = "convention"
+position = "no_range"
+note = "Volume minimal d'un type : convention."
+
+[[claim]]
+key = "session_types:type[].entry_level"
+grade = "convention"
+position = "no_range"
+note = "Niveau d'entrée : convention."
+
+[[claim]]
+key = "session_types:type[].window_days"
+grade = "convention"
+position = "no_range"
+note = "Placement avant la course : convention de la méthode."
+
+[[claim]]
+key = "session_types:type[].race_km"
+grade = "convention"
+position = "no_range"
+note = "Distances de course d'un type : classement, pas une dose."
+
+[[claim]]
+key = "session_types:type[].min_runs"
+grade = "convention"
+position = "no_range"
+note = "Sorties minimales d'un type : convention."
+
+[[claim]]
+key = "session_types:type[].blocks[].segments[].grade_pct"
+grade = "convention"
+position = "edge"
+range = [2.5, 18]
+sources = ["barnes-2013"]
+contradicted_by = ["alemu-2025"]
+note = "Pente de 3 à 4 % : au bord bas des essais ; la pente la plus douce n'a rien donné chez Alemu 2025."
+
+# ================================================================== claims: progression
+
+[[claim]]
+key = "progression:families[].rule[].fails_at_least"
+grade = "convention"
+position = "no_range"
+note = "Compteur d'une règle de progression : réglage."
+
+[[claim]]
+key = "progression:families[].rule[].unknowns_at_least"
+grade = "convention"
+position = "no_range"
+note = "Compteur d'une règle de progression : réglage."
+
+[[claim]]
+key = "progression:families[].rule[].passes_in_a_row"
+applies_to = ["strength-reps", "strength-time"]
+grade = "convention"
+position = "no_range"
+sources = ["plotkin-2022"]
+note = "Deux fois à la cible avant de monter : double progression, convention."
+
+[[claim]]
+key = "progression:families[].rule[].passes_in_a_row"
+applies_to = ["strength-contacts", "intervals", "fuelling", "gate"]
+grade = "convention"
+position = "no_range"
+note = "Une exposition tolérée suffit pour monter d'un cran : convention."
+
+[[claim]]
+key = "progression:families[].criteria[].at_most"
+grade = "convention"
+position = "no_range"
+note = "Seuil d'un critère : réglage."
+
+[[claim]]
+key = "progression:families[].reentry_steps"
+grade = "convention"
+position = "no_range"
+note = "Réglage de la porte."
+
+[[claim]]
+key = "progression:families[].rule[].fails_in_a_row"
+grade = "convention"
+position = "no_range"
+note = "Deux semaines rouges : un cran en arrière ; convention."
+
+# ================================================================== claims: strength
+
+[[claim]]
+key = "strength:version"
+grade = "convention"
+position = "no_range"
+note = "Numéro de version, pas une dose."
+
+[[claim]]
+key = "strength:placement.gap_days.strength"
+grade = "convention"
+position = "no_range"
+sources = ["blagrove-2018", "doma-2017", "doma-2019", "robineau-2016"]
+note = "Deux jours entre deux séances de renfo : pratique courante, convention."
+
+[[claim]]
+key = "strength:habits.plyometrics_per_week"
+grade = "convention"
+position = "no_range"
+contradicted_by = ["llanos-lagos-2024a"]
+note = "Une exposition pliométrique par semaine : convention ; la pliométrie seule n'a pas d'effet significatif sur la performance."
+
+[[claim]]
+key = "strength:habits.reintroduce_after_days"
+grade = "weak"
+position = "edge"
+range = [7, 21]
+sources = ["chen-2012"]
+note = "La protection d'une séance excentrique légère s'atténue dès 1 à 2 semaines et se perd à 3 : 14 jours est à la limite."
+
+[[claim]]
+key = "strength:exercise[].dose.sets"
+grade = "convention"
+position = "no_range"
+note = "Nombre de séries : convention."
+
+[[claim]]
+key = "strength:exercise[].dose.reps"
+applies_to = ["split-squat", "single-leg-rdl"]
+grade = "weak"
+position = "edge"
+sources = ["eihara-2022", "grgic-2022", "moran-navarro-2017"]
+note = "6 à 8 répétitions, 2 en réserve : le bord bas du « lourd » ; s'arrêter avant l'échec ne coûte pas de force."
+
+[[claim]]
+key = "strength:exercise[].dose.reps"
+applies_to = ["calf-raise-straight", "calf-raise-bent", "glute-bridge-single"]
+grade = "convention"
+position = "no_range"
+note = "Répétitions : convention."
+
+[[claim]]
+key = "strength:exercise[].dose.rest_s"
+grade = "convention"
+position = "no_range"
+note = "Repos entre séries : convention."
+
+[[claim]]
+key = "strength:exercise[].dose.contacts"
+grade = "convention"
+position = "no_range"
+note = "Contacts de sautillements : convention."
+
+[[claim]]
+key = "strength:exercise[].dose.block"
+grade = "convention"
+position = "no_range"
+note = "Taille d'un bloc de sautillements : convention."
+
+[[claim]]
+key = "strength:exercise[].dose.seconds"
+grade = "convention"
+position = "no_range"
+contradicted_by = ["llanos-lagos-2024b"]
+note = "Tenues isométriques : convention ; l'isométrique n'améliore pas l'économie de course."
+
+[[claim]]
+key = "strength:routine[].duration_min"
+grade = "convention"
+position = "no_range"
+note = "Durée d'une routine : convention."
