@@ -3,8 +3,8 @@
 An envelope of 50 minutes reads "50 minutes at your usual easy pace": slower, the run
 lasts longer; faster, shorter. A run is cut into stretches of `SEGMENT_M` metres; each
 stretch counts its moving time times (flat-equivalent speed / reference speed) squared,
-the pace-based load convention (rTSS: duration × intensity²). The flat-equivalent speed
-reads the grade through Strava's 2017 curve (`race_pace.strava_2017`), so a climb run
+a convention borrowed from rTSS (duration × intensity²) without a published validation.
+The flat-equivalent speed reads the grade through Strava's 2017 curve (`race_pace.strava_2017`), so a climb run
 slowly is not counted as an easy stretch.
 
 The reference speed is dated: the median flat-equivalent speed of the solo, flat easy runs
@@ -26,8 +26,8 @@ from redline.model import session_kinds, terrain
 from redline.model.activity import Activity
 from redline.model.streams import GAP_S, MOVING_MPS, WALK_CADENCE_PER_LEG, WALKED_SHARE
 
-#: The exponent of the relative speed: the rTSS convention, to calibrate on the bone's
-#: answer (the next morning's trace after long slow runs).
+#: The exponent of the relative speed: a convention borrowed from rTSS; no data ties it
+#: to the bone's answer.
 EXPONENT = 2
 REFERENCE_WEEKS = 6
 REFERENCE_MIN_RUNS = 3

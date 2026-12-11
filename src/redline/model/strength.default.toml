@@ -5,20 +5,20 @@
 # A generic runner's program, never an athlete's: one combined routine, heavy unilateral
 # work and low plyometrics, because combined training has the largest effect on the
 # running performance of middle- and long-distance runners, heavy loads a moderate one,
-# plyometrics alone none that reaches significance (Llanos-Lagos et al. 2024, Sports Med
-# 54:1801); heavy, plyometric and combined methods improve running economy, submaximal and
-# isometric loads less (Llanos-Lagos et al. 2024, Sports Med, 10.1007/s40279-023-01978-y;
-# Blagrove et al. 2018). The isometric routine protects, it does not develop. Repetitions
-# stop 1 to 2 short of failure, which lengthens recovery (Moran-Navarro et al. 2017).
+# plyometrics alone none that reaches significance; isometric loads improve running
+# economy less. The isometric routine protects, it does not develop. Repetitions stop 1
+# to 2 short of failure: training to failure lengthens recovery without adding strength.
+# What supports each value, and how strongly, is in the evidence register
+# (`src/redline/model/evidence.toml`, `redline evidence --key <key>`).
 version = 1
 
 # ------------------------------------------------------------------ placement
 #
 # Never the day before a demanding session: a strength session leaves a residual fatigue
-# that impairs the running that follows for hours to days, up to 48 h (Doma et al. 2017,
-# Sports Med 47). The same day as an easy run, after it: without recovery between the
-# two, strength gains less than with 6 or 24 h (Robineau et al. 2016), and the order
-# within a day does not change the aerobic gain (Murlasits et al. 2018). Two days between
+# that impairs the running that follows for hours to days, the longest in athletes new
+# to strength work. The same day as an easy run, after it: without recovery between the
+# two, strength gains less than with 6 or 24 h, and the order within a day does not
+# change the aerobic gain. Two days between
 # two strength sessions (convention). Sharing a day with a demanding session is left out:
 # no trial compares it with the easy day in runners (convention, the prudent side for the
 # run).
@@ -31,8 +31,7 @@ share_day_with = ["easy"]
 
 # The routine each dose class of the cycle templates is served with. A reduced session is
 # the full routine at one set fewer everywhere, the load kept: strength holds on a reduced
-# volume as long as the intensity stays (Spiering et al. 2021, J Strength Cond Res
-# 35:1449). A minimal session keeps the activation and drops the damage:
+# volume as long as the intensity stays. A minimal session keeps the activation and drops the damage:
 # isometric holds only, no jump, no eccentric.
 [serve]
 full = "runner"
@@ -40,12 +39,11 @@ reduced = "runner"
 minimal = "activation"
 
 # One session a week keeps the plyometrics: combined training carries the effect, the
-# plyometrics alone do not (Llanos-Lagos et al. 2024); one exposure a week is a
+# plyometrics alone do not; one exposure a week is a
 # convention. After 14 days without strength, the first session comes back reduced and
 # without eccentric or plyometric work: a first eccentric bout protects the next ones from
-# damage for about three weeks after a light bout, longer after a maximal one (McHugh
-# 2003, Scand J Med Sci Sports 13:88); 14 days sits under the shortest protection
-# (convention).
+# damage, a protection that fades within one to two weeks after a light bout and is
+# gone by three; 14 days sits at that edge (convention).
 [habits]
 plyometrics_per_week = 1
 reintroduce_after_days = 14

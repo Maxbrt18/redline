@@ -6,6 +6,10 @@
 # rule is a coaching decision: a dated entry in `coaching/decisions.md`, then the rule's
 # owner, then this file, in the same commit. A rule's history lives with its owner, never
 # here: an old version resurfacing is exactly what this file exists to prevent.
+#
+# What supports each threshold and rule, and how strongly, is in the evidence register
+# (`src/redline/model/evidence.toml`, `redline evidence --key <key>`);
+# a rule takes its grade from there unless it declares one.
 
 # ------------------------------------------------------------------ applied thresholds
 
@@ -37,7 +41,8 @@ low_desire_checkins = 3
 missed_sessions_signal = 2
 # A pair of shoes raises an alert at this share of its inspection distance (%).
 gear_alert_pct = 90
-# Rule f1: no fuelling target above this ceiling (g/h): no gain is shown beyond it.
+# Rule f1: no fuelling target above this ceiling (g/h): no performance gain is shown
+# beyond it, though more is absorbed.
 carbs_cap_g_h = 90
 # Rule f1: above this target (g/h), the session names a glucose-fructose mix.
 carbs_mix_above_g_h = 60
@@ -113,7 +118,8 @@ rpe_range_width = 1.0
 rpe_range_width_unsettled = 1.5
 rpe_model_settled_sessions = 5
 # A run's dose is its effort-kilometres times its intensity (flat-equivalent speed over
-# the reference easy speed) to this power: the rTSS convention, to calibrate.
+# the reference easy speed) to this power, a convention borrowed from rTSS: applied to
+# kilometres rather than minutes, it weighs a minute's dose by the intensity cubed.
 rpe_intensity_exponent = 2.0
 # The goal-time estimate (`redline.analysis.race_estimate`), eight thresholds declared
 # together or not at all. A flat effort declared all out (`fact-write effort`) informs the
@@ -122,7 +128,8 @@ estimate_window_weeks = 78
 # ... from this distance (km) ...
 estimate_min_source_km = 3.0
 # ... each one measuring the form with this noise, in VDOT points: about 2 % of a time,
-# the race-to-race variation of a runner (Hopkins and Hewson 2001) ...
+# the race-to-race variation of the fastest runners over 8 to 12 km, slower runners and
+# longer races varying more ...
 estimate_noise_vdot = 1.2
 # ... while the form drifts by this variance a month without an effort (VDOT²): about
 # 2 points of standard deviation after a year, a convention to calibrate.
@@ -141,8 +148,8 @@ estimate_bound_weeks = 8
 # together or not at all. The flat all-out efforts of 2 to 20 minutes of this many weeks
 # enter the fit ...
 critical_speed_weeks = 12
-# ... the first threshold, the top of an easy run, sits at this share of CS (82.3 % on
-# average, Hunter et al. 2024) ...
+# ... the first threshold, the top of an easy run, sits at this share of CS, a
+# population average, not an individual's threshold ...
 critical_speed_first_threshold_pct = 82.3
 # ... and a threshold session is run between these shares of CS, below it: a convention
 # to check against the athlete's heart rate and RPE.
@@ -163,8 +170,9 @@ cycle_held_weeks = 26
 cycle_start_weeks = 3
 # A preparation opening at most this many weeks after a race of priority A or B climbs
 # back, every build week of a phase that climbs the volume, to the mean volume of the
-# training weeks before that race: a reduction shorter than about four weeks keeps most
-# of the adaptations (Mujika & Padilla 2000), and the climb stays within the ramp.
+# training weeks before that race, the climb staying within the ramp. A convention: a
+# reduction keeps most of the adaptations only while the intensity is kept, and six
+# weeks is beyond the four the studies look at.
 cycle_return_weeks = 6
 # A proposed cycle version stays open this many days for the athlete to take; past it,
 # it expires and nothing changes.
@@ -202,8 +210,8 @@ split_min_km = 4
 # The scales the athlete rates pain on. The rules read them by ROLE, never by number,
 # and no value is converted from one scale to another (`redline.model.pain_scales`).
 # This default is a generic 0-10 numeric rating scale whose zones follow the
-# pain-monitoring model of Silbernagel & Crossley (2015): 0-2 safe, 2-5 acceptable,
-# above 5 high risk. An instance whose athlete rates pain on a table of their own
+# pain-monitoring model of tendinopathy rehabilitation, extended to any pain: 0-2 safe,
+# 2-5 acceptable, above 5 high risk. An instance whose athlete rates pain on a table of their own
 # declares that table here, with its own roles.
 
 # The morning trace: what a session left the next morning. The athlete picks one level.

@@ -2,10 +2,10 @@
 
 The grade curve gives speed on a grade relative to the athlete's flat speed:
 
-- **Climbs** follow Strava's 2017 grade-adjusted pace, built on equal heart rate over
-  real-world runs (Robb, "An Improved GAP Model", 2017). STRAVA_2017 is a polynomial
-  approximation of that published curve: speed factor 1.12 at -9 %, near 1 again around
-  -18 %. On sustained race climbs it was the best of the curves tested.
+- **Climbs** follow a polynomial approximation of Strava's 2017 grade-adjusted pace
+  curve, built on equal heart rate over real-world runs: a company's model, not a
+  peer-reviewed one. Speed factor 1.12 at -9 %, near 1 again around -18 %. On sustained
+  race climbs it was the best of the curves tested.
 - **Descents** follow the athlete's own factors when the instance declares them
   (`[pace] descent` in redline.toml), else the same Strava curve. Steep descents are bounded
   by braking, impact and control rather than energy.

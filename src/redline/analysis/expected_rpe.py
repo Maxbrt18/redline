@@ -6,8 +6,9 @@ is an output of the dose, read against what the athlete declared after similar s
 
 The dose of a session, by family:
 - a run: effort-kilometres (`km + D+ / DPLUS_M_PER_KM`, the trail equivalence) times its
-  intensity to the power `rpe_intensity_exponent` (the rTSS convention: duration times
-  intensity squared). The intensity is the run's flat-equivalent speed over the dated
+  intensity to the power `rpe_intensity_exponent`, a convention borrowed from rTSS
+  without a published validation: on kilometres rather than minutes, a minute's dose
+  weighs the intensity cubed. The intensity is the run's flat-equivalent speed over the dated
   reference easy speed (`redline.analysis.easy_load`), so a hilly run is not counted
   easy for being slow; a flat run without streams reads its raw speed. Unknown, an easy
   or long run counts at intensity 1, the pace it is prescribed at; any other run has no
@@ -32,8 +33,8 @@ dose. Each kilometre costs less than the previous one on a scale bounded at 10. 
 `rpe_model_min_sessions` there is no model; doses too close to tell a slope, or a slope
 that would make more dose cost less, give the mean. The range is the expectation
 ± `rpe_range_width` (± `rpe_range_width_unsettled` below `rpe_model_settled_sessions`),
-its bounds rounded: three integers at ± 1, the narrowest that is not noise for an
-integer RPE. Every figure comes with its count and residual, recomputed at each
+its bounds rounded: three integers at ± 1, narrower than the published test-retest
+noise of a session RPE, a convention. Every figure comes with its count and residual, recomputed at each
 declared RPE: nothing is stored.
 """
 
@@ -52,7 +53,8 @@ from redline.model.vocabulary import Condition, RpeSide
 from . import easy_load
 from .ledger import Row, row_key
 
-#: Metres of gain worth one kilometre of flat: the equivalence trail races use.
+#: Metres of gain worth one kilometre of flat: the effort-kilometre of trail race
+#: classification, a convention rather than a measured equivalence of effort.
 DPLUS_M_PER_KM = 100
 #: Below this spread of ln(dose), in standard deviation, the doses tell no slope.
 MIN_LOG_SPREAD = 0.05
