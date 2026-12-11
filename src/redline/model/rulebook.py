@@ -458,7 +458,8 @@ def _duplicates(values: list[str]) -> list[str]:
 
 
 @lru_cache(maxsize=1)
-def _default_parameters() -> dict:
+def default_parameters() -> dict:
+    """The parameters of the engine's default rulebook, as declared."""
     return tomllib.loads(DEFAULT.read_text(encoding="utf-8"))["parameters"]
 
 
@@ -473,7 +474,7 @@ def _grade(entry: dict, raw: dict) -> str:
     claim = register.claim(evidence.RULE_KEY.format(id=entry["id"]))
     if claim is None:
         return evidence_text.INSTANCE_CONVENTION
-    defaults = _default_parameters()
+    defaults = default_parameters()
     for _, name, _, _ in string.Formatter().parse(entry["text"]):
         cited = register.claim(f"rulebook:parameters.{name}")
         if (name in raw and cited is not None

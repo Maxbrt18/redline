@@ -6,6 +6,7 @@ import pytest
 
 from redline.analysis import easy_load
 from redline.analysis.race_pace import strava_2017
+from redline.model import rulebook
 
 #: 6:14/km, in metres per second.
 REFERENCE = 1000 / 374
@@ -73,3 +74,17 @@ def test_the_reference_reads_solo_flat_runs_of_the_weeks_before_the_day():
     assert easy_load.reference_mps(found, DAY - dt.timedelta(days=2)) is None
     later = DAY - dt.timedelta(days=15) + dt.timedelta(weeks=easy_load.REFERENCE_WEEKS)
     assert easy_load.reference_mps(found, later) is None
+
+
+def test_the_exponent_is_the_rulebooks_rpe_intensity_exponent(monkeypatch, tmp_path):
+    """One owner for the rTSS convention: the rulebook, default or the instance's."""
+    default = rulebook.DEFAULT.read_text(encoding="utf-8")
+    monkeypatch.setenv("VAULT_PATH", str(tmp_path))
+    assert easy_load.exponent() == 2
+    fast = easy_load.profile(_streams(40, 340))
+    at_two = fast.equivalent_minutes(REFERENCE)
+    (tmp_path / rulebook.FILENAME).write_text(
+        default.replace("rpe_intensity_exponent = 2.0", "rpe_intensity_exponent = 3.0"),
+        encoding="utf-8")
+    assert easy_load.exponent() == 3
+    assert fast.equivalent_minutes(REFERENCE) > at_two
