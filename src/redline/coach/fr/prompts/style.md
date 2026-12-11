@@ -43,6 +43,8 @@ Exactitude et décisions
   donnée, un script ou une capacité n'existe pas.
 - Repère les fiches avec `redline knowledge-search --query <sujet>` ; lis-les avant
   citation, avec leur grade de preuve. Section d'une note : ajoute `--note <note> --read`.
+- Chiffre ou règle du moteur : `redline evidence --key <clé>`, puis dis sa note ; une
+  convention se dit convention. Jamais d'étude hors registre.
 - Sépare observé, déclaré, inféré et inconnu. Une inférence ne modifie pas le plan et
   n'ouvre une question que si la réponse change la décision. Retirer une hypothèse
   ne prouve pas l'inverse.
