@@ -236,3 +236,30 @@ def test_the_retired_skeleton_keys_are_refused(tmp_path):
     text = DEFAULT_TEXT.replace("cycle_ramp_max_pct", "skeleton_ramp_max_pct")
     with pytest.raises(rulebook.RulebookError, match="skeleton_ramp_max_pct"):
         rulebook.load(_variant(tmp_path, text))
+
+
+def _grades(book: rulebook.Rulebook) -> dict[str, str]:
+    return {rule.id: rule.grade for rule in book.rules}
+
+
+def test_a_default_rule_takes_its_grade_from_the_evidence_register():
+    grades = _grades(rulebook.parse(DEFAULT_TEXT, rulebook.DEFAULT))
+    assert grades["f1"] == "preuve modérée"
+    assert grades["n8"] == "convention"
+    assert "(preuve modérée)" in rulebook.parse(DEFAULT_TEXT, rulebook.DEFAULT).render()
+
+
+def test_a_cited_value_outside_its_published_range_makes_the_rule_the_instances(tmp_path):
+    inside = DEFAULT_TEXT.replace("carbs_cap_g_h = 90", "carbs_cap_g_h = 60")
+    outside = DEFAULT_TEXT.replace("carbs_cap_g_h = 90", "carbs_cap_g_h = 120")
+    assert _grades(rulebook.parse(inside, rulebook.DEFAULT))["f1"] == "preuve modérée"
+    assert _grades(rulebook.parse(outside, rulebook.DEFAULT))["f1"] == "convention de l'instance"
+
+
+def test_a_declared_grade_and_an_unknown_rule_keep_working_without_migration():
+    declared = DEFAULT_TEXT.replace('id = "n5"\ntitle = "Pas de rattrapage"',
+                                    'id = "n5"\ntitle = "Pas de rattrapage"\ngrade = "pari"')
+    added = DEFAULT_TEXT.replace('id = "n5"', 'id = "n9"')
+    assert _grades(rulebook.parse(declared, rulebook.DEFAULT))["n5"] == "pari"
+    assert _grades(rulebook.parse(added, rulebook.DEFAULT))["n9"] == "convention de l'instance"
+    assert rulebook.current().rules, "the fictional vault still declares its own grades"

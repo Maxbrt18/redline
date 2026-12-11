@@ -352,13 +352,16 @@ def test_runtime_prompts_stay_within_explicit_context_budgets():
     the angle a place to go: a reasoning given no field ends up in the prose. It also pays
     for `week-plan days`, so the weekly review writes the week around the days the athlete
     stated instead of making them reorganise it afterwards.
+
+    The style ceiling also pays for `evidence`: a number or a rule is justified by its
+    grade in the register, not from memory, and a convention is called one.
     """
     # The explicit launcher adds a word to the former bare CLI mentions. That cost buys
     # exact alignment with `dontAsk`.
     # The extra headroom is the explicit exit_code check, not a new editorial rule.
     # This ceiling bounds the static CONTEXT in CI. It never judges an answer and
     # triggers no regeneration, so it cannot make the coach loop.
-    assert len(STYLE_PROMPT.split()) <= 1040
+    assert len(STYLE_PROMPT.split()) <= 1065
     assert len(TRIAGE_RULES.split()) <= 300
     assert len(TRIAGE_PROMPT.split()) <= 350
     assert max(len(text.split()) for text in DEPTH_NOTES.values()) <= 180

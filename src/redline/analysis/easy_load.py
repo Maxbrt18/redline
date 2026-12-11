@@ -2,10 +2,10 @@
 
 An envelope of 50 minutes reads "50 minutes at your usual easy pace": slower, the run
 lasts longer; faster, shorter. A run is cut into stretches of `SEGMENT_M` metres; each
-stretch counts its moving time times (flat-equivalent speed / reference speed) squared,
-the pace-based load convention (rTSS: duration × intensity²). The flat-equivalent speed
-reads the grade through Strava's 2017 curve (`race_pace.strava_2017`), so a climb run
-slowly is not counted as an easy stretch.
+stretch counts its moving time times (flat-equivalent speed / reference speed) to the
+power `exponent()`, a convention borrowed from rTSS (duration × intensity²) without a
+published validation. The flat-equivalent speed reads the grade through Strava's 2017
+curve (`race_pace.strava_2017`), so a climb run slowly is not counted as an easy stretch.
 
 The reference speed is dated: the median flat-equivalent speed of the solo, flat easy runs
 of the `REFERENCE_WEEKS` weeks before the run, and none below `REFERENCE_MIN_RUNS` of
@@ -22,13 +22,10 @@ from dataclasses import dataclass
 from typing import Any
 
 from redline.analysis.race_pace import SEGMENT_M, strava_2017
-from redline.model import session_kinds, terrain
+from redline.model import rulebook, session_kinds, terrain
 from redline.model.activity import Activity
 from redline.model.streams import GAP_S, MOVING_MPS, WALK_CADENCE_PER_LEG, WALKED_SHARE
 
-#: The exponent of the relative speed: the rTSS convention, to calibrate on the bone's
-#: answer (the next morning's trace after long slow runs).
-EXPONENT = 2
 REFERENCE_WEEKS = 6
 REFERENCE_MIN_RUNS = 3
 
@@ -79,8 +76,20 @@ class Profile:
         return sum(stretch.flat_mps * stretch.moving_s for stretch in self.stretches) / moving
 
     def equivalent_minutes(self, reference_mps: float) -> float:
-        return sum(stretch.moving_s * (stretch.flat_mps / reference_mps) ** EXPONENT
+        power = exponent()
+        return sum(stretch.moving_s * (stretch.flat_mps / reference_mps) ** power
                    for stretch in self.stretches) / 60
+
+
+def exponent() -> float:
+    """The exponent of the relative speed: the rulebook's `rpe_intensity_exponent`, the
+    convention borrowed from rTSS the expected RPE weighs a run's intensity with; the
+    engine default's when the instance declares no expected RPE. No data ties it to the
+    bone's answer."""
+    declared = rulebook.current().parameters.rpe_intensity_exponent
+    if declared is not None:
+        return declared
+    return float(rulebook.default_parameters()["rpe_intensity_exponent"])
 
 
 def profile(streams: dict) -> Profile | None:

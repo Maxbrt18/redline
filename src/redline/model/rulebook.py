@@ -35,9 +35,10 @@ from dataclasses import field as dataclass_field
 from functools import lru_cache
 from pathlib import Path
 
+from redline.coach.fr import evidence as evidence_text
 from redline.coach.fr import rulebook as text
 
-from . import formats, paths
+from . import evidence, formats, paths
 from .errors import ConfigError
 from .pain_scales import SCALES_SCHEMA, PainScales
 from .pain_scales import build as build_scales
@@ -292,7 +293,8 @@ RULEBOOK_SCHEMA = Schema("rulebook.toml", [
             field("id", str, pattern=r"[a-z0-9]{1,4}"),
             field("title", str, minimum=1, maximum=40),
             field("text", str, minimum=1, maximum=400),
-            field("grade", str, minimum=1, maximum=120),
+            field("grade", str, required=False, minimum=1, maximum=120,
+                  note="overrides the grade the evidence register gives the rule"),
             field("owner", str, minimum=1, maximum=200),
             field("enforced_by", str, minimum=1, maximum=300),
         ]))),
@@ -455,6 +457,33 @@ def _duplicates(values: list[str]) -> list[str]:
     return sorted({value for value in values if values.count(value) > 1})
 
 
+@lru_cache(maxsize=1)
+def default_parameters() -> dict:
+    """The parameters of the engine's default rulebook, as declared."""
+    return tomllib.loads(DEFAULT.read_text(encoding="utf-8"))["parameters"]
+
+
+def _grade(entry: dict, raw: dict) -> str:
+    """The grade the evidence register gives a rule, as the coach says it.
+
+    The rule keeps its claim's grade while every parameter its text cites keeps its own
+    (`evidence.standing`); a parameter declared outside its published range, or a rule
+    the register does not know, makes it the instance's convention.
+    """
+    register = evidence.load()
+    claim = register.claim(evidence.RULE_KEY.format(id=entry["id"]))
+    if claim is None:
+        return evidence_text.INSTANCE_CONVENTION
+    defaults = default_parameters()
+    for _, name, _, _ in string.Formatter().parse(entry["text"]):
+        cited = register.claim(f"rulebook:parameters.{name}")
+        if (name in raw and cited is not None
+                and evidence.standing(cited, raw[name], defaults.get(name))
+                is not cited.grade):
+            return evidence_text.INSTANCE_CONVENTION
+    return evidence_text.GRADES[claim.grade]
+
+
 def parse(text: str, source: Path) -> Rulebook:
     try:
         payload = tomllib.loads(text)
@@ -530,7 +559,8 @@ def parse(text: str, source: Path) -> Rulebook:
             problems.append(f"rule {entry["id"]}: unknown threshold {", ".join(unknown)} (known: {", ".join(sorted(spoken))})")
             continue
         rules.append(Rule(**{**entry, "text": entry["text"].format_map(spoken),
-                             "enforced_by": entry["enforced_by"].format_map(spoken)}))
+                             "enforced_by": entry["enforced_by"].format_map(spoken),
+                             "grade": entry.get("grade") or _grade(entry, raw)}))
     if problems:
         raise RulebookError("\n  - ".join([f"{source} :", *problems]))
     return Rulebook(

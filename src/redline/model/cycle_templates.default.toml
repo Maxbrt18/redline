@@ -4,40 +4,28 @@
 #
 # A template is a method, never an athlete's plan: volumes are shares of the highest
 # weekly volume the athlete held, intensities bands around a reference (% of its speed for
-# a speed reference, the 1-10 scale for rpe). Where a value comes from the literature, its
-# source is named; the others are conventions of the method, to check against what the
-# athlete answers.
+# a speed reference, the 1-10 scale for rpe). What supports each value, and how strongly, is in the evidence register
+# (`src/redline/model/evidence.toml`, `redline evidence --key <key>`):
+# most values here are conventions of the method, to check against what the athlete
+# answers.
 #
-# Sources:
-# - taper: 41 to 60 % of volume over 8 to 14 days, frequency and intensity kept (Bosquet
-#   et al. 2007; Wang et al. 2023); 14 to 21 days before a marathon;
-# - critical speed: the upper limit of a threshold session, the heavy domain below it
-#   (Jones et al. 2019); the first threshold near 82 % of CS (Hunter et al. 2024);
-# - general preparation, conventions of the method: at least one first-threshold session
-#   a week, started easy, 20 to 30 % in reserve; volume at 70 to 80 % of the highest held
-#   for higher-volume runners, at it for low-volume ones; a long run of 25 to 30 % of the
-#   week (Daniels), the light level at the lower end; deloads in
-#   blocks of 2 to 4 days rather than weeks; a domain of at least 40 to 50 km a week (the
-#   elite review of Casado et al. 2022 describes two quality sessions a week instead);
-# - the week, conventions of the method: one quality up to four runs a week, a hard one
-#   and an easier threshold from five; a long run of at most 60, 75, 80 and 85 minutes at
-#   three, four, five and six runs and more, outside the marathon and the trail;
-# - long run: at most 25 to 30 % of the week's volume (Daniels, Running Formula);
-# - pace by length: at the same perceived effort, the longer the repetition, the slower
-#   (Seiler and Sjursen 2004: 93, 88, 86 and 84 % of the speed at VO2max over repetitions
-#   of 1, 2, 4 and 6 minutes); recreational marathon runners race near 85 % of their
-#   critical speed, the faster ones closer to it (Smyth and Muniz-Pumares 2020);
-# - strength: two sessions a week to develop, which improves running economy by 2 to 8 %
-#   and time trials of 1.5 to 10 km (Blagrove et al. 2018), one to four a week making no
-#   difference to the effect (Llanos-Lagos et al. 2024); one a week keeps strength and
-#   its gain over a competition season, one every two weeks does not (Ronnestad et al.
-#   2010, 2011), as long as the load is kept (Spiering et al. 2021): one session in the
-#   specific phase and the taper, one set fewer at the same load in the taper and in a
-#   deload week; in the taper by analogy with its own rule, intensity kept and volume cut
-#   (Bosquet et al. 2007), and without eccentric exercises, whose damage only a recent
-#   bout protects from (McHugh 2003). Conventions of the method: the last session at
-#   least 4 days before the race, an activation the first week after a race and a
-#   reduced dose the next, a reduced dose on the way back after a break.
+# The method, in short:
+# - taper: volume cut, frequency and intensity kept, over two weeks, three before a
+#   marathon or an ultra;
+# - critical speed: the upper limit of a threshold session, the heavy domain below it; the
+#   first threshold at a share of it;
+# - general preparation: at least one first-threshold session a week, started easy, 20 to
+#   30 % in reserve; volume at a share of the highest held for higher-volume runners, at it
+#   for low-volume ones; deloads in blocks of 2 to 4 days rather than weeks;
+# - the week: one quality up to four runs a week, a hard one and an easier threshold from
+#   five; a long run of at most 60, 75, 80 and 85 minutes at three, four, five and six runs
+#   and more, outside the marathon and the trail;
+# - pace by length: at the same perceived effort, the longer the repetition, the slower;
+# - strength: two sessions a week to develop, one in the specific phase and the taper,
+#   one set fewer at the same load in the taper and in a deload week, without eccentric
+#   exercises in the taper; the last session at least 4 days before the race, an
+#   activation the first week after a race and a reduced dose the next, a reduced dose on
+#   the way back after a break.
 version = 10
 default_level = "maintain"
 # A race's effort distance, what its recovery is chosen by: one km more for each 100 m of
@@ -60,23 +48,23 @@ hard_apart_from_runs = 4
 # points, held beyond. A critical-speed band is the threshold domain, and holds for a
 # repetition of 4 to 5 minutes: from a minute, the pace slows by about 2 % at 1 to 3
 # minutes, 4.5 % at 4 to 5, 7.5 % at 8 to 12, and 10 % at 15, the last carried on the
-# slope of the others (conventions of the method; the direction, Seiler and Sjursen
-# 2004). A first-threshold band is a ceiling the session accumulates under, and a
+# slope of the others (conventions of the method; the register holds the direction's
+# source). A first-threshold band is a ceiling the session accumulates under, and a
 # goal-pace band the race's own: neither moves with the length. A segment run by its
 # duration takes its band in % of the critical speed: 30 s a little faster than 5 km,
 # 1 min near 5 km, 3 min near the half marathon, 10 min near the marathon (conventions
-# of the method; the marathon, Smyth and Muniz-Pumares 2020).
+# of the method).
 [pace]
 threshold_pct_by_seconds = [[60, 104.5], [120, 102.4], [270, 100], [600, 97.2], [900, 95]]
 by_duration_pct_by_seconds = [[30, 104, 108], [60, 100, 104], [180, 93, 97], [600, 85, 90]]
 
 # The intensity each segment of a session served in blocks is rendered from, by its domain.
 # An effort is a band of the critical speed, held whatever the segment's length: the
-# marathon near 85 % of it (Smyth and Muniz-Pumares 2020); 3 and 5 km near what the
-# two-parameter model gives them; 10 km under what it gives, the model running fast beyond
-# 20 minutes; steady just under the marathon (conventions of the method). The first
-# threshold and the goal pace keep the bands of their slots, the goal pace moving with the
-# weeks to the race.
+# marathon near 85 % of it, where recreational marathon runners race; 3 and 5 km near
+# what the two-parameter model gives them; 10 km under what it gives, the model running
+# fast beyond 20 minutes; steady just under the marathon (conventions of the method). The
+# first threshold and the goal pace keep the bands of their slots, the goal pace moving
+# with the weeks to the race.
 [pace.domains]
 steady = { ref = "critical_speed", band = [78, 82] }
 first_threshold = { ref = "first_threshold", band = [95, 100] }
@@ -549,7 +537,7 @@ strength = { sessions = 1, dose = "reduced", drop_traits = ["eccentric"], last_d
 #
 # The first threshold started easy, a mixed session first where one is served, and from
 # five runs a week two mixed sessions for one of the first threshold, in turn (conventions
-# of the method; the elite practice holds two qualities, Casado et al. 2022); the easier
+# of the method); the easier
 # threshold from five runs a week. Deloads are triggered, outside the trame: a day a signal
 # fires (low desire, sessions missed, a morning above its base) starts one, which lasts 2
 # to 4 days as the signal holds, without quality and a quarter lighter over those days, a
@@ -658,16 +646,16 @@ levels_hold = true
 # After a race, by its effort distance (its km, one more for each 100 m of climb): weeks
 # without a quality session nor a long run, easy runs of at most an hour, a volume coming
 # back within its band. Each recovery is an anchor at a race distance, a straight line
-# between two, so that no km more turns a recovery into the next one. Neuromuscular
-# function is back within about 9 days of a 166 km mountain race and by 16 days (Millet et
-# al. 2011), and distance alone foretells the damage poorly (Saugy et al. 2013): the
-# weeks, the shares and the hour are conventions of the method. A recovery is lengthened
-# a week at a time, up to its longest, while a zone's morning trace stays above its base;
-# it ends after its early weeks when every signal is clean. Those signals tell soreness,
-# which is gone within 3 to 5 days, not function: after a marathon, jump power and knee
-# strength are still lower at day 5 (Petersen et al. 2007), strength and work capacity at
-# day 7 (Sherman et al. 1984), and the fibres are repaired by 3 to 4 weeks (Warhol et al.
-# 1985); so no recovery ends early within two weeks of a marathon or a longer race.
+# between two, so that no km more turns a recovery into the next one. Measured
+# neuromuscular function comes back within days of a marathon and within about two weeks
+# of a mountain ultra, and neither distance nor climb foretells the damage in proportion:
+# the weeks, the shares and the hour are conventions of the method, on the prudent side
+# of those measures. A recovery is lengthened a week at a time, up to its longest, while
+# a zone's morning trace stays above its base; it ends after its early weeks when every
+# signal is clean. Those signals tell soreness, which is gone within days, not function,
+# which is still lower a week after a marathon in runners who ran through that week, and
+# whose fibres regenerate over weeks; so no recovery ends early within two weeks of a
+# marathon or a longer race.
 
 [[recovery]]
 distance_km = 10

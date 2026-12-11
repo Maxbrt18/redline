@@ -18,9 +18,9 @@ levels = 6
 
 # ------------------------------------------------------------------ first threshold
 #
-# Accumulated around the first threshold, started at easy effort because the slow
-# component lifts the heart rate rep after rep; short recoveries keep it aerobic; 20 to
-# 30 % left in reserve.
+# Accumulated around the first threshold, started at easy effort as the heart rate drifts
+# up rep after rep; short recoveries keep it aerobic; 20 to 30 % left in reserve
+# (conventions of the method).
 
 # 3 x 10 min, recovery 1 min, each rep about 4 s/km faster, RPE 6 to 6.5.
 [[type]]
@@ -206,7 +206,7 @@ size = { unit = "fixed" }
 # ------------------------------------------------------------------ race pace, half
 #
 # 95 to 105 % of the goal pace, late in the preparation, after the volume; few big
-# sessions, spaced by a week to ten days, which the body may take ten days to absorb.
+# sessions, spaced by a week to ten days (conventions of the method).
 
 # 2 x 5 or 6 km at half-marathon pace, recovery 3 to 5 min, RPE 8 to 8.5, 10 to 14 days
 # before the race: the flagship.
@@ -373,7 +373,7 @@ size = { unit = "reps", range = [2, 4] }
 # ------------------------------------------------------------------ speed
 #
 # One neuromuscular reminder a week on an easy run, at every number of runs; not a
-# quality, no cost to recovering too much.
+# quality, recovered fully between repetitions (conventions of the method).
 
 # 3 to 6 x 15 s at 90 to 95 % of top speed, recovery 30 s walk then 30 s very easy jog.
 [[type]]
@@ -429,8 +429,9 @@ size = { unit = "reps", range = [10, 12] }
 # ------------------------------------------------------------------ hills
 #
 # Convention: repetitions uphill run by their effort, the shape of the engine's earlier
-# hill key sessions; their grade is the terrain's. Short hills build the road and trail
-# development, longer ones the trail's specific block, the longest the ultra's.
+# hill key sessions; their grade is the terrain's. Short hills serve the road and trail
+# development, longer ones the trail's specific block, the longest the ultra's: no trial
+# tests that order.
 
 # 6 to 10 x 1 min uphill, recovery 2 min jogged down, RPE 7 to 8; races up to 45 km.
 [[type]]

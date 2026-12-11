@@ -8,7 +8,7 @@ import math
 import pytest
 
 from redline.analysis import easy_load, expected_rpe, ledger, reorganize
-from redline.model import rulebook
+from redline.model import cycle_templates, rulebook
 from redline.model.vocabulary import RpeSide
 
 DAY = dt.date(2030, 11, 17)
@@ -179,3 +179,13 @@ def test_a_new_revision_gives_no_rpe_band():
     assert not refused(revision())
     assert "RPE" not in " ".join(weekly_plan.details_of(
         {"workout": "threshold", "rpe_min": 6, "rpe_max": 7, "duration_cap_min": 60}))
+
+
+def test_the_climb_worth_a_kilometre_is_the_cycle_templates_own(monkeypatch, tmp_path):
+    """One owner for the effort-kilometre: the same that sizes a race's recovery."""
+    monkeypatch.setenv("VAULT_PATH", str(tmp_path))
+    assert expected_rpe.effort_km(20, 500) == 25
+    (tmp_path / cycle_templates.INSTANCE_NAME).write_text(
+        cycle_templates.DEFAULT.read_text(encoding="utf-8").replace(
+            "climb_m_per_effort_km = 100", "climb_m_per_effort_km = 50"), encoding="utf-8")
+    assert expected_rpe.effort_km(20, 500) == 30

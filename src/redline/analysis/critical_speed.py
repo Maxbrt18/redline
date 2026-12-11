@@ -6,8 +6,9 @@ the heavy and the severe domains, the best estimate of the maximal metabolic ste
 state (Jones et al. 2019): the upper limit of a threshold session. Above it, a repetition
 draws on D′, the distance the athlete can cover beyond CS, and fails once D′ is spent.
 
-The line holds over efforts of about 2 to 20 minutes, with at least 5 minutes between
-the shortest and the longest (the usual practice of critical-speed testing). Below CS
+The line is fitted on efforts of about 2 to 20 minutes, with at least 5 minutes between
+the shortest and the longest; critical-speed testing usually stops near 15 minutes, past
+which the hyperbola runs fast. Below CS
 the model predicts an endless effort, which is wrong past half an hour: longer durations
 read Daniels' curve (`redline.analysis.race_estimate`). Two efforts give the line and no
 error; three or more give the standard error of CS. CS is reproducible (a coefficient of

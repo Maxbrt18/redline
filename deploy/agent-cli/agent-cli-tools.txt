@@ -4,6 +4,7 @@
 cycle
 decisions-index
 descent
+evidence
 fact-read
 fact-write
 knowledge-search

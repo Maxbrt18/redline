@@ -5,9 +5,10 @@ a faster one. No fixed band holds for every dose, so none is prescribed: the exp
 is an output of the dose, read against what the athlete declared after similar sessions.
 
 The dose of a session, by family:
-- a run: effort-kilometres (`km + D+ / DPLUS_M_PER_KM`, the trail equivalence) times its
-  intensity to the power `rpe_intensity_exponent` (the rTSS convention: duration times
-  intensity squared). The intensity is the run's flat-equivalent speed over the dated
+- a run: effort-kilometres (`km + D+ / climb_m_per_effort_km` of the cycle templates) times its
+  intensity to the power `rpe_intensity_exponent`, a convention borrowed from rTSS
+  without a published validation: on kilometres rather than minutes, a minute's dose
+  weighs the intensity cubed. The intensity is the run's flat-equivalent speed over the dated
   reference easy speed (`redline.analysis.easy_load`), so a hilly run is not counted
   easy for being slow; a flat run without streams reads its raw speed. Unknown, an easy
   or long run counts at intensity 1, the pace it is prescribed at; any other run has no
@@ -32,8 +33,8 @@ dose. Each kilometre costs less than the previous one on a scale bounded at 10. 
 `rpe_model_min_sessions` there is no model; doses too close to tell a slope, or a slope
 that would make more dose cost less, give the mean. The range is the expectation
 ± `rpe_range_width` (± `rpe_range_width_unsettled` below `rpe_model_settled_sessions`),
-its bounds rounded: three integers at ± 1, the narrowest that is not noise for an
-integer RPE. Every figure comes with its count and residual, recomputed at each
+its bounds rounded: three integers at ± 1, narrower than the published test-retest
+noise of a session RPE, a convention. Every figure comes with its count and residual, recomputed at each
 declared RPE: nothing is stored.
 """
 
@@ -46,14 +47,12 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from redline.model import rulebook, session_kinds, terrain
+from redline.model import cycle_templates, paths, rulebook, session_kinds, terrain
 from redline.model.vocabulary import Condition, RpeSide
 
 from . import easy_load
 from .ledger import Row, row_key
 
-#: Metres of gain worth one kilometre of flat: the equivalence trail races use.
-DPLUS_M_PER_KM = 100
 #: Below this spread of ln(dose), in standard deviation, the doses tell no slope.
 MIN_LOG_SPREAD = 0.05
 RPE_MAX = 10
@@ -102,8 +101,15 @@ class Dose:
     intensity: float | None = None
 
 
+def climb_m_per_effort_km() -> float:
+    """Metres of gain worth one kilometre of flat, the cycle templates' own: the
+    effort-kilometre of trail race classification, a convention rather than a measured
+    equivalence of effort, the same that sizes a race's recovery."""
+    return cycle_templates.load(paths.vault_root()).climb_m_per_effort_km
+
+
 def effort_km(km: float, dplus: float) -> float:
-    return km + dplus / DPLUS_M_PER_KM
+    return km + dplus / climb_m_per_effort_km()
 
 
 def run_dose(km: float, dplus: float, intensity: float, exponent: float) -> Dose:
