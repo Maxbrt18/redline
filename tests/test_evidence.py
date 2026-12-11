@@ -89,3 +89,26 @@ def test_a_malformed_doi_is_refused() -> None:
                      'position = "no_range"\nnote = "n"\n')
     with pytest.raises(evidence.RegisterError, match="doi"):
         evidence.parse(text.replace('"10.1000/', '"doi:10.1000/'), Path("evidence.toml"))
+
+
+CLAIM = evidence.Claim(key="rulebook:x", grade=evidence.Grade.MODERATE,
+                       position=evidence.Position.INSIDE, note="n", range=(41.0, 60.0),
+                       sources=("doe-2020",))
+
+
+@pytest.mark.parametrize(("value", "grade"), [
+    ([41, 60], evidence.Grade.MODERATE),
+    ([45, 55], evidence.Grade.MODERATE),
+    (50, evidence.Grade.MODERATE),
+    ([30, 50], evidence.Grade.CONVENTION),
+    (65, evidence.Grade.CONVENTION),
+])
+def test_an_instance_value_keeps_the_grade_only_inside_the_range(value: object, grade: evidence.Grade) -> None:
+    assert evidence.standing(CLAIM, value, default=[41, 60]) is grade
+
+
+def test_without_a_range_only_the_default_keeps_the_grade() -> None:
+    claim = evidence.Claim(key="rulebook:x", grade=evidence.Grade.WEAK,
+                           position=evidence.Position.NO_RANGE, note="n", sources=("d",))
+    assert evidence.standing(claim, 3, default=3) is evidence.Grade.WEAK
+    assert evidence.standing(claim, 4, default=3) is evidence.Grade.CONVENTION

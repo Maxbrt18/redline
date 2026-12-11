@@ -250,3 +250,31 @@ def keyed(document_name: str, document: dict) -> Iterator[tuple[str, Value]]:
     """The register key of each numeric value of a document."""
     for found in values(document):
         yield f"{document_name}:{found.path}", found
+
+
+# ------------------------------------------------------------------ an instance's values
+
+
+def _numbers(value: Any) -> Iterator[float]:
+    if isinstance(value, list):
+        for item in value:
+            yield from _numbers(item)
+    else:
+        yield float(value)
+
+
+def standing(claim: Claim, value: Any, default: Any) -> Grade:
+    """The grade a declared value inherits from the claim on the engine's default.
+
+    The default value carries the claim's grade. Another value keeps it while every one of
+    its numbers lies inside the claim's published range; without a range, or outside it,
+    the value is a convention: the literature that graded the default does not cover it.
+    """
+    if value == default:
+        return claim.grade
+    if claim.range is None:
+        return Grade.CONVENTION
+    low, high = claim.range
+    if all(low <= number <= high for number in _numbers(value)):
+        return claim.grade
+    return Grade.CONVENTION
