@@ -40,6 +40,10 @@ struct StrengthFocus: View {
     @Binding var asking: Bool
     @State private var adjusting = false
     @State private var amrap = 0
+    /// The count set on a reps set's dial; nil until the athlete touches it.
+    @State private var counted: Int?
+    /// Where the drag in progress started, so a drag continues from the count it found.
+    @State private var dragStart: Int?
 
     private var index: Int { run.progress.current }
     private var exercise: Notebook.StrengthExercise { run.exercises[index] }
@@ -56,8 +60,16 @@ struct StrengthFocus: View {
         .padding(.bottom, Space.m)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.bg)
-        .onChange(of: step.slots.count) { adjusting = false; amrap = 0 }
-        .onChange(of: index) { adjusting = false; amrap = 0 }
+        .onChange(of: step.slots.count) { reset() }
+        .onChange(of: index) { reset() }
+    }
+
+    /// Every set starts with nothing counted, so no answer is ever carried to the next one.
+    private func reset() {
+        adjusting = false
+        amrap = 0
+        counted = nil
+        dragStart = nil
     }
 
     // MARK: - Top
@@ -147,11 +159,7 @@ struct StrengthFocus: View {
         switch dose.measure {
         case .reps where dose.counts?.isEmpty == false:
             let counts = dose.counts ?? []
-            anchored(slot) {
-                StrengthFigure(text: counts.count > 1 ? "\(counts[0])–\(counts[counts.count - 1])" : "\(counts[0])")
-                caption(["répétitions", exercise.load.map(StrengthWords.load)].compactMap { $0 }.joined(separator: ", "))
-                caption(forward).padding(.top, Space.xs)
-            }
+            dial(slot, range: counts[0]...counts[counts.count - 1])
         case .time:
             anchored(slot) {
                 StrengthFigure(text: StrengthWords.clock(Double(slot.t ?? StrengthRun.defaultSetSeconds)))
@@ -191,6 +199,46 @@ struct StrengthFocus: View {
             anchored(slot) {
                 Text(dose.currentText).textRole(.title)
                 caption(forward).padding(.top, Space.xs)
+            }
+        }
+    }
+
+    /// A reps set is counted on its figure: the whole middle of the screen takes the drag, so
+    /// the thumb finds it without looking. The range shows until the first touch, which
+    /// lands on its bottom count; nothing is counted in advance, or the progression's
+    /// criterion would pass without a measure.
+    private func dial(_ slot: Notebook.StrengthSlot, range: ClosedRange<Int>) -> some View {
+        anchored(slot) {
+            RepDial(range: range, count: counted, leading: slot.s == .g)
+            caption(["répétitions", exercise.load.map(StrengthWords.load)].compactMap { $0 }.joined(separator: ", "))
+                .padding(.top, Space.s)
+            caption(forward).padding(.top, Space.xs)
+        }
+        .frame(maxHeight: .infinity)
+        .contentShape(.rect)
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { drag in
+                    let start = dragStart ?? counted ?? range.lowerBound
+                    dragStart = start
+                    counted = StrengthDial.count(from: start, dragged: drag.translation.height)
+                }
+                .onEnded { _ in dragStart = nil }
+        )
+        .sensoryFeedback(trigger: counted) { old, new in
+            guard new != nil else { return nil }
+            return StrengthDial.crossesEdge(from: old, to: new, range: range) ? .impact(weight: .medium) : .selection
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([StrengthWords.side(slot.s)?.capitalizedFirst, "Répétitions faites"].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue(counted.map { "\($0)" } ?? "à régler, de \(range.lowerBound) à \(range.upperBound)")
+        .accessibilityHint(forward)
+        .accessibilityAdjustableAction { direction in
+            let start = counted ?? range.lowerBound
+            switch direction {
+            case .increment: counted = counted == nil ? start : min(StrengthDial.bounds.upperBound, start + 1)
+            case .decrement: counted = counted == nil ? start : max(StrengthDial.bounds.lowerBound, start - 1)
+            @unknown default: break
             }
         }
     }
@@ -246,7 +294,13 @@ struct StrengthFocus: View {
         switch state {
         case .ready:
             switch exercise.dose.measure {
-            case .reps where exercise.dose.counts?.isEmpty == false: quiet("Autre nombre") { asking = true }
+            case .reps where exercise.dose.counts?.isEmpty == false:
+                if counted == nil {
+                    Label("Glisse le chiffre pour compter", systemImage: "arrow.up.and.down")
+                        .textRole(.secondary).foregroundStyle(Palette.muted)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .accessibilityHidden(true)
+                }
             case .contacts where !adjusting && step.count == 0: quiet("Autre nombre") { adjusting = true }
             case .amrap: quiet("Saisir un nombre") { asking = true }
             default: EmptyView()
@@ -267,16 +321,15 @@ struct StrengthFocus: View {
         case .ready(let slot):
             switch exercise.dose.measure {
             case .reps where exercise.dose.counts?.isEmpty == false:
-                // Each count banks the set in one tap; none is pressed in advance, or the
-                // progression's criterion would pass without a measure.
-                HStack(spacing: Space.s) {
-                    ForEach(exercise.dose.counts ?? [], id: \.self) { count in
-                        Button { model.change { $0.validate(count, at: .now) } } label: {
-                            Text("\(count)").figure(.large).foregroundStyle(Palette.bg).frame(maxWidth: .infinity, minHeight: 48)
-                        }
-                        .buttonStyle(.glassProminent)
-                        .accessibilityLabel("\(count) répétitions faites")
+                if let counted {
+                    prominent(counted > 1 ? "\(counted) faites" : "\(counted) faite") {
+                        model.change { $0.validate(counted, at: .now) }
                     }
+                    .accessibilityLabel("Valider \(counted) répétitions")
+                } else {
+                    Button {} label: { label("Combien de répétitions ?").foregroundStyle(Palette.faint) }
+                        .buttonStyle(.glass)
+                        .disabled(true)
                 }
             case .time: prominent("Démarrer") { model.change { $0.startSet(at: .now) } }
             case .contacts:
@@ -338,6 +391,59 @@ private struct StrengthFigure: View {
 
     var body: some View {
         Text(text).figure(.display).minimumScaleFactor(0.5).foregroundStyle(Palette.ink)
+    }
+}
+
+/// A reps set's figure as a dial: the count between its neighbours, which say which way the
+/// drag goes, and beside it the prescribed range as a scale, one tick a count, the top one
+/// on top. A count past an end of the range lights that end's chevron instead of a tick.
+private struct RepDial: View {
+    let range: ClosedRange<Int>
+    let count: Int?
+    /// The scale goes on the side the set anchors to, at the screen's edge.
+    let leading: Bool
+
+    var body: some View {
+        HStack(spacing: Space.m) {
+            if leading { scale }
+            VStack(alignment: leading ? .leading : .trailing, spacing: 0) {
+                neighbour(count.map { $0 + 1 })
+                StrengthFigure(text: count.map { "\($0)" } ?? "\(range.lowerBound)–\(range.upperBound)")
+                    .contentTransition(.numericText(value: Double(count ?? 0)))
+                neighbour(count.map { $0 - 1 })
+            }
+            if !leading { scale }
+        }
+        .animation(.snappy(duration: 0.18), value: count)
+    }
+
+    private func neighbour(_ value: Int?) -> some View {
+        let shown = value.map(StrengthDial.bounds.contains) ?? false
+        return Text(value.map { "\($0)" } ?? " ")
+            .figure(.large, .planned).foregroundStyle(Palette.ghost)
+            .contentTransition(.numericText(value: Double(value ?? 0)))
+            .opacity(shown ? 1 : 0)
+            .accessibilityHidden(true)
+    }
+
+    private var scale: some View {
+        let edge: HorizontalAlignment = leading ? .leading : .trailing
+        return VStack(alignment: edge, spacing: range.count > 10 ? 6 : 10) {
+            chevron("chevron.up", lit: count.map { $0 > range.upperBound } ?? false)
+            ForEach(range.reversed(), id: \.self) { value in
+                Capsule()
+                    .fill(value == count ? Palette.accent : Palette.faint)
+                    .frame(width: value == count ? 22 : value == range.lowerBound || value == range.upperBound ? 14 : 8,
+                           height: 4)
+            }
+            chevron("chevron.down", lit: count.map { $0 < range.lowerBound } ?? false)
+        }
+        .frame(width: 22, alignment: Alignment(horizontal: edge, vertical: .center))
+        .accessibilityHidden(true)
+    }
+
+    private func chevron(_ name: String, lit: Bool) -> some View {
+        Image(systemName: name).font(.caption.weight(.bold)).foregroundStyle(Palette.accent).opacity(lit ? 1 : 0)
     }
 }
 
