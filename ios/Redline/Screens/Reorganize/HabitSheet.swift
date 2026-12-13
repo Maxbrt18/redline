@@ -18,11 +18,15 @@ struct HabitSheet: View {
     var body: some View {
         NavigationStack {
             PaperForm {
-                Section("Chaque semaine") {
+                Section {
                     Picker("Le jour", selection: $weekday) {
                         ForEach(1...7, id: \.self) { Text(Self.weekdays[$0 - 1]).tag($0) }
                     }
                     .pickerStyle(.menu)
+                } header: {
+                    Text("Chaque semaine")
+                } footer: {
+                    Text("À partir d’aujourd’hui, chaque \(Self.weekdays[weekday - 1].lowercased()). Une habitude déjà posée ce jour-là s’arrête hier.")
                 }
                 Section("Ce jour-là") {
                     Picker("Ce jour-là", selection: Binding(get: { stated.kind }, set: {
@@ -34,8 +38,16 @@ struct HabitSheet: View {
                     .labelsHidden()
                 }
                 DayStateDetails(stated: stated, change: { stated = $0 }, keep: { stated = $0 })
-                if let failure {
-                    Section { RequestFailure(text: failure) }
+                if saving || failure != nil {
+                    Section {
+                        if saving {
+                            HStack(spacing: Space.xs) {
+                                ProgressView().controlSize(.small)
+                                Text("Enregistrement…").textRole(.caption).foregroundStyle(Palette.muted)
+                            }
+                        }
+                        if let failure { RequestFailure(text: failure) }
+                    }
                 }
             }
             .navigationTitle("Nouvelle habitude")

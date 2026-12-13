@@ -1,3 +1,4 @@
+import Observation
 import RedlineKit
 import SwiftUI
 
@@ -8,61 +9,71 @@ enum ProgrammeScale: Hashable {
 
 /// Programme: what comes, at the scale of the week or of the cycle. One menu holds what
 /// changes the program: moving sessions, preparing the following week, the declared days.
+/// What it opens goes on the tab's stack, so that the root sees an edit in progress.
 struct ProgrammeScreen: View {
     let session: NotebookSession
-    @Binding var scale: ProgrammeScale
-    @State private var week = Day(.now).isoWeek
-    @State private var reorganizing: ReorganizeLink?
-    /// The views already loaded: a switch of scale or a step back to a week shows them at
-    /// once, and they refresh behind.
-    @State private var models = ProgrammeModels()
-    @State private var declaring = false
+    @Bindable var programme: ProgrammeModels
+    @Environment(\.push) private var push
 
     var body: some View {
+        let reference = session.referenceDay
         Group {
-            switch scale {
+            switch programme.scale {
             case .week:
-                WeekScreen(session: session, label: week, model: models.week(week), scale: $scale, shown: $week).id(week)
+                let label = programme.week(on: reference)
+                WeekScreen(session: session, label: label, model: programme.model(label), programme: programme)
             case .cycle:
-                PlanScreen(session: session, model: models.plan, scale: $scale)
+                PlanScreen(session: session, model: programme.plan, scale: $programme.scale)
             }
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    let current = Day(.now)
-                    Button("Déplacer des séances", systemImage: "arrow.left.arrow.right") {
-                        reorganizing = ReorganizeLink(week: current.isoWeek)
+                    let current = reference.isoWeek
+                    let coming = reference.adding(7).isoWeek
+                    // Browsing another week, the move says which week it moves.
+                    let browsing = programme.scale == .week && programme.week(on: reference) != current
+                    Button(browsing ? "Déplacer des séances de la semaine \(Day.weekNumber(of: current) ?? 0)"
+                                    : "Déplacer des séances",
+                           systemImage: "arrow.left.arrow.right") {
+                        push(ReorganizeLink(week: current))
                     }
-                    let coming = current.adding(7).isoWeek
-                    Button("Préparer la semaine \(Int(coming.suffix(2)) ?? 0)", systemImage: "calendar.badge.plus") {
-                        reorganizing = ReorganizeLink(week: coming)
+                    Button("Préparer la semaine \(Day.weekNumber(of: coming) ?? 0)", systemImage: "calendar.badge.plus") {
+                        push(ReorganizeLink(week: coming))
                     }
                     Divider()
-                    Button("Mes jours et habitudes", systemImage: "clock") { declaring = true }
+                    Button("Mes jours et habitudes", systemImage: "clock") { push(WeekSettingsLink()) }
                 } label: {
-                    Label("Ajuster", systemImage: "slider.horizontal.3").labelStyle(.titleAndIcon)
+                    Label("Ajuster", systemImage: "slider.horizontal.3")
                 }
                 .tint(Palette.ink)
             }
         }
-        .navigationDestination(item: $reorganizing) { link in
-            ReorganizeScreen(session: session, week: link.week)
-        }
-        .navigationDestination(isPresented: $declaring) {
-            WeekSettingsScreen(session: session)
-        }
     }
 }
 
-/// Programme's loaded views, kept across the switches: the cycle, and each week shown. Not
-/// observed: a week is added while the screen is drawn, and each model is observed by the
-/// screen that shows it.
+/// Programme's state, owned by the root so that it outlives a switch of tab and Today can
+/// open a week in it: the scale, the week shown, and the views already loaded. A switch of
+/// scale or a step back to a week shows its view at once, and it refreshes behind.
+@Observable
 final class ProgrammeModels {
-    let plan = ScreenModel(.plan)
-    private var weeks: [String: ScreenModel<Notebook.WeekView>] = [:]
+    var scale = ProgrammeScale.week
+    /// The week the athlete chose; nil follows the reference week, across a change of week.
+    private(set) var chosen: String?
+    @ObservationIgnored let plan = ScreenModel(.plan)
+    /// Not observed: a week's model is added while the screen is drawn, and each model is
+    /// observed by the screen that shows it.
+    @ObservationIgnored private var weeks: [String: ScreenModel<Notebook.WeekView>] = [:]
 
-    func week(_ label: String) -> ScreenModel<Notebook.WeekView> {
+    /// The ISO label of the week shown.
+    func week(on reference: Day) -> String { chosen ?? reference.isoWeek }
+
+    /// Shows `label`; the reference week is followed rather than pinned.
+    func show(_ label: String, reference: Day) {
+        chosen = label == reference.isoWeek ? nil : label
+    }
+
+    func model(_ label: String) -> ScreenModel<Notebook.WeekView> {
         if let model = weeks[label] { return model }
         let model = ScreenModel(.week(label))
         weeks[label] = model
@@ -70,7 +81,8 @@ final class ProgrammeModels {
     }
 }
 
-/// The switch between the week and the cycle, under Programme's title.
+/// The switch between the week and the cycle, under Programme's title: the same control in
+/// the same place at both scales, loaded or not.
 struct ScalePicker: View {
     @Binding var scale: ProgrammeScale
 

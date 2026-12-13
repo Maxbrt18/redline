@@ -42,7 +42,7 @@ struct ReorganizeScreen: View {
 
     var body: some View {
         PaperScreen(title: "Réorganiser") {
-            Kicker(text: "Semaine \(Int(week.suffix(2)) ?? 0)" + (Day(isoMonday: week).map { ", " + weekSpan(monday: $0.text) } ?? ""))
+            Kicker(text: Day.monday(of: week).map { weekDates(monday: $0, reference: session.referenceDay) } ?? week)
                 .foregroundStyle(Palette.muted)
         } content: {
             VStack(alignment: .leading, spacing: 0) {
@@ -77,46 +77,51 @@ struct ReorganizeScreen: View {
 
     @ViewBuilder private func content(_ view: Notebook.ReorganizeView) -> some View {
         if !view.written, view.blocked == nil {
-            Intro(text: "Le coach n’a pas encore écrit cette semaine. Dis-lui comment se présentent tes jours : il placera les séances au bon endroit, et tu n’auras rien à réorganiser.")
+            Intro(text: "Le coach n’a pas encore écrit cette semaine. Touche un jour qui change : il le recevra pour placer les séances.")
             days(view)
-            Button { Task { await saveDays(view) } } label: {
-                Text("Enregistrer pour le bilan").foregroundStyle(Palette.bg).frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(Palette.accent)
-            .controlSize(.large)
-            .disabled(saving)
-            .padding(.top, Space.l)
+            let sent = Self.sent(view, model)
+            Text(sent.isEmpty ? "Aucun jour à envoyer pour l’instant."
+                 : "Envoyé pour le bilan : " + sent.map { DayWords.day($0.date) + ", " + DayWords.label($0.kind).lowercased() }
+                    .joined(separator: " ; ") + ".")
+                .textRole(.secondary).foregroundStyle(sent.isEmpty ? Palette.muted : Palette.ink)
+                .padding(.top, Space.m)
+            TakeButton(text: "Enregistrer pour le bilan", prominent: true, busy: saving) { Task { await saveDays(view) } }
+                .disabled(saving || sent.isEmpty)
+                .padding(.top, Space.m)
             noticeLine(.save)
-            habitsRow
+            habitsRow.padding(.top, Space.l)
+        } else if let blocked = view.blocked {
+            Banner(text: Self.blocked(blocked))
+            // A variant refused because the week moved on says why here.
+            noticeLine(.variants)
         } else {
-            Intro(text: "Touche un jour pour dire comment il se présente. Seules les dates changent ; pour changer une séance, c’est le coach.")
-            if let blocked = view.blocked {
-                Banner(text: Self.blocked(blocked))
-                // A variant refused because the week moved on says why here.
-                noticeLine(.variants)
-            } else {
-                days(view)
-                if !view.proposals.isEmpty {
-                    ProposalsSection(view: view, session: session, model: model) { words in leave(saying: words) }
-                        .padding(.top, Space.section)
-                }
-                noticeLine(.variants)
-                variants(view)
-                if !view.heldBack.isEmpty {
-                    Banner(text: view.heldBack.joined(separator: ", ") + " ne peut pas être avancé : un signal de douleur est actif. Le reculer reste possible ; l’avancer demande l’avis du coach.")
-                }
-                noticeLine(.ask)
-                ask(view)
-                habitsRow
+            Intro(text: "Touche un jour qui change. Seules les dates bougent ici.")
+            days(view)
+            if !view.proposals.isEmpty {
+                ProposalsSection(view: view, session: session, model: model) { words in leave(saying: words) }
+                    .padding(.top, Space.section)
             }
+            if !view.heldBack.isEmpty {
+                Banner(text: view.heldBack.joined(separator: ", ") + " ne peut pas être avancé : un signal de douleur est actif. Le reculer reste possible ; l’avancer demande l’avis du coach.")
+            }
+            noticeLine(.variants)
+            variants(view)
+            noticeLine(.ask)
+            ask(view)
+            habitsRow
         }
+    }
+
+    /// What the save button of a week not written yet sends.
+    static func sent(_ view: Notebook.ReorganizeView, _ model: ReorganizeModel) -> [StatedDay] {
+        view.daysForReview(touched: model.touched)
     }
 
     private func days(_ view: Notebook.ReorganizeView) -> some View {
         VStack(spacing: 0) {
             ForEach(view.days, id: \.date) { day in
-                let row = DayRow(day: day, stated: model.known(day), habit: model.touched[day.date] == nil && day.stated?.habit == true)
+                let row = DayRow(day: day, stated: model.known(day), habit: model.touched[day.date] == nil && day.stated?.habit == true,
+                                 today: session.referenceDay.text)
                 if day.past {
                     row
                 } else {
@@ -133,21 +138,29 @@ struct ReorganizeScreen: View {
             if best.moves.isEmpty && best.dropped.isEmpty {
                 Banner(text: "Ta semaine tient déjà avec ces jours : rien à déplacer.")
             } else {
-                SectionTitle(text: view.variants.count == 1 ? "1 variante" : "\(view.variants.count) variantes")
-                    .padding(.top, Space.section)
-                // The engine's first placement is the screen's one prominent action, unless the
-                // coach's proposals come first.
-                ForEach(Array(view.variants.enumerated()), id: \.offset) { index, variant in
-                    VariantCard(view: view, variant: variant, index: index, prominent: index == 0 && view.proposals.isEmpty) {
-                        await take(view, index)
+                // One scale for every candidate of the answer, so that their days compare.
+                let top = view.loadScale
+                VStack(alignment: .leading, spacing: Space.s) {
+                    SectionTitle(text: view.variants.count == 1 ? "1 variante" : "\(view.variants.count) variantes",
+                                 meta: model.recalculating ? "recalcul avec tes jours…" : nil)
+                    // The engine's first placement is the screen's one prominent action, unless the
+                    // coach's proposals come first.
+                    ForEach(Array(view.variants.enumerated()), id: \.offset) { index, variant in
+                        VariantCard(view: view, variant: variant, index: index, top: top,
+                                    prominent: index == 0 && view.proposals.isEmpty,
+                                    enabled: !model.recalculating && !model.committing) {
+                            await take(view, index)
+                        }
                     }
-                    .padding(.top, Space.s)
+                    .opacity(model.recalculating ? 0.45 : 1)
+                    if view.others > 0 {
+                        Text("\(view.others) " + (view.others == 1 ? "autre placement respecte" : "autres placements respectent")
+                             + " les règles ; ils changent plus de dates ou plient plus de préférences.")
+                            .textRole(.caption).foregroundStyle(Palette.muted)
+                    }
                 }
-                if view.others > 0 {
-                    Text("\(view.others) " + (view.others == 1 ? "autre placement respecte" : "autres placements respectent")
-                         + " les règles ; ils changent plus de dates ou plient plus de préférences.")
-                        .textRole(.caption).foregroundStyle(Palette.muted).padding(.top, Space.s)
-                }
+                .padding(.top, Space.section)
+                .animation(.easeOut(duration: 0.2), value: model.recalculating)
             }
         } else if !differing.isEmpty {
             Banner(text: "Aucune variante ne respecte les règles avec ces jours : seul le coach peut changer une séance.")
@@ -168,7 +181,7 @@ struct ReorganizeScreen: View {
             .padding(.top, Space.section)
         } else {
             Button { withAnimation { model.asking = true } } label: {
-                EntryLine(title: "Demander au coach", detail: "changer une séance, en ajouter une")
+                ChevronRow(text: "Demander au coach", detail: "changer une séance, en ajouter une")
             }
             .buttonStyle(.plain)
             .padding(.top, Space.l)
@@ -177,35 +190,41 @@ struct ReorganizeScreen: View {
 
     private var habitsRow: some View {
         NavigationLink(value: HabitsLink()) {
-            EntryLine(title: "Mes habitudes", detail: "ce qui revient chaque semaine")
+            ChevronRow(text: "Mes habitudes", detail: "ce qui revient chaque semaine")
         }
         .buttonStyle(.plain)
     }
 
-    private func take(_ view: Notebook.ReorganizeView, _ index: Int) async {
-        guard case .signedIn(let client) = session.state else { return }
+    /// Takes a candidate of the answer shown, with the days and the revision that answer
+    /// was computed for; true once the service accepted it. A refusal reloads the allowed
+    /// placements and says why beside them, choosing nothing in their place.
+    private func take(_ view: Notebook.ReorganizeView, _ index: Int) async -> Bool {
+        guard case .signedIn(let client) = session.state, !model.committing, !model.recalculating else { return false }
+        model.committing = true
+        defer { model.committing = false }
         do {
             _ = try await client.takeVariant(view.week, days: model.stated, revision: view.revision, choice: index)
             leave(saying: "Semaine réorganisée. Le coach la voit à ton prochain message.")
+            return true
+        } catch .signedOut(let message) {
+            session.forget(saying: message.isEmpty ? nil : message)
+            return false
         } catch {
             notice = nil
             model.asking = false
             await model.load(session)
             tell(NotebookSession.words(for: error), done: false, at: .variants)
+            return false
         }
     }
 
-    /// The days of a week not written yet, kept for the review: those touched here, and
-    /// those stated before that are no habit.
+    /// The days of a week not written yet, kept for the review.
     private func saveDays(_ view: Notebook.ReorganizeView) async {
         guard case .signedIn(let client) = session.state else { return }
         saving = true
         defer { saving = false }
-        let days = view.days.filter { !$0.past }.compactMap { day in
-            model.touched[day.date] ?? day.stated.flatMap { $0.habit ? nil : StatedDay(date: day.date, state: $0) }
-        }
         do {
-            try await client.stateDays(view.week, days: days)
+            try await client.stateDays(view.week, days: Self.sent(view, model))
             tell("Enregistré : le coach en tiendra compte en écrivant ta semaine.", done: true, at: .save)
             await model.load(session)
         } catch {
@@ -247,90 +266,101 @@ struct ReorganizeScreen: View {
     }
 }
 
-/// A day of the week: its sessions, how it presents itself, and the state's tag. At the
-/// accessibility sizes the day goes above, on a line of its own, as in Week.
+/// A day of the week drawn as in Week: its date in the column, its sessions in one group,
+/// one line each, then how the day presents itself, once, in ink. An editable day is one
+/// target with one chevron; a past day reads with its sessions and does nothing. At the
+/// accessibility sizes the date heads its day on a line of its own, as in Week.
 private struct DayRow: View {
     let day: Notebook.ReorganizeDay
     let stated: StatedDay?
     let habit: Bool
+    /// The notebook's day: the disc stays on it whatever day changes.
+    let today: String
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let today = day.date == Day(.now).text
+        let training = !day.sessions.isEmpty
         Group {
             if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: Space.xxs) {
-                    DayNumber(date: day.date, today: today, inline: true)
-                    HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                        VStack(alignment: .leading, spacing: Space.xxs) {
-                            words
-                            tag
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    DayIndex(date: day.date, today: day.date == today, training: training, inline: true)
+                    holdings
+                }
+                .padding(.vertical, Space.xs)
+            } else {
+                HStack(alignment: .firstSession, spacing: Space.s) {
+                    DayIndex(date: day.date, today: day.date == today, training: training)
+                        .firstSession(true)
+                    holdings
+                }
+                .padding(.vertical, training ? 6 : 4)
+            }
+        }
+        .contentShape(.rect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+        .accessibilityHint(day.past ? "" : "Dire comment se présente ce jour")
+    }
+
+    /// The sessions on their surface, or the day's words on the paper; then the state.
+    private var holdings: some View {
+        VStack(alignment: .leading, spacing: Space.xxs) {
+            if day.sessions.isEmpty {
+                // A day without a session holds its state on the paper, right under its words.
+                HStack(spacing: Space.xs) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(day.rest ? "Repos" : "Rien de prévu")
+                            .textRole(day.rest ? .secondary : .caption)
+                            .foregroundStyle(Palette.muted)
+                            .firstSession(true)
+                        if let words = stateWords {
+                            Text(words).textRole(.secondary).foregroundStyle(Palette.ink)
                         }
-                        Spacer(minLength: 0)
-                        chevron
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if !day.past { SessionChevron(action: .opens) }
+                }
+                .padding(.horizontal, SessionMetrics.inset)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(day.sessions.enumerated()), id: \.element.id) { index, session in
+                        if index > 0 { SessionDivider() }
+                        SessionLabel(family: Family(kind: session.kind, workout: session.workout), name: DayWords.name(session),
+                                     first: index == 0) {
+                            if !session.figure.isEmpty {
+                                SessionMeasure(text: SessionWords.plan(session.figure), state: .planned)
+                            }
+                        } trailing: {
+                            // One chevron for the whole day, on its first line; the others keep the slot.
+                            SessionChevron(action: index == 0 && !day.past ? .opens : .none)
+                        }
                     }
                 }
-            } else {
-                HStack(spacing: Space.s) {
-                    DayNumber(date: day.date, today: today)
-                    FamilyBadge(family: day.sessions.first.map { Family(kind: $0.kind, workout: $0.workout) } ?? .rest, small: true)
-                    words
-                    Spacer(minLength: Space.xs)
-                    tag
-                    chevron
-                }
+                .surface()
+            }
+            if !day.sessions.isEmpty, let words = stateWords {
+                Text(words).textRole(.secondary).foregroundStyle(Palette.ink)
+                    .padding(.leading, SessionMetrics.inset)
+                    .padding(.bottom, Space.xxs)
             }
         }
-        .padding(.vertical, Space.s)
-        .contentShape(.rect)
-        .accessibilityElement(children: .combine)
     }
 
-    /// A past day reads in the quieter colour; it stays legible.
-    private var words: some View {
-        let sessions = day.sessions
-        let title = sessions.isEmpty ? (day.rest ? "Repos" : "Rien de prévu") : sessions.map(\.title.shortTitle).joined(separator: " + ")
-        let line = [sessions.first?.figure, stated.map { DayWords.line($0, habit: habit) }].compactMap { $0 }.filter { !$0.isEmpty }
-            .joined(separator: ", ")
-        return VStack(alignment: .leading, spacing: 2) {
-            Text(title).textRole(.secondary).fontWeight(.semibold)
-                .foregroundStyle(sessions.isEmpty || day.past ? Palette.muted : Palette.ink)
-            if !line.isEmpty { Text(line).textRole(.caption).foregroundStyle(Palette.muted) }
-        }
+    /// How the day presents itself when it is not as planned, with its scope: « Court
+    /// seulement, ≤ 45 min, cette semaine », « Autre sport, Volley, léger, chaque mercredi ».
+    private var stateWords: String? {
+        guard let stated, stated.kind != .asPlanned else { return nil }
+        let scope = habit ? "chaque \(DayWords.weekdayName(day.date))" : "cette semaine"
+        return [DayWords.label(stated.kind), DayWords.line(stated), scope].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
-    @ViewBuilder private var tag: some View {
-        if let stated, stated.kind != .asPlanned {
-            Text(DayWords.label(stated.kind))
-                .font(TextRole.caption.font.weight(.semibold))
-                .padding(.horizontal, Space.xs).padding(.vertical, Space.xxs)
-                .background(Palette.panel, in: .capsule)
-        }
-    }
-
-    @ViewBuilder private var chevron: some View {
-        if !day.past {
-            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.faint)
-        }
-    }
-}
-
-/// A line that opens something: a title, a few words under it, a chevron.
-struct EntryLine: View {
-    let title: String
-    let detail: String
-
-    var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).textRole(.secondary).fontWeight(.semibold)
-                Text(detail).textRole(.caption).foregroundStyle(Palette.muted)
-            }
-            Spacer()
-            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.faint)
-        }
-        .padding(.vertical, Space.s)
-        .contentShape(.rect)
+    /// The date once, then each session with its measure, then the state and its scope.
+    private var spoken: String {
+        let date = (Day(day.date)?.spelled() ?? day.date) + (day.date == today ? ", aujourd’hui" : "")
+        let sessions = day.sessions.isEmpty ? [day.rest ? "Repos" : "Rien de prévu"]
+            : day.sessions.map { [DayWords.name($0), SessionWords.plan($0.figure)].filter { !$0.isEmpty }.joined(separator: ", ") }
+        return ([date] + sessions + [stateWords].compactMap { $0 }).joined(separator: ". ")
     }
 }
 
@@ -353,15 +383,6 @@ struct Banner: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.panel, in: .rect(cornerRadius: Radius.surface))
             .padding(.top, Space.m)
-    }
-}
-
-extension Day {
-    /// The Monday of an ISO week label: the week of 4 January is the first.
-    init?(isoMonday label: String) {
-        guard let match = label.wholeMatch(of: /(\d{4})-W(\d{2})/), let week = Int(match.2),
-              let fourth = Day("\(match.1)-01-04") else { return nil }
-        self = fourth.adding(1 - DayWords.isoWeekday(fourth.text) + 7 * (week - 1))
     }
 }
 

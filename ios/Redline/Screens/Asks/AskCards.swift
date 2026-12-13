@@ -108,9 +108,25 @@ final class AnswerSender {
     private(set) var picked: String?
     private(set) var failure: String?
     private(set) var held: Held?
+    /// The answers chosen for a field that takes several, by the field's key, until sent.
+    var several: [String: Set<String>] = [:]
+    /// The keys the server took: inert until the screen reads what follows them, so that a
+    /// failed refresh never invites a second send.
+    private(set) var accepted: [String: String] = [:]
 
-    /// The answer the card shows as chosen: the one on its way, else the one held.
-    var shown: String? { picked ?? held?.tag }
+    /// Whether the answers of `key` are closed: one is on its way, or one was taken and the
+    /// screen has not read its consequence yet.
+    func closed(_ key: String, awaitingRefresh: Bool) -> Bool {
+        busy || (awaitingRefresh && accepted[key] != nil)
+    }
+
+    /// The answer of `key` shown as chosen: the one on its way or held, else the one taken
+    /// while the screen has not read what follows it.
+    func shown(_ key: String, awaitingRefresh: Bool) -> String? {
+        if let picked { return picked }
+        if let held, held.key == key { return held.tag }
+        return awaitingRefresh ? accepted[key] : nil
+    }
 
     func hold(_ held: Held) {
         self.held = held
@@ -134,6 +150,8 @@ final class AnswerSender {
         defer { busy = false; picked = nil }
         do {
             let alert = try await client.answer(ask, value: value)
+            accepted[ask] = tag
+            several[ask] = nil
             await answered(alert: alert)
         } catch {
             failure = NotebookSession.words(for: error)
@@ -191,7 +209,7 @@ private struct HeldAnswer: View {
                     Task { await sender.sendHeld(session: session, then: answered) }
                 } label: { Text("Envoyer").fontWeight(.semibold).foregroundStyle(Palette.bg).frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent)
-                    .tint(Palette.accent)
+                    .tint(Palette.ink)
             }
             .controlSize(.large)
         }
@@ -199,8 +217,10 @@ private struct HeldAnswer: View {
     }
 }
 
-/// One answer button: a full-width cell, filled while its answer is on its way. Its words
-/// wrap rather than shrink, so every answer of a card reads at the same size.
+/// One answer button: a cell on the recessed panel, in ink once chosen. A choice among
+/// several also carries a check, so the selection never rests on colour alone. Its words
+/// wrap rather than shrink, so every answer of a card reads at the same size; the cell
+/// keeps its place and its words while its answer is on its way.
 private struct AnswerButton: View {
     let text: String
     var picked = false
@@ -208,28 +228,32 @@ private struct AnswerButton: View {
     let action: () -> Void
 
     var body: some View {
+        let chosen = picked || on
         Button(action: action) {
-            Text(text)
-                .textRole(.secondary)
-                .fontWeight(.semibold)
-                .monospacedDigit()
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, Space.xxs)
-                .padding(.vertical, Space.xs)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .foregroundStyle(picked || on ? Palette.bg : Palette.ink)
-                .background(picked || on ? Palette.ink : Palette.bg, in: .rect(cornerRadius: Radius.surface))
-                .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Palette.faint, lineWidth: picked || on ? 0 : 1))
-                .contentShape(.rect)
+            HStack(spacing: Space.xxs) {
+                if on { Image(systemName: "checkmark").font(.caption.weight(.bold)).accessibilityHidden(true) }
+                Text(text)
+                    .textRole(.secondary)
+                    .fontWeight(.semibold)
+                    .monospacedDigit()
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.horizontal, Space.xxs)
+            .padding(.vertical, Space.xs)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .foregroundStyle(chosen ? Palette.bg : Palette.ink)
+            .background(chosen ? Palette.ink : Palette.panel, in: .rect(cornerRadius: Radius.surface))
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }
 
-/// Answers laid out at a glance, with no hidden scrolling: up to seven on one row, more
-/// on two. At the accessibility sizes figures take as many columns as fit, and words one
-/// line each.
+/// Answers laid out at a glance, with no hidden scrolling, in balanced rows: as many columns
+/// as the width holds at `minimum` each, at most `columns`, then the rows evened out (seven
+/// answers on six columns read 4 + 3). Every cell of the grid has the same width and the
+/// reading order runs row by row.
 private struct AnswerGrid: View {
     let answers: [(tag: String, text: String)]
     var columns: Int?
@@ -238,23 +262,61 @@ private struct AnswerGrid: View {
     var picked: String?
     var on: Set<String> = []
     let choose: (String) -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .subheadline) private var figureWidth: CGFloat = 40
+    @ScaledMetric(relativeTo: .subheadline) private var figureWidth: CGFloat = 44
+    @ScaledMetric(relativeTo: .subheadline) private var wordWidth: CGFloat = 120
 
     var body: some View {
-        LazyVGrid(columns: gridColumns, spacing: Space.xs) {
+        BalancedGrid(minimum: words ? wordWidth : figureWidth, columns: columns ?? answers.count, spacing: Space.xs) {
             ForEach(answers, id: \.tag) { answer in
                 AnswerButton(text: answer.text, picked: picked == answer.tag, on: on.contains(answer.tag)) { choose(answer.tag) }
             }
         }
     }
+}
 
-    private var gridColumns: [GridItem] {
-        if typeSize.isAccessibilitySize {
-            return words ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: figureWidth), spacing: Space.xs)]
+/// Cells of one width in balanced rows, sized by the width offered.
+private struct BalancedGrid: Layout {
+    let minimum: CGFloat
+    let columns: Int
+    let spacing: CGFloat
+
+    private func shape(width: CGFloat, count: Int) -> (columns: Int, cell: CGFloat) {
+        guard count > 0 else { return (1, width) }
+        let fit = max(1, Int((width + spacing) / (minimum + spacing)))
+        let most = max(1, min(columns, fit, count))
+        let rows = (count + most - 1) / most
+        let even = (count + rows - 1) / rows
+        return (even, max(0, (width - spacing * CGFloat(even - 1)) / CGFloat(even)))
+    }
+
+    private func rows(_ subviews: Subviews, width: CGFloat) -> (cell: CGFloat, heights: [CGFloat], columns: Int) {
+        let (columns, cell) = shape(width: width, count: subviews.count)
+        var heights: [CGFloat] = []
+        for start in stride(from: 0, to: subviews.count, by: columns) {
+            let row = subviews[start..<min(start + columns, subviews.count)]
+            heights.append(row.map { $0.sizeThatFits(ProposedViewSize(width: cell, height: nil)).height }.max() ?? 0)
         }
-        let count = columns ?? (answers.count <= 7 ? answers.count : (answers.count + 1) / 2)
-        return Array(repeating: GridItem(.flexible(), spacing: Space.xs), count: max(count, 1))
+        return (cell, heights, columns)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? (minimum + spacing) * CGFloat(min(columns, subviews.count)) - spacing
+        let heights = rows(subviews, width: width).heights
+        return CGSize(width: width, height: heights.reduce(0, +) + spacing * CGFloat(max(heights.count - 1, 0)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (cell, heights, columns) = rows(subviews, width: bounds.width)
+        var y = bounds.minY
+        for (row, height) in heights.enumerated() {
+            for column in 0..<columns {
+                let index = row * columns + column
+                guard index < subviews.count else { break }
+                subviews[index].place(at: CGPoint(x: bounds.minX + CGFloat(column) * (cell + spacing), y: y),
+                                      proposal: ProposedViewSize(width: cell, height: height))
+            }
+            y += height + spacing
+        }
     }
 }
 
@@ -262,16 +324,23 @@ private struct AnswerGrid: View {
 /// then what comes after. Each answer reloads the screen, which moves on to the next.
 struct DebriefCard<Ask: DebriefAsk>: View {
     let ask: Ask
+    /// The planned limits of this very session, never another's.
     var targets: Notebook.Targets?
+    /// The sender kept by the screen, so that a draft outlives a folded row.
+    var kept: AnswerSender?
     @Environment(\.notebook) private var session
     @Environment(\.answered) private var answered
-    @State private var sender = AnswerSender()
-    @State private var several: Set<String> = []
+    @Environment(\.answerAwaitingRefresh) private var awaitingRefresh
+    @State private var own = AnswerSender()
+    @AccessibilityFocusState private var questionFocused: Bool
+
+    private var sender: AnswerSender { kept ?? own }
 
     var body: some View {
         if let field = ask.fields.first {
             let spec = AskSpec(field: field, ask: ask)
             let key = "\(ask.id):\(field)"
+            let several = sender.several[key] ?? []
             AskPanel {
                 let rank = Text("\(ask.total - ask.fields.count + 1) sur \(ask.total)").textRole(.caption).foregroundStyle(Palette.muted)
                 ViewThatFits(in: .horizontal) {
@@ -285,17 +354,21 @@ struct DebriefCard<Ask: DebriefAsk>: View {
                         question(field, spec)
                     }
                 }
-                answers(field, spec, key: key)
-                if let held = sender.held { HeldAnswer(held: held, sender: sender) }
+                answers(field, spec, key: key, several: several)
+                if let held = sender.held, held.key == key { HeldAnswer(held: held, sender: sender) }
                 if let failure = sender.failure { AnswerFailure(text: failure) }
                 if let note = note(field, spec) {
                     Text(note).textRole(.caption).foregroundStyle(Palette.muted)
                 }
             }
-            .disabled(sender.busy)
+            .disabled(sender.closed(key, awaitingRefresh: awaitingRefresh))
             .sensoryFeedback(.success, trigger: ask.fields.count)
             .animation(.snappy, value: sender.held?.tag)
-            .onChange(of: field) { several = []; sender.release() }
+            .onChange(of: field) {
+                sender.release()
+                // The next question takes the reader's focus once, after an answer was taken.
+                questionFocused = true
+            }
         }
     }
 
@@ -304,12 +377,16 @@ struct DebriefCard<Ask: DebriefAsk>: View {
             Text(spec.label).textRole(.secondary).fontWeight(.semibold)
             if let aside = aside(field, spec) { Text(aside).textRole(.caption).foregroundStyle(Palette.muted) }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityFocused($questionFocused)
     }
 
-    @ViewBuilder private func answers(_ field: String, _ spec: AskSpec, key: String) -> some View {
+    @ViewBuilder private func answers(_ field: String, _ spec: AskSpec, key: String, several: Set<String>) -> some View {
         switch spec.answers {
         case .scale(let values, let unit):
-            AnswerGrid(answers: values.map { (Numbers.text($0), Numbers.text($0) + unit) }, picked: sender.shown) { tag in
+            AnswerGrid(answers: values.map { (Numbers.text($0), Numbers.text($0) + unit) },
+                       picked: sender.shown(key, awaitingRefresh: awaitingRefresh)) { tag in
                 guard let value = values.first(where: { Numbers.text($0) == tag }) else { return }
                 if field.hasPrefix("pain:"), value > ask.painCap {
                     sender.hold(.init(key: key, value: .number(value), tag: tag,
@@ -321,12 +398,12 @@ struct DebriefCard<Ask: DebriefAsk>: View {
             }
         case .options(let options):
             AnswerGrid(answers: options.map { (Self.tag($0.0), $0.1) }, columns: options.count == 3 ? 1 : 2,
-                       words: true, picked: sender.picked) { tag in
+                       words: true, picked: sender.shown(key, awaitingRefresh: awaitingRefresh)) { tag in
                 if let option = options.first(where: { Self.tag($0.0) == tag }) { send(key, option.0, tag: tag) }
             }
         case .several(let options):
             AnswerGrid(answers: options.map { ($0.0, $0.1) }, columns: 2, words: true, on: several) { tag in
-                if several.contains(tag) { several.remove(tag) } else { several.insert(tag) }
+                sender.several[key, default: []].formSymmetricDifference([tag])
             }
             Button {
                 send(key, .array(options.map(\.0).filter(several.contains).map(JSONValue.string)), tag: "confirm")
@@ -334,6 +411,7 @@ struct DebriefCard<Ask: DebriefAsk>: View {
                 Text("Valider").fontWeight(.semibold).foregroundStyle(Palette.bg).frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
+            .tint(Palette.ink)
             .controlSize(.large)
             .disabled(several.isEmpty)
         }
@@ -376,9 +454,14 @@ struct DebriefCard<Ask: DebriefAsk>: View {
 struct MorningCard: View {
     let wakes: [Notebook.WakeAsk]
     let daily: Notebook.DailyAsk?
+    /// The sender kept by the screen, so that a held answer outlives a folded row.
+    var kept: AnswerSender?
     @Environment(\.notebook) private var session
     @Environment(\.answered) private var answered
-    @State private var sender = AnswerSender()
+    @Environment(\.answerAwaitingRefresh) private var awaitingRefresh
+    @State private var own = AnswerSender()
+
+    private var sender: AnswerSender { kept ?? own }
 
     var body: some View {
         AskPanel {
@@ -401,7 +484,6 @@ struct MorningCard: View {
             Text("Un geste par ligne. Le coach ne t’écrit que si ça sort de l’ordinaire.")
                 .textRole(.caption).foregroundStyle(Palette.muted)
         }
-        .disabled(sender.busy)
         .animation(.snappy, value: sender.held?.tag)
         .sensoryFeedback(.success, trigger: wakes.count + (daily?.fields.count ?? 0))
     }
@@ -417,7 +499,7 @@ struct MorningCard: View {
         return VStack(alignment: .leading, spacing: Space.xs) {
             head.textRole(.secondary).fixedSize(horizontal: false, vertical: true)
             AnswerGrid(answers: options.map { (key + "=" + $0.0, $0.1) }, columns: options.count == 4 ? 2 : options.count,
-                       words: true, picked: sender.shown) { tag in
+                       words: true, picked: sender.shown(key, awaitingRefresh: awaitingRefresh)) { tag in
                 let slug = String(tag.dropFirst(key.count + 1))
                 if let prompt = alert(slug) {
                     sender.hold(.init(key: key, value: .string(slug), tag: tag, prompt: prompt))
@@ -428,6 +510,7 @@ struct MorningCard: View {
             }
             if let held = sender.held, held.key == key { HeldAnswer(held: held, sender: sender) }
         }
+        .disabled(sender.closed(key, awaitingRefresh: awaitingRefresh))
     }
 
     static let dailyChoices: [String: (String, [(String, String)])] = [
@@ -440,9 +523,12 @@ struct MorningCard: View {
 /// recorded until the answer, which links it and opens its debrief.
 struct MatchCard: View {
     let ask: Notebook.MatchAsk
+    var kept: AnswerSender?
     @Environment(\.notebook) private var session
     @Environment(\.answered) private var answered
-    @State private var sender = AnswerSender()
+    @Environment(\.answerAwaitingRefresh) private var awaitingRefresh
+    @State private var own = AnswerSender()
+    private var sender: AnswerSender { kept ?? own }
 
     var body: some View {
         AskPanel {
@@ -450,17 +536,23 @@ struct MatchCard: View {
                 Text("Quelle séance était-ce ?").textRole(.secondary).fontWeight(.semibold)
                 Text(ask.summary).textRole(.caption).foregroundStyle(Palette.muted)
             }
-            AnswerGrid(answers: ask.choices.map { ($0.key, $0.title.shortTitle) }, columns: min(ask.choices.count, 2),
-                       words: true, picked: sender.picked) { key in
+            AnswerGrid(answers: ask.choices.map { ($0.key, ask.choiceTitle($0)) }, columns: min(ask.choices.count, 2),
+                       words: true, picked: sender.shown(ask.id, awaitingRefresh: awaitingRefresh)) { key in
                 Task { await sender.send(ask.id, value: .string(key), tag: key, session: session, then: answered) }
             }
             if let failure = sender.failure { AnswerFailure(text: failure) }
         }
-        .disabled(sender.busy)
+        .disabled(sender.closed(ask.id, awaitingRefresh: awaitingRefresh))
     }
 }
 
 extension Notebook.MatchAsk {
+    /// A choice's short title, or its whole title when another choice shares the short one.
+    func choiceTitle(_ choice: Notebook.MatchChoice) -> String {
+        let short = choice.title.shortTitle
+        return choices.filter { $0.title.shortTitle == short }.count > 1 ? choice.title : short
+    }
+
     /// « Course du midi, 7 km », what Strava says of the activity.
     var summary: String {
         ([name] + [km.map { "\(Numbers.text($0)) km" } ?? durationMin.map { "\($0) min" }].compactMap { $0 })
@@ -471,9 +563,12 @@ extension Notebook.MatchAsk {
 /// A heart rate higher than usual at the same pace: what might explain it.
 struct HeartCard: View {
     let ask: Notebook.HrAsk
+    var kept: AnswerSender?
     @Environment(\.notebook) private var session
     @Environment(\.answered) private var answered
-    @State private var sender = AnswerSender()
+    @Environment(\.answerAwaitingRefresh) private var awaitingRefresh
+    @State private var own = AnswerSender()
+    private var sender: AnswerSender { kept ?? own }
 
     var body: some View {
         AskPanel {
@@ -483,12 +578,13 @@ struct HeartCard: View {
                     .textRole(.caption).foregroundStyle(Palette.muted)
             }
             Text("Une explication ?").textRole(.secondary).fontWeight(.semibold)
-            AnswerGrid(answers: Self.reasons, columns: 2, words: true, picked: sender.picked) { slug in
+            AnswerGrid(answers: Self.reasons, columns: 2, words: true,
+                       picked: sender.shown(ask.id, awaitingRefresh: awaitingRefresh)) { slug in
                 Task { await sender.send(ask.id, value: .string(slug), tag: slug, session: session, then: answered) }
             }
             if let failure = sender.failure { AnswerFailure(text: failure) }
         }
-        .disabled(sender.busy)
+        .disabled(sender.closed(ask.id, awaitingRefresh: awaitingRefresh))
     }
 
     static let reasons = [("sleep", "Nuit courte"), ("cold", "Début de rhume"), ("heat", "Chaleur ou terrain"),

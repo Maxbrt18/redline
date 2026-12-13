@@ -1,178 +1,144 @@
 import RedlineKit
 import SwiftUI
 
-/// The trame: each week's planned volume in a bar over a km scale and, once the week has
-/// begun, what it ran: a dot for a week run, a ring when it lies off the trame's tolerance,
-/// the bar filled up to the km run for the week in progress.
-/// Deloads and the taper are paler; a week not yet in force (forecast, or proposed) is
-/// hatched; a flagship session puts a star over its week; a peak the athlete's time caps
-/// shows the volume the ramp allowed in a dashed outline. The phases run under it, each
-/// under its weeks.
-/// Given a selection, a touch or a drag picks a week: its bar goes to ink and a label over
-/// the trame, tied to it by a rule, says its volume; with nothing picked it speaks of the
-/// week in progress.
+/// The trame on the paper: each week's planned volume in a casing over a common zero
+/// baseline, and once the week has begun the narrower ink bar of what it ran. A week not yet
+/// in force (forecast, or proposed) is hatched; a flagship session puts an ink star over its
+/// week; a week run off the trame's tolerance carries a ring. Under the plot, the red tick
+/// of the week in progress and the ink underline of the week inspected, then the phases,
+/// each under its weeks.
+/// Given a selection, a touch or a sideways drag picks a week without interpolation; the
+/// reading the caller places under the plot follows it. Without one the trame is a static
+/// overview: no gesture, no marks.
 struct TrameBars: View {
     let weeks: [Notebook.PlanWeek]
-    var height: CGFloat = 150
-    /// The peak volume the ramp allowed, when the athlete's time caps it lower.
-    var allowed: Double?
+    var height: CGFloat = 160
     /// Whether a week not yet in force is hatched: not where the proposal is the subject.
     var hatched = true
-    /// The week picked, shared with what lists the weeks; none, the trame is read only.
+    /// The week picked, shared with the reading; none, the trame is read only.
     var selection: Binding<String?>?
+    /// Called once a pick ends, with the week picked: a tap, the end of a drag, a VoiceOver
+    /// step. Never during a drag.
+    var settled: ((String) -> Void)?
+    /// What VoiceOver says of a week picked.
+    var spoken: ((Notebook.PlanWeek) -> String)?
 
-    /// Room left over the highest mark for a star.
-    private let headroom: CGFloat = 18
-    /// The band on the right that carries the scale's figures.
-    private let gutter: CGFloat = 26
-    /// The room over the bars where the picked week's label stands.
-    private let labelHeight: CGFloat = 84
+    /// Room over the highest mark for a star.
+    private let headroom: CGFloat = 16
+    @ScaledMetric(relativeTo: .footnote) private var phaseHeight: CGFloat = 18
 
     var body: some View {
-        let top = max(weeks.map { max($0.volumeKm, $0.doneKm ?? 0) }.max() ?? 1, allowed ?? 0, 1)
-        let peak = weeks.map(\.volumeKm).max()
-        let scale = (height - headroom) / top
-        let label = selection == nil ? 0 : labelHeight
-        VStack(alignment: .leading, spacing: Space.xs) {
+        let scale = WeekBarScale(values: weeks.flatMap { [$0.volumeKm, $0.doneKm] })
+        let plot = height - headroom
+        let marks = selection == nil ? 0 : WeekIndexMarks.height + 2
+        VStack(alignment: .leading, spacing: Space.xxs) {
             GeometryReader { proxy in
-                let plot = max(1, proxy.size.width - gutter)
-                let slot = plot / CGFloat(max(weeks.count, 1))
-                ZStack(alignment: .topLeading) {
-                    ForEach(Self.ticks(top: top), id: \.self) { km in
-                        let y = label + height - km * scale
-                        Rectangle().fill(Palette.grid).frame(width: plot, height: 1).offset(y: y)
-                        Text(Numbers.text(km)).textRole(.caption).foregroundStyle(Palette.faint)
-                            .frame(width: gutter - 4, alignment: .trailing)
-                            .offset(x: plot + 4, y: y - 8)
-                    }
-                    if let shown, let index = weeks.firstIndex(where: { $0.week == shown.week }) {
-                        let center = slot * (CGFloat(index) + 0.5)
-                        let bar = max(3, shown.volumeKm * scale)
-                        // The rule stops over the bar, and over its star when it carries one.
-                        let clearance: CGFloat = shown.keys.contains { $0.role == .flagship } ? 22 : 4
-                        WeekLabel(week: shown, index: index, count: weeks.count)
-                            .frame(width: 168, alignment: .leading)
-                            .offset(x: min(max(0, center - 20), max(0, plot - 168)))
-                        Rectangle().fill(Palette.ink)
-                            .frame(width: 1, height: max(0, height - bar - clearance))
-                            .offset(x: center, y: label)
-                    }
-                    HStack(alignment: .bottom, spacing: 0) {
+                let geometry = WeekBarGeometry(width: proxy.size.width, count: weeks.count)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 0) {
                         ForEach(weeks, id: \.week) { week in
-                            column(week, scale: scale, allowed: week.volumeKm == peak ? allowed : nil)
+                            column(week, geometry: geometry, scale: scale, plot: plot)
                         }
                     }
-                    .frame(width: plot, height: height, alignment: .bottom)
-                    .offset(y: label)
+                    .frame(height: height, alignment: .bottom)
+                    .overlay(alignment: .bottom) { Rectangle().fill(Palette.grid).frame(height: 1) }
+                    if selection != nil {
+                        WeekIndexMarks(geometry: geometry, present: weeks.firstIndex { $0.state == .current },
+                                       selected: shownIndex)
+                    }
                 }
-                .frame(width: proxy.size.width, height: label + height, alignment: .topLeading)
                 .contentShape(.rect)
                 // A tap picks a week, a sideways drag runs along them; an upward or downward
-                // drag stays the page's scroll.
-                .simultaneousGesture(DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        let moved = value.translation
-                        guard abs(moved.width) > 6, abs(moved.width) > abs(moved.height) else { return }
-                        pick(at: value.location.x, column: slot)
-                    }
-                    .onEnded { value in
-                        let moved = value.translation
-                        if abs(moved.width) < 6 && abs(moved.height) < 6 { pick(at: value.location.x, column: slot) }
-                    }, including: selection == nil ? .subviews : .all)
+                // drag stays the page's scroll. Without a selection the trame takes no touch.
+                .onTapGesture(coordinateSpace: .local) { location in
+                    pick(at: location.x, geometry: geometry)
+                    settle()
+                }
+                .gesture(ChartScrub(changed: { pick(at: $0, geometry: geometry) }, ended: settle))
+                .allowsHitTesting(selection != nil)
             }
-            .frame(height: label + height)
+            .frame(height: height + marks)
             .accessibilityElement()
             .accessibilityLabel(Text(summary))
-            .accessibilityValue(Text(shown.map { WeekLabel.spoken($0) } ?? ""))
-            .accessibilityAdjustableAction { direction in
+            .accessibilityValue(Text(shown.flatMap { week in spoken?(week) } ?? ""))
+            .adjustable(selection != nil) { direction in
                 guard let selection, !weeks.isEmpty else { return }
-                let at = weeks.firstIndex { $0.week == shown?.week } ?? 0
+                let at = shownIndex ?? 0
                 let next = direction == .increment ? min(at + 1, weeks.count - 1) : max(at - 1, 0)
                 selection.wrappedValue = weeks[next].week
+                settle()
             }
-            phases.padding(.trailing, gutter)
+            phases
         }
     }
 
-    private func pick(at x: CGFloat, column: CGFloat) {
-        guard let selection, !weeks.isEmpty else { return }
-        let week = weeks[min(max(0, Int(x / column)), weeks.count - 1)].week
+    private func pick(at x: CGFloat, geometry: WeekBarGeometry) {
+        guard let selection, let index = geometry.index(at: x) else { return }
+        let week = weeks[index].week
         if selection.wrappedValue != week { selection.wrappedValue = week }
     }
 
-    /// The week the label speaks of: the one picked, else the week in progress.
+    private func settle() {
+        if let week = shown?.week { settled?(week) }
+    }
+
+    /// The week the reading speaks of: the one picked, else the week in progress, else the
+    /// first.
     private var shown: Notebook.PlanWeek? {
         guard let selection else { return nil }
         let picked = selection.wrappedValue
-        return weeks.first { $0.week == picked } ?? weeks.first { $0.state == .current }
+        return weeks.first { $0.week == picked } ?? weeks.first { $0.state == .current } ?? weeks.first
     }
 
-    /// The scale's round values under the top: every 10 km up to 40, then every 20, then 50.
-    static func ticks(top: Double) -> [Double] {
-        let step: Double = top <= 40 ? 10 : top <= 100 ? 20 : 50
-        return stride(from: step, through: top, by: step).map { $0 }
+    private var shownIndex: Int? {
+        shown.flatMap { shown in weeks.firstIndex { $0.week == shown.week } }
     }
 
-    private func column(_ week: Notebook.PlanWeek, scale: CGFloat, allowed: Double?) -> some View {
-        let bar = max(3, week.volumeKm * scale)
-        let shape = RoundedRectangle(cornerRadius: Radius.mark)
-        let picked = selection != nil && week.week == shown?.week
+    private func column(_ week: Notebook.PlanWeek, geometry: WeekBarGeometry, scale: WeekBarScale,
+                        plot: CGFloat) -> some View {
+        let casing = scale.height(week.volumeKm, plot: plot) ?? 0
+        let ran = week.state == .upcoming ? nil : week.doneKm
         return ZStack(alignment: .bottom) {
-            if let allowed, allowed > week.volumeKm {
-                shape.strokeBorder(Palette.muted, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
-                    .frame(height: allowed * scale)
-            }
-            if picked {
-                shape.fill(week.state == .current ? Palette.muted : Palette.ink).frame(height: bar)
-            } else if hatched && week.unsure {
-                shape.fill(Palette.panel).frame(height: bar)
-                Hatch().stroke(week.deload || week.phase == .taper ? Palette.grid : Palette.ghost, lineWidth: 1.5)
-                    .clipShape(shape).frame(height: bar)
-            } else {
-                shape.fill(week.state == .upcoming && (week.deload || week.phase == .taper) ? Palette.panel : Palette.ghost)
-                    .frame(height: bar)
-            }
-            if week.state == .current {
-                UnevenRoundedRectangle(bottomLeadingRadius: Radius.mark, bottomTrailingRadius: Radius.mark)
-                    .fill(Palette.ink)
-                    .frame(height: min(bar, (week.doneKm ?? 0) * scale))
-            }
-            if week.state == .done, let done = week.doneKm {
+            WeekVolumeBar(geometry: geometry, scale: scale, plot: plot, planned: week.volumeKm, actual: ran,
+                          provisional: hatched && week.unsure)
+            if week.state == .done, week.onTrame == false, let ran, let top = scale.height(ran, plot: plot) {
                 // Off the trame, the mark is a ring: its shape says it, not its colour alone.
-                Circle().fill(week.onTrame == false ? Palette.bg : Palette.ink)
-                    .overlay(Circle().strokeBorder(week.onTrame == false ? Palette.over : Palette.ink, lineWidth: 2.5))
+                Circle().fill(Palette.bg)
+                    .overlay(Circle().strokeBorder(Palette.over, lineWidth: 2))
                     .frame(width: 9, height: 9)
-                    .background(Circle().fill(Palette.bg).padding(-2))
-                    .offset(y: -(done * scale - 4.5))
+                    .offset(y: -(top - 4.5))
             }
             if week.keys.contains(where: { $0.role == .flagship }) {
                 Image(systemName: "star.fill")
-                    .font(.caption2)
-                    .foregroundStyle(Palette.accent)
-                    .offset(y: -(max(bar, (allowed ?? 0) * scale) + 4))
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                    .offset(y: -(casing + 3))
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .padding(.horizontal, weeks.count > 12 ? 1.5 : 2.5)
+        .frame(width: geometry.slot, height: height, alignment: .bottom)
+        .accessibilityHidden(true)
     }
 
+    /// The trame in words, for VoiceOver: its length, its peak, and what the weeks measured
+    /// ran against their plan. A week run without a measure counts in neither total.
     private var summary: String {
-        let run = weeks.filter { $0.state == .done }
-        let planned = Numbers.text(run.map(\.volumeKm).reduce(0, +))
-        let done = Numbers.text(run.compactMap(\.doneKm).reduce(0, +))
         let peak = Numbers.text(weeks.map(\.volumeKm).max() ?? 0)
         let head = "\(weeks.count) semaines, jusqu’à \(peak) km"
-        return run.isEmpty ? head : "\(head) ; \(run.count) courues, \(done) km sur \(planned) prévus"
+        let measured = weeks.filter { $0.state == .done && $0.doneKm != nil }
+        guard !measured.isEmpty else { return head }
+        let done = Numbers.text(measured.compactMap(\.doneKm).reduce(0, +))
+        let planned = Numbers.text(measured.map(\.volumeKm).reduce(0, +))
+        return "\(head) ; \(measured.count) semaines courues, \(done) km sur \(planned) prévus"
     }
 
-    /// Each phase under its weeks, in proportion.
+    /// Each phase under its weeks, in proportion, a rule at its start.
     private var phases: some View {
         let runs = PlanWords.runs(of: weeks)
         return GeometryReader { proxy in
             HStack(spacing: 0) {
                 ForEach(Array(runs.enumerated()), id: \.offset) { _, run in
                     Text(PlanWords.phase(run.phase)).textRole(.caption).foregroundStyle(Palette.muted)
-                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .lineLimit(1).minimumScaleFactor(0.75)
                         .padding(.leading, Space.xxs)
                         .frame(width: max(0, proxy.size.width * CGFloat(run.count) / CGFloat(max(weeks.count, 1))),
                                alignment: .leading)
@@ -180,83 +146,90 @@ struct TrameBars: View {
                 }
             }
         }
-        .frame(height: 18)
+        .frame(height: phaseHeight)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityHidden(true)
     }
 }
 
-/// The picked week over the trame: where it stands, its volume, its Monday and phase.
-private struct WeekLabel: View {
-    let week: Notebook.PlanWeek
-    let index: Int
-    let count: Int
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(week.state == .current ? "Cette semaine" : "Semaine \(index + 1) sur \(count)")
-                .font(TextRole.caption.font.weight(.semibold)).foregroundStyle(Palette.muted)
-            HStack(alignment: .lastTextBaseline, spacing: 3) {
-                Text(Numbers.text(figure)).figure(.large)
-                Text(week.state == .done ? "km courus" : "km prévus").textRole(.caption).foregroundStyle(Palette.muted)
-            }
-            Text(line).textRole(.caption).foregroundStyle(Palette.muted).lineLimit(1)
-        }
-        .accessibilityHidden(true)
-    }
-
-    private var figure: Double { week.state == .done ? week.doneKm ?? 0 : week.volumeKm }
-
-    /// `4 janv., développement`; `7 déc., 6,6 km courus`.
-    private var line: String {
-        let monday = PlanWords.monday(week.monday)
-        if week.state == .current { return "\(monday), \(Numbers.text(week.doneKm ?? 0)) km courus" }
-        return "\(monday), \(PlanWords.phase(week.phase))\(week.deload ? ", décharge" : "")"
-    }
-
-    /// What VoiceOver says of the picked week.
-    static func spoken(_ week: Notebook.PlanWeek) -> String {
-        "Semaine du \(PlanWords.day(week.monday)), \(Numbers.text(week.volumeKm)) km prévus"
-    }
-}
-
-
-/// What the trame's marks mean.
+/// What the trame's casings and bars are, on one line over the plot: the volume run, the
+/// trame, and a projection when one is drawn. The rarer marks (a ring, a star, a dashed peak)
+/// are said by the reading of their week.
 struct TrameLegend: View {
     let weeks: [Notebook.PlanWeek]
 
     var body: some View {
-        HStack(spacing: Space.m) {
-            item("prévu") { RoundedRectangle(cornerRadius: 2).fill(Palette.ghost).frame(width: 9, height: 13) }
-            if weeks.contains(where: \.unsure) {
-                item("prévisionnel") {
-                    let shape = RoundedRectangle(cornerRadius: 2)
-                    shape.fill(Palette.panel)
-                        .overlay(Hatch().stroke(Palette.ghost, lineWidth: 1.5).clipShape(shape))
-                        .frame(width: 9, height: 13)
+        HStack(spacing: Space.s) {
+            if weeks.contains(where: { $0.state != .upcoming && $0.doneKm != nil }) {
+                item("Couru") {
+                    UnevenRoundedRectangle(topLeadingRadius: 1, topTrailingRadius: 1).fill(Palette.data)
+                        .frame(width: 5, height: 11)
                 }
             }
-            if weeks.contains(where: { $0.state == .done || $0.state == .current }) {
-                item("couru") { Circle().fill(Palette.ink).frame(width: 9, height: 9) }
+            item("Trame du cycle") {
+                UnevenRoundedRectangle(topLeadingRadius: 2, topTrailingRadius: 2).fill(Palette.ghost)
+                    .overlay(alignment: .top) { Rectangle().fill(Palette.data).frame(height: 2) }
+                    .frame(width: 10, height: 11)
             }
-            if weeks.contains(where: { $0.onTrame == false }) {
-                item("hors trame") { Circle().strokeBorder(Palette.over, lineWidth: 2.5).frame(width: 9, height: 9) }
-            }
-            if weeks.contains(where: { $0.keys.contains { $0.role == .flagship } }) {
-                item("séance phare") {
-                    Image(systemName: "star.fill").font(.caption2).foregroundStyle(Palette.accent)
+            if weeks.contains(where: \.unsure) {
+                item("Prévisionnel") {
+                    let shape = UnevenRoundedRectangle(topLeadingRadius: 2, topTrailingRadius: 2)
+                    Hatch().stroke(Palette.faint, lineWidth: 1).clipShape(shape)
+                        .overlay(shape.stroke(Palette.faint, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                        .frame(width: 10, height: 11)
                 }
             }
         }
         .textRole(.caption)
         .foregroundStyle(Palette.muted)
+        .lineLimit(1)
+        .minimumScaleFactor(0.85)
         .accessibilityHidden(true)
     }
 
     private func item(_ label: String, @ViewBuilder mark: () -> some View) -> some View {
         HStack(spacing: 6) {
-            mark()
+            mark().frame(width: 10)
             Text(label)
         }
+    }
+}
+
+/// The reading of a week of the trame, under the plot: its dates; what it ran against the
+/// trame once begun, else its planned volume, lighter; then only what the phase line over
+/// the plot cannot say: another phase, a deload, a flagship, a week run off the trame or
+/// without a measure. The hatching and its key say a week not yet in force; VoiceOver says it
+/// in words.
+enum TrameReading {
+    static func content(of week: Notebook.PlanWeek, phase: Notebook.PlanWeek.Phase?,
+                        reference: Day) -> ChartReading.Content {
+        let scope = Day(week.monday).map { weekDates(monday: $0, reference: reference) } ?? week.monday
+        var about: [String] = []
+        if week.phase != phase { about.append(PlanWords.phaseTitle(week.phase)) }
+        if week.deload { about.append(about.isEmpty ? "Décharge" : "décharge") }
+        if week.keys.contains(where: { $0.role == .flagship }) {
+            about.append(about.isEmpty ? "Séance phare" : "séance phare")
+        }
+        let scopeDetail = about.isEmpty ? nil : about.joined(separator: ", ")
+        let trame = "sur \(Numbers.text(week.volumeKm))\u{00a0}km"
+        switch week.state {
+        case .done, .current:
+            var detail: String?
+            if week.doneKm == nil { detail = "pas de mesure" } else if week.onTrame == false { detail = "hors trame" }
+            return .init(scope: scope, scopeDetail: scopeDetail, figure: week.doneKm.map { Numbers.text($0) },
+                         qualifier: trame, valueDetail: detail)
+        default:
+            return .init(scope: scope, scopeDetail: scopeDetail, figure: Numbers.text(week.volumeKm),
+                         qualifier: "km prévus", planned: true)
+        }
+    }
+
+    /// The reading in one sentence, for VoiceOver, with what the hatching shows.
+    static func spoken(_ content: ChartReading.Content, unsure: Bool = false) -> String {
+        let value = content.figure.map { "\(Numbers.spoken($0)) \(content.qualifier)" } ?? "inconnu, \(content.qualifier)"
+        let certainty = unsure ? "prévisionnel" : nil
+        return [content.scope, content.scopeDetail, value, content.valueDetail, certainty].compactMap { $0 }
+            .joined(separator: ", ")
     }
 }
 

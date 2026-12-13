@@ -1,8 +1,9 @@
 import RedlineKit
 import SwiftUI
 
-/// One day, in a sheet: what is planned, how the day presents itself and its details,
-/// and whether it comes back every week. Each change recomputes the variants underneath.
+/// One day, in a sheet: the work planned, then how the day presents itself this week and its
+/// details, then, apart, whether it comes back every week. Each change recomputes the
+/// variants underneath; the day stays as it was told until the athlete says otherwise.
 struct DaySheet: View {
     let model: ReorganizeModel
     let day: Notebook.ReorganizeDay
@@ -12,44 +13,59 @@ struct DaySheet: View {
     @State private var failure: String?
 
     private var stated: StatedDay { model.known(day) ?? StatedDay(date: day.date) }
+    private var weekday: String { DayWords.weekdayName(day.date) }
 
     var body: some View {
         NavigationStack {
             PaperForm {
-                if !day.sessions.isEmpty {
-                    Section("Prévu") {
-                        ForEach(day.sessions, id: \.id) { planned in
-                            ViewThatFits(in: .horizontal) {
-                                HStack(spacing: Space.s) {
-                                    FamilyBadge(family: Family(kind: planned.kind, workout: planned.workout), small: true)
-                                    Text(planned.title).textRole(.body)
-                                    Spacer()
-                                    Text(planned.figure).textRole(.secondary).foregroundStyle(Palette.muted)
-                                }
-                                VStack(alignment: .leading, spacing: Space.xxs) {
-                                    Text(planned.title).textRole(.body)
-                                    Text(planned.figure).textRole(.secondary).foregroundStyle(Palette.muted)
-                                }
-                            }
+                Section("Prévu") {
+                    if day.sessions.isEmpty {
+                        Text(day.rest ? "Repos" : "Rien de prévu").textRole(.body).foregroundStyle(Palette.muted)
+                    }
+                    ForEach(day.sessions, id: \.id) { planned in
+                        SessionLabel(family: Family(kind: planned.kind, workout: planned.workout), name: DayWords.name(planned)) {
+                            if !planned.figure.isEmpty { SessionMeasure(text: SessionWords.plan(planned.figure), state: .planned) }
+                        } trailing: {
+                            EmptyView()
                         }
+                        .padding(.horizontal, -SessionMetrics.inset)
+                        .accessibilityElement(children: .combine)
                     }
                 }
-                Section("Ce jour-là") {
-                    Picker("Ce jour-là", selection: Binding(get: { stated.kind }, set: { change(StatedDay.fresh(date: day.date, kind: $0)) })) {
+                Section {
+                    Picker("Cette semaine", selection: Binding(get: { stated.kind }, set: { change(StatedDay.fresh(date: day.date, kind: $0)) })) {
                         ForEach(DayWords.states, id: \.0) { Text($0.1).tag($0.0) }
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()
+                } header: {
+                    Text("Cette semaine")
+                } footer: {
+                    // A day set back to as planned overrides its habit for this week only.
+                    Text(day.habitId != nil
+                         ? "Ce choix vaut pour ce \(weekday) seulement : l’habitude reprend la semaine prochaine."
+                         : "Ce choix vaut pour ce \(weekday) seulement.")
                 }
                 DayStateDetails(stated: stated, change: change, keep: model.keep)
                 Section {
-                    Toggle("Tous les \(DayWords.weekdayName(day.date))s", isOn: Binding(get: { day.habitId != nil }, set: { habit($0) }))
+                    Toggle(day.habitId != nil ? "Habitude du \(weekday)" : "Tous les \(weekday)s", isOn: Binding(
+                        get: { day.habitId != nil }, set: { habit($0) }))
                         .disabled(savingHabit || (day.habitId == nil && stated.kind == .asPlanned))
+                    if savingHabit {
+                        HStack(spacing: Space.xs) {
+                            ProgressView().controlSize(.small)
+                            Text("Enregistrement…").textRole(.caption).foregroundStyle(Palette.muted)
+                        }
+                    }
+                    if let failure { RequestFailure(text: failure) }
+                } header: {
+                    Text("Chaque semaine")
                 } footer: {
                     Text(day.habitId != nil
-                         ? "Une habitude : elle revient chaque semaine. Tu la retrouves dans Mes habitudes."
-                         : "En faire une habitude : elle reviendra chaque semaine, et le coach en tiendra compte en écrivant ta semaine.")
-                    if let failure { RequestFailure(text: failure) }
+                         ? "Couper l’habitude l’arrête à partir d’aujourd’hui. Tu la retrouves dans Mes habitudes."
+                         : stated.kind == .asPlanned
+                            ? "Choisis d’abord comment se présente ce jour pour en faire une habitude."
+                            : "À partir d’aujourd’hui, chaque \(weekday) se présentera ainsi, et le coach en tiendra compte en écrivant tes semaines.")
                 }
             }
             .navigationTitle(Day(day.date)?.weekdayAndNumber.capitalizedFirst ?? day.date)

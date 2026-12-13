@@ -8,81 +8,82 @@ struct PainLink: Hashable {
     let label: String
 }
 
-/// A watched zone's pain, on paper: the week's peak against the ceiling, one dot per rated
-/// session and each wake-up reading on one scale, the athlete's own scale, the peak per
+/// A watched zone's pain, on paper: the week's peak against the ceiling, the readings at
+/// effort and on waking on two tracks of one time axis, the athlete's own scale, the peak per
 /// week, the wake-up readings left without a figure. Facts, no verdict.
+///
+/// The zone control sits in the head, over every state of the read: another zone is another
+/// route, with its own model, its own placeholder and its own title, so that a zone's data
+/// never shows under another's name, and a slow answer for a zone left behind is never shown.
 struct PainScreen: View {
     let session: NotebookSession
     let link: PainLink
     @State private var zone: String?
-    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The zones the last answer named: the control keeps them while the next zone loads.
+    @State private var zones: [Notebook.ZoneName] = []
 
     var body: some View {
         let shown = zone ?? link.zone
-        NotebookScreen(title: LocalizedStringKey(link.label), session: session, model: ScreenModel(.injury(zone: shown))) { view in
-            PainHero(view: view)
-        } content: { view in
-            VStack(alignment: .leading, spacing: 0) {
-                if view.zones.count > 1 {
-                    // Segments freeze at the accessibility sizes; a menu keeps the zone's whole name.
-                    let picker = Picker("Zone", selection: Binding(get: { view.zone }, set: { zone = $0 })) {
-                        ForEach(view.zones, id: \.zone) { Text($0.label).tag($0.zone) }
-                    }
-                    Group {
-                        if typeSize.isAccessibilitySize {
-                            picker.pickerStyle(.menu)
-                        } else {
-                            picker.pickerStyle(.segmented)
-                        }
-                    }
-                    .padding(.bottom, Space.m)
-                }
-                PainContent(view: view)
+        let label = zones.first { $0.zone == shown }?.label ?? link.label
+        NotebookScreen(title: LocalizedStringKey(label), session: session, model: ScreenModel(.injury(zone: shown)),
+                       heading: { $0.label }) {
+            if zones.count > 1 {
+                ZonePicker(zones: zones, selection: Binding(get: { shown }, set: { zone = $0 }))
+                    .padding(.bottom, Space.xs)
             }
+        } hero: { view in
+            PainHero(view: view)
+                .onAppear { zones = view.zones }
+                .onChange(of: view.zones) { _, named in zones = named }
+        } content: { view in
+            PainContent(view: view)
         }
-        // Another zone is another screen's worth of data: it loads afresh.
-        .id(shown)
     }
 }
 
-/// A peak above the ceiling, said in the red line and in words beside the figure.
+/// The zones side by side while their names fit, else a menu that keeps each whole name.
+private struct ZonePicker: View {
+    let zones: [Notebook.ZoneName]
+    @Binding var selection: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            picker.pickerStyle(.segmented).fixedSize()
+            picker.pickerStyle(.menu).tint(Palette.ink)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var picker: some View {
+        Picker("Zone", selection: $selection) {
+            ForEach(zones, id: \.zone) { Text($0.label).tag($0.zone) }
+        }
+    }
+}
+
+/// A reading strictly above the ceiling: said by its shape, its colour and in words.
 private func crossed(_ peak: Double?, cap: Double) -> Bool { (peak ?? 0) > cap }
 
+/// The peak at effort of the week the view is about, raw, against the ceiling.
 private struct PainHero: View {
     let view: Notebook.InjuryView
 
     var body: some View {
-        let peak = view.weeks.last?.peak
+        let peak = view.weeks.first { $0.week == view.week }?.peak
         let over = crossed(peak, cap: view.cap)
-        // The figure beside its words while both fit, above them otherwise; it never breaks.
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: Space.m) { figure(peak, over: over); words(over: over) }
-            VStack(alignment: .leading, spacing: Space.xs) { figure(peak, over: over); words(over: over) }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(peak.map {
-            "Pic cette semaine : \(Numbers.text($0)), plafond \(Numbers.text(view.cap))" + (over ? ", au-dessus du plafond" : "")
-        } ?? "Pas encore de douleur notée cette semaine, plafond \(Numbers.text(view.cap))")
-    }
-
-    private func figure(_ peak: Double?, over: Bool) -> some View {
-        Text(peak.map { Numbers.text($0) } ?? "—")
-            .figure(.hero, peak == nil ? .planned : .done)
-            .foregroundStyle(peak == nil ? Palette.muted : over ? Palette.over : Palette.ink)
-    }
-
-    private func words(over: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("pic cette semaine")
-            Text("plafond \(Text(Numbers.text(view.cap)).foregroundStyle(Palette.ink).bold())")
+        let cap = Numbers.text(view.cap)
+        LeadingMetric(role: .hero, value: peak.map { Numbers.text($0) },
+                      spoken: peak.map { Numbers.spoken(Numbers.text($0)) }) {
             if over {
-                Label("au-dessus du plafond", systemImage: "arrow.up.right")
+                Label("au-dessus du plafond de \(cap)", systemImage: "arrow.up.right")
                     .fontWeight(.semibold)
                     .foregroundStyle(Palette.over)
+            } else {
+                Text("plafond \(cap)")
             }
+            Text(peak == nil ? "Pas de mesure cette semaine" : "Pic à l’effort cette semaine")
+                .textRole(.secondary)
         }
-        .textRole(.secondary)
-        .foregroundStyle(Palette.muted)
     }
 }
 
@@ -91,13 +92,7 @@ private struct PainContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.section) {
-            VStack(alignment: .leading, spacing: 0) {
-                PainChart(view: view)
-                if !view.wakes.isEmpty {
-                    Text("Le réveil d’un jour est placé juste avant la séance de ce jour.")
-                        .textRole(.caption).foregroundStyle(Palette.muted).padding(.top, Space.xs)
-                }
-            }
+            PainChart(view: view)
             PainScale(steps: view.scale, cap: view.cap)
             PainWeeks(view: view)
             if !view.missing.isEmpty {
@@ -119,39 +114,77 @@ private struct PainContent: View {
     }
 }
 
-/// One dot per rated session (a long run hollow and larger), each wake-up reading as a
-/// square just before its day's session, on a 0–3 scale cut by the ceiling. Past the
-/// ceiling a dot becomes a red triangle pointing up, so its shape says it as well as its
-/// colour; what is still to come is greyed. Named in place, no legend. A chart, it follows
-/// the text size up to a cap so that its names never cover its marks.
+/// The vertical scale of a zone's readings, in the server's own units: from zero to the
+/// highest of the ceiling, the declared levels and every reading, so that no reading is
+/// clipped and no scale is turned into another. Never empty: with nothing above zero it runs
+/// to one.
+nonisolated struct PainDomain: Equatable {
+    let top: Double
+    /// The levels the axis names: the declared ones with zero, else whole steps.
+    let ticks: [Double]
+
+    init(cap: Double, levels: [Double], readings: [Double]) {
+        let values = ([cap] + levels + readings).filter(\.isFinite)
+        let highest = max(values.max() ?? 0, 0)
+        let top = highest > 0 ? highest : 1
+        self.top = top
+        let declared = levels.filter { $0.isFinite && $0 >= 0 && $0 <= top }
+        if declared.isEmpty {
+            let step = max((top / 5).rounded(.up), 1)
+            ticks = stride(from: 0, through: top, by: step).map { $0 }
+        } else {
+            ticks = Array(Set([0] + declared)).sorted()
+        }
+    }
+}
+
+/// The readings on one time axis, a week between two dashed rules, the days to come greyed:
+/// at effort above, one dot per rated session (a long run hollow and larger, a reading past
+/// the ceiling a triangle pointing up) under the ceiling's red line; on waking below, one
+/// square per reading. Each track is named over it, the ceiling beside the effort's; the key
+/// under the plot names the shapes when some differ from a plain dot. A chart, it follows the
+/// text size up to a cap.
 private struct PainChart: View {
     let view: Notebook.InjuryView
 
     var body: some View {
-        let days = Double(7 * view.weeks.count - 1)
-        let today = offset(view.today)
-        let lastLong = view.points.last(where: \.long)
-        let lastWake = view.wakes.last
+        let domain = PainDomain(cap: view.cap, levels: view.scale.map(\.value),
+                                readings: view.points.map(\.pain) + view.wakes.map(\.pain))
+        VStack(alignment: .leading, spacing: Space.xs) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("À l’effort")
+                Spacer(minLength: Space.xs)
+                HStack(spacing: 6) {
+                    Capsule().fill(Palette.accent).frame(width: 14, height: 2)
+                    Text("plafond \(Numbers.text(view.cap))").foregroundStyle(Palette.accent)
+                }
+            }
+            .textRole(.caption).foregroundStyle(Palette.muted)
+            effort(domain).frame(height: 150)
+                .accessibilityLabel(effortWords)
+            if !view.wakes.isEmpty {
+                Text("Au réveil").textRole(.caption).foregroundStyle(Palette.muted).padding(.top, Space.xs)
+                wakes(domain).frame(height: 64)
+                    .accessibilityLabel("Douleur au réveil, \(view.wakes.count) relevés")
+            }
+            if view.points.contains(where: { $0.long || $0.pain > view.cap }) {
+                key
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    private var days: Double { Double(7 * max(view.weeks.count, 1) - 1) }
+
+    private func effort(_ domain: PainDomain) -> some View {
         Chart {
-            if today + 0.5 < days + 0.5 {
-                RectangleMark(xStart: .value("aujourd’hui", today + 0.5), xEnd: .value("fin", days + 0.5),
-                              yStart: .value("bas", 0), yEnd: .value("haut", 3))
-                    .foregroundStyle(Palette.ghost.opacity(0.45))
-            }
-            ForEach(1..<max(view.weeks.count, 1), id: \.self) { week in
-                RuleMark(x: .value("semaine", Double(7 * week) - 0.5))
-                    .foregroundStyle(Palette.grid)
-                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
-            }
-            RuleMark(y: .value("plafond", min(view.cap, 3)))
+            frame(domain)
+            RuleMark(y: .value("Plafond", view.cap))
                 .foregroundStyle(Palette.accent)
                 .lineStyle(StrokeStyle(lineWidth: 2))
-                .annotation(position: .top, alignment: .trailing, spacing: 2) {
-                    Text("plafond \(Numbers.text(view.cap))").font(.caption2.weight(.semibold)).foregroundStyle(Palette.accent)
-                }
             ForEach(Array(view.points.enumerated()), id: \.offset) { _, point in
                 let over = point.pain > view.cap
-                PointMark(x: .value("jour", offset(point.date)), y: .value("douleur", min(point.pain, 3)))
+                PointMark(x: .value("Jour", offset(point.date)), y: .value("Douleur", point.pain))
                     .symbol {
                         switch (point.long, over) {
                         case (true, true):
@@ -169,8 +202,15 @@ private struct PainChart: View {
                         }
                     }
             }
+        }
+        .modifier(PainAxes(domain: domain, days: days, weeks: view.weeks, dates: false))
+    }
+
+    private func wakes(_ domain: PainDomain) -> some View {
+        Chart {
+            frame(domain)
             ForEach(Array(view.wakes.enumerated()), id: \.offset) { _, wake in
-                PointMark(x: .value("jour", offset(wake.date) - 0.35), y: .value("douleur", min(wake.pain, 3)))
+                PointMark(x: .value("Jour", offset(wake.date)), y: .value("Douleur", wake.pain))
                     .symbol {
                         Rectangle().strokeBorder(Palette.muted, lineWidth: 1.6)
                             .background(Palette.bg)
@@ -178,58 +218,94 @@ private struct PainChart: View {
                     }
             }
         }
-        // Named in place, beside their mark: the last long run and the last wake-up reading.
-        .chartOverlay { proxy in
-            GeometryReader { geometry in
-                if let plot = proxy.plotFrame.map({ geometry[$0] }) {
-                    if let long = lastLong, let at = proxy.position(for: (offset(long.date), min(long.pain, 3))) {
-                        name("sortie longue", at: CGPoint(x: plot.minX + at.x + 10, y: plot.minY + at.y), edge: .leading)
-                    }
-                    if let wake = lastWake, let at = proxy.position(for: (offset(wake.date) - 0.35, min(wake.pain, 3))) {
-                        name("réveil", at: CGPoint(x: plot.minX + at.x - 9, y: plot.minY + at.y), edge: .trailing)
-                    }
-                }
-            }
-        }
-        .chartXScale(domain: -0.5...(days + 0.5))
-        .chartYScale(domain: 0...3)
-        .chartYAxis {
-            AxisMarks(position: .leading, values: [0, 1, 2, 3]) { value in
-                if let level = value.as(Double.self), level == 1 || level == 3 {
-                    AxisGridLine().foregroundStyle(Palette.grid)
-                }
-                AxisValueLabel().foregroundStyle(Palette.muted)
-            }
-        }
-        .chartXAxis {
-            AxisMarks(values: view.weeks.indices.map { Double(7 * $0) + 3 }) { value in
-                AxisValueLabel {
-                    if let middle = value.as(Double.self) {
-                        Text(weekLabel(view.weeks[Int(middle) / 7].week)).foregroundStyle(Palette.muted)
-                    }
-                }
-            }
-        }
-        .frame(height: 170)
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .padding(.top, Space.xs)
-        .accessibilityLabel("Douleur au pic de chaque séance sur \(view.weeks.count) semaines, plafond \(Numbers.text(view.cap))"
-            + (view.points.contains { $0.pain > view.cap } ? ", dépassé au moins une fois" : ""))
+        .modifier(PainAxes(domain: domain, days: days, weeks: view.weeks, dates: true))
     }
 
-    private func name(_ text: String, at point: CGPoint, edge: HorizontalAlignment) -> some View {
-        Text(text)
-            .font(.caption2)
-            .foregroundStyle(Palette.muted)
-            .fixedSize()
-            .frame(width: 0, alignment: edge == .leading ? .leading : .trailing)
-            .position(point)
+    /// The days to come and the rules between weeks, common to both tracks.
+    @ChartContentBuilder private func frame(_ domain: PainDomain) -> some ChartContent {
+        let today = offset(view.today)
+        if today + 0.5 < days + 0.5 {
+            RectangleMark(xStart: .value("Aujourd’hui", today + 0.5), xEnd: .value("Fin", days + 0.5),
+                          yStart: .value("Bas", 0), yEnd: .value("Haut", domain.top))
+                .foregroundStyle(Palette.ghost.opacity(0.45))
+        }
+        ForEach(1..<max(view.weeks.count, 1), id: \.self) { week in
+            RuleMark(x: .value("Semaine", Double(7 * week) - 0.5))
+                .foregroundStyle(Palette.grid)
+                .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
+        }
+    }
+
+    /// The shapes the effort track draws, named once under the plot.
+    private var key: some View {
+        HStack(spacing: Space.s) {
+            item("séance") { Circle().fill(Palette.data).frame(width: 8, height: 8) }
+            if view.points.contains(where: \.long) {
+                item("sortie longue") { Circle().strokeBorder(Palette.data, lineWidth: 2).frame(width: 10, height: 10) }
+            }
+            if view.points.contains(where: { $0.pain > view.cap }) {
+                item("au-dessus du plafond") { UpTriangle().fill(Palette.accent).frame(width: 10, height: 9) }
+            }
+        }
+        .textRole(.caption)
+        .foregroundStyle(Palette.muted)
+        .padding(.top, Space.xxs)
+        .accessibilityHidden(true)
+    }
+
+    private func item(_ label: String, @ViewBuilder mark: () -> some View) -> some View {
+        HStack(spacing: 6) {
+            mark().frame(width: 10)
+            Text(label)
+        }
+    }
+
+    private var effortWords: String {
+        let over = view.points.filter { $0.pain > view.cap }.count
+        return "Douleur à l’effort de chaque séance sur \(view.weeks.count) semaines, plafond \(Numbers.text(view.cap))"
+            + (over > 0 ? ", au-dessus du plafond \(over) fois" : "")
     }
 
     /// Days since the first Monday shown.
     private func offset(_ date: String) -> Double {
         guard let start = Day(view.start), let day = Day(date) else { return 0 }
         return day.date.timeIntervalSince(start.date) / 86_400
+    }
+}
+
+/// The axes both tracks share: the same days across, the same scale up, the levels named on
+/// the leading edge; the weeks named under the lower track only, which names only the ends of
+/// its scale.
+private struct PainAxes: ViewModifier {
+    let domain: PainDomain
+    let days: Double
+    let weeks: [Notebook.InjuryWeek]
+    let dates: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .chartXScale(domain: -0.5...(days + 0.5))
+            .chartYScale(domain: 0...domain.top)
+            .chartYAxis {
+                // The short lower track names and rules only the ends of its scale.
+                AxisMarks(position: .leading, values: dates ? [0, domain.top] : domain.ticks) { _ in
+                    AxisGridLine().foregroundStyle(Palette.grid)
+                    AxisValueLabel().foregroundStyle(Palette.muted)
+                }
+            }
+            .chartXAxis {
+                if dates {
+                    AxisMarks(values: weeks.indices.map { Double(7 * $0) + 3 }) { value in
+                        AxisValueLabel {
+                            if let middle = value.as(Double.self), weeks.indices.contains(Int(middle) / 7) {
+                                Text(weekLabel(weeks[Int(middle) / 7].week)).foregroundStyle(Palette.muted)
+                            }
+                        }
+                    }
+                } else {
+                    AxisMarks(values: [Double]()) { _ in }
+                }
+            }
     }
 }
 

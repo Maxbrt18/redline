@@ -1,103 +1,492 @@
 import RedlineKit
 import SwiftUI
 
-/// Today under its head: the question of the moment, those left, what waits for the athlete,
-/// the coach's note, the rest of the day, the week as a strip, and the landmarks as tiles.
-/// Each section is a white surface under a quiet title.
+/// Today's immediate question and sessions precede earlier questions and weekly links.
 struct TodayContent: View {
     let today: Notebook.TodayView
-    let layout: TodayLayout
-    let openTab: (NotebookTab) -> Void
-    @State private var readingNote = false
+    let reading: TodayReading
+    let reveal: (String) -> Void
+    /// What is being answered, by question: a draft outlives a folded row and a reload.
+    @State private var drafts = AskDrafts()
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.section) {
-            if ["awaiting", "stale"].contains(today.plan.status) {
-                Label(today.plan.message, systemImage: "hourglass")
-                    .textRole(.secondary)
-                    .foregroundStyle(Palette.muted)
+            if let ask = reading.current.first {
+                CurrentAsk(ask: ask, today: today, reading: reading, sender: drafts.sender(ask.id))
             }
-            if let ask = layout.asks.first {
-                AskSection(ask: ask, kicker: layout.kicker(ask), aside: layout.aside(ask, today: today.date),
-                           targets: layout.item?.targets)
+            if !reading.others.isEmpty || !today.extra.isEmpty {
+                OtherSessions(today: today, items: reading.others)
             }
-            if layout.asks.count > 1 {
-                CardSection(title: "À remplir aussi") {
-                    VStack(spacing: Space.s) {
-                        ForEach(Array(layout.asks.dropFirst().enumerated()), id: \.offset) { _, ask in
-                            LeftAsk(ask: ask)
+            if case .off = reading.lead, !reading.next.isEmpty {
+                NextDay(items: reading.next, tomorrow: today.tomorrow.date)
+            }
+            if let proposal = today.todo.proposal {
+                ProposalSection(proposal: proposal)
+            }
+            ToComplete(today: today, asks: Array(reading.current.dropFirst()) + reading.earlier,
+                       drafts: drafts, reveal: reveal)
+                .padding(.top, Space.l - Space.section)
+            CoachLinks(today: today)
+            Landmarks(today: today)
+        }
+        .padding(.bottom, Space.l)
+    }
+}
+
+/// A day kept from an earlier read, shown read-only when today's cannot be read: its date
+/// and its sessions, with no question and no button.
+struct TodaySummary: View {
+    let today: Notebook.TodayView
+
+    var body: some View {
+        let items = today.sessions.filter { $0.kind != "rest" }
+        TitledSection(title: Day(today.date)?.spelled().capitalizedFirst ?? today.date) {
+            if items.isEmpty {
+                Text("Repos").textRole(.body).foregroundStyle(Palette.muted)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        if index > 0 { SessionDivider() }
+                        SessionLabel(family: item.family, name: item.displayName) {
+                            SessionMeasure(text: PlannedLine.measure(item), state: item.isDone ? .actual : .planned)
+                        } trailing: {
+                            SessionChevron(action: .none)
                         }
                     }
                 }
+                .surface()
             }
-            TodoSection(todo: today.todo, date: today.date)
-            if let note = layout.note {
-                CardSection(title: "Le mot du coach") {
-                    CoachNotePreview(note: note) { readingNote = true }
-                        .padding(Space.m)
-                        .surface()
-                }
-            }
-            AlsoToday(today: today, layout: layout)
-            CardSection(title: "Cette semaine") {
-                Button { openTab(.programme) } label: { WeekStrip(days: today.strip, totals: today.totals) }
-                    .buttonStyle(.plain)
-            }
-            LandmarkTiles(today: today)
-        }
-        .padding(.bottom, Space.l)
-        .sheet(isPresented: $readingNote) {
-            if let note = layout.note, let item = layout.item { CoachNoteSheet(title: item.title, note: note) }
         }
     }
 }
 
-/// What waits for the athlete besides the day, each item at its moment: a cycle proposal
-/// while it is open, the following week to prepare from Friday until it is written, the
-/// week's review until it has been opened.
-private struct TodoSection: View {
-    let todo: Notebook.TodayTodo
-    let date: String
-    @AppStorage("todo.readReview") private var readReview = ""
-    @State private var showingProposal = false
+// MARK: Questions
+
+/// The senders of Today's questions, by question id, kept by the screen.
+@Observable
+final class AskDrafts {
+    @ObservationIgnored private var senders: [String: AnswerSender] = [:]
+
+    func sender(_ id: String) -> AnswerSender {
+        if let sender = senders[id] { return sender }
+        let sender = AnswerSender()
+        senders[id] = sender
+        return sender
+    }
+}
+
+/// A question's controls, the same wherever Today shows it.
+private struct AskBody: View {
+    let ask: TodayReading.Ask
+    let today: Notebook.TodayView
+    let sender: AnswerSender
+
+    var body: some View {
+        Group {
+            switch ask {
+            case .morning(let wakes, let daily): MorningCard(wakes: wakes, daily: daily, kept: sender)
+            case .cells(let cells): DebriefCard(ask: cells, targets: targets(of: cells), kept: sender)
+            case .heart(let heart): HeartCard(ask: heart, kept: sender)
+            case .match(let match): MatchCard(ask: match, kept: sender)
+            }
+        }
+        .foregroundStyle(Palette.ink)
+        .environment(\.askInCard, true)
+    }
+
+    /// The planned limits of the session this debrief is about, and of no other.
+    private func targets(of cells: Notebook.CellsAsk) -> Notebook.Targets? {
+        today.sessions.first { $0.runFact.map { "cell:\($0.observationId)" } == cells.id }?.targets
+    }
+}
+
+/// The question of the moment, open on its card. A debrief of the run that leads the page
+/// belongs to it and needs no title; another question says what it is about.
+private struct CurrentAsk: View {
+    let ask: TodayReading.Ask
+    let today: Notebook.TodayView
+    let reading: TodayReading
+    let sender: AnswerSender
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.heading) {
+            if let title { SectionTitle(text: title, gap: 0) }
+            AskBody(ask: ask, today: today, sender: sender)
+                .padding(Space.m)
+                .surface()
+        }
+    }
+
+    private var title: String? {
+        switch ask {
+        case .morning: return "Ce matin"
+        case .match: return "À rattacher"
+        case .cells(let cells):
+            if cells.id == reading.lead.fact.map({ "cell:\($0.observationId)" }) { return nil }
+            return AskWords.title(of: ask, today: today.date)
+        case .heart:
+            if reading.lead.fact != nil { return nil }
+            return AskWords.title(of: ask, today: today.date)
+        }
+    }
+}
+
+/// How a folded question names what it is about: the session and its day, then what is
+/// left to say.
+private enum AskWords {
+    static func title(of ask: TodayReading.Ask, today: String) -> String {
+        switch ask {
+        case .morning: return "Ce matin"
+        case .cells(let cells): return "\(SessionWords.name(kind: cells.kind)) \(of(cells.date, today: today))"
+        case .heart(let heart): return "Cœur, sortie \(of(heart.date, today: today))"
+        case .match(let match): return "Activité \(of(match.date, today: today))"
+        }
+    }
+
+    static func day(_ date: String, today: String) -> String {
+        if date == today { return "Aujourd’hui" }
+        return Day(date)?.spelled().capitalizedFirst ?? date
+    }
+
+    /// « du mercredi 7 », « d’aujourd’hui ».
+    private static func of(_ date: String, today: String) -> String {
+        date == today ? "d’aujourd’hui" : "du \(Day(date)?.weekdayAndNumber ?? date)"
+    }
+}
+
+/// A question left for later: its session and day on one line, folded; unfolded, its own
+/// controls under it, in the same group.
+private struct AskRow: View {
+    let ask: TodayReading.Ask
+    let today: Notebook.TodayView
+    let sender: AnswerSender
+    @Binding var open: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.24, extraBounce: 0)) { open.toggle() }
+            } label: {
+                header
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(open ? "Déplié" : "Replié")
+            .accessibilityHint(open ? "Replie la question" : "Déplie la question")
+            if open {
+                AskBody(ask: ask, today: today, sender: sender)
+                    .padding([.horizontal, .bottom], Space.m)
+                    .transition(.opacity)
+            }
+        }
+    }
+
+    @ViewBuilder private var header: some View {
+        let action = SessionChevron.Action.unfolds(open: open)
+        switch ask {
+        case .cells(let cells):
+            let count = cells.fields.count
+            let date = AskWords.day(cells.date, today: today.date)
+            // Once open, the question shows its own rank in the original set.
+            let detail = !open && count > 0 ? "\(date), \(count) question\(count > 1 ? "s" : "")" : date
+            TodoLine(symbol: Family(kind: cells.kind).symbol, title: SessionWords.name(kind: cells.kind),
+                     detail: detail, measure: cells.km.map(SessionWords.km) ?? cells.durationMin.map(SessionWords.minutes),
+                     chevron: action)
+        case .heart(let heart):
+            TodoLine(symbol: "heart", title: "Fréquence cardiaque", detail: AskWords.day(heart.date, today: today.date),
+                     measure: "\(heart.hr) bpm", chevron: action)
+        case .match(let match):
+            TodoLine(symbol: "link", title: "Rattacher une activité",
+                     detail: "\(AskWords.day(match.date, today: today.date)), \(match.summary)", chevron: action)
+        case .morning(let wakes, let daily):
+            let parts = [wakes.isEmpty ? nil : "Traces au réveil", daily == nil ? nil : "sommeil et charge de vie"]
+            TodoLine(symbol: "sunrise", title: "Ce matin",
+                     detail: parts.compactMap { $0 }.joined(separator: ", ").capitalizedFirst, chevron: action)
+        }
+    }
+}
+
+// MARK: The day's other sessions
+
+/// A guided session has its own action. Other sessions and extra activities share a surface.
+private struct OtherSessions: View {
+    let today: Notebook.TodayView
+    let items: [Notebook.SessionItem]
+
+    var body: some View {
+        let guidedID = today.guidedStrengthID
+        let guided = items.first { $0.id == guidedID }
+        let rows = items.filter { $0.id != guided?.id }
+        VStack(spacing: Space.s) {
+            if !rows.isEmpty || !today.extra.isEmpty { group(rows) }
+            if let guided { StrengthCard(item: guided, today: today) }
+        }
+    }
+
+    private func group(_ rows: [Notebook.SessionItem]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
+                if index > 0 { SessionDivider() }
+                if item.isStrength {
+                    StrengthCard(item: item, today: today)
+                } else {
+                    PlannedLine(item: item)
+                }
+            }
+            ForEach(Array(today.extra.enumerated()), id: \.element.observationId) { index, fact in
+                if index > 0 || !rows.isEmpty { SessionDivider() }
+                ExtraLine(fact: fact)
+            }
+        }
+        .surface()
+    }
+}
+
+/// A run of the day other than the one that leads: done, it opens its detail; planned, it
+/// reads its plan; called off, it says so.
+private struct PlannedLine: View {
+    let item: Notebook.SessionItem
+
+    var body: some View {
+        if let fact = item.runFact {
+            NavigationLink(value: SessionLink(id: fact.observationId, title: item.title.shortTitle)) { label(opens: true) }
+                .buttonStyle(.plain)
+                .accessibilityHint("Ouvre le détail")
+        } else {
+            label(opens: false)
+        }
+    }
+
+    private func label(opens: Bool) -> some View {
+        let crossings = item.runFact.map { WeekDayLines.crossing($0, item.targets) } ?? []
+        return SessionLabel(family: item.family, name: item.displayName, nameMuted: item.status == "cancelled") {
+            SessionMeasure(text: Self.measure(item),
+                           state: item.isDone ? .actual : item.status == "cancelled" ? .skipped : .planned)
+        } remarks: {
+            VStack(alignment: .leading, spacing: 2) {
+                if !crossings.isEmpty {
+                    Label(crossings.joined(separator: ", "), systemImage: "arrow.up.right")
+                        .font(TextRole.caption.font.weight(.semibold))
+                        .foregroundStyle(Palette.over)
+                }
+                if item.status == "held" {
+                    Text("en attente d’une réponse dans Messenger").textRole(.caption).foregroundStyle(Palette.muted)
+                }
+            }
+        } trailing: {
+            SessionChevron(action: opens ? .opens : .none)
+        } below: {
+            EmptyView()
+        }
+    }
+
+    /// The session's measure on its line: what was done, else what is planned.
+    static func measure(_ item: Notebook.SessionItem) -> String {
+        if let fact = item.runFact {
+            return fact.km.map(SessionWords.km) ?? fact.durationMin.map(SessionWords.minutes) ?? "fait"
+        }
+        if item.isDone { return item.strengthFact?.durationMin.map(SessionWords.minutes) ?? "fait" }
+        if item.status == "cancelled" { return "sauté" }
+        return SessionWords.plan(item.plannedValue)
+    }
+}
+
+/// What was done off the programme today, which opens its detail.
+private struct ExtraLine: View {
+    let fact: Notebook.UnplannedFact
+
+    var body: some View {
+        let name = SessionWords.name(kind: fact.kind)
+        NavigationLink(value: SessionLink(id: fact.observationId, title: name)) {
+            SessionLabel(family: Family(kind: fact.kind), name: "\(name), hors programme") {
+                SessionMeasure(text: fact.km.map(SessionWords.km) ?? fact.durationMin.map(SessionWords.minutes) ?? "fait",
+                               state: .actual)
+            } trailing: {
+                SessionChevron(action: .opens)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Ouvre le détail")
+    }
+}
+
+/// After a day off, the earliest day that holds training, and everything planned that day
+/// in one group. Nothing launches early and nothing opens: the lines have no chevron.
+private struct NextDay: View {
+    let items: [Notebook.SessionItem]
+    let tomorrow: String
+
+    var body: some View {
+        let date = items.first?.date ?? tomorrow
+        let day = Day(date)
+        let when = date == tomorrow
+            ? "Demain, \(day?.weekdayAndNumber ?? date)"
+            : (day?.spelled().capitalizedFirst ?? date)
+        TitledSection(title: items.count > 1 ? "Prochaines séances" : "Prochaine séance", meta: when) {
+            VStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    if index > 0 { SessionDivider() }
+                    SessionLabel(family: item.family, name: item.displayName) {
+                        if !item.plannedValue.isEmpty { SessionMeasure(text: SessionWords.plan(item.plannedValue), state: .next) }
+                    } remarks: {
+                        if let words = remark(item) { Text(words).textRole(.caption).foregroundStyle(Palette.muted) }
+                    } trailing: {
+                        SessionChevron(action: .none)
+                    } below: {
+                        EmptyView()
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .surface()
+        }
+    }
+
+    private func remark(_ item: Notebook.SessionItem) -> String? {
+        if item.status == "held" { return "en attente d’une réponse dans Messenger" }
+        let time = item.startTime.flatMap(Numbers.clock).map { "à \($0)" }
+        let words = [time, item.location].compactMap { $0 }.joined(separator: ", ")
+        return words.isEmpty ? nil : words.capitalizedFirst
+    }
+}
+
+// MARK: What is left to do
+
+/// Questions and links use the same symbol column and action slot as the day's sessions.
+private struct TodoLine: View {
+    let symbol: String
+    let title: String
+    let detail: String
+    var measure: String?
+    var chevron = SessionChevron.Action.opens
+    @ScaledMetric(relativeTo: .footnote) private var side = SessionMetrics.badge
+
+    var body: some View {
+        HStack(spacing: Space.xs) {
+            Image(systemName: symbol)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Palette.muted)
+                .frame(width: side)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                    Text(title).textRole(.body).fontWeight(.semibold).foregroundStyle(Palette.ink)
+                    if let measure {
+                        Spacer(minLength: 0)
+                        SessionMeasure(text: measure, state: .actual).fixedSize()
+                    }
+                }
+                Text(detail).textRole(.caption).foregroundStyle(Palette.muted)
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            SessionChevron(action: chevron)
+        }
+        .padding(.horizontal, SessionMetrics.inset)
+        .padding(.vertical, Space.s)
+        .frame(minHeight: 56)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The line between two things to do, from their words.
+private struct TodoDivider: View {
+    @Environment(\.displayScale) private var scale
+
+    var body: some View {
+        Rectangle().fill(Palette.grid).frame(height: 1 / scale)
+            .padding(.leading, Space.m)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A cycle the coach proposes, apart from the reminders: a decision, opened in a sheet.
+private struct ProposalSection: View {
+    let proposal: Notebook.PlanProposalSummary
+    @State private var showing = false
     @Environment(\.notebook) private var session
     @Environment(\.reloadScreen) private var reload
 
     var body: some View {
-        let prepare = todo.nextWeek.flatMap { week in Self.weekEnd(date) ? week : nil }
-        let review = todo.review.flatMap { $0.id == readReview ? nil : $0 }
-        if prepare != nil || review != nil || todo.proposal != nil {
-            CardSection(title: "À faire") {
-                VStack(spacing: Space.s) {
-                    if let proposal = todo.proposal {
-                        Button { showingProposal = true } label: {
-                            TodoRow(title: "Proposition du coach",
-                                    detail: (proposal.race.map { "Préparation, \($0.name)" } ?? "Préparation")
-                                        + ", \(proposal.weeks) semaines à partir du \(PlanWords.day(proposal.startsOn))")
-                        }
-                        .buttonStyle(.plain)
+        TitledSection(title: "Proposition du coach") {
+            Button { showing = true } label: {
+                TodoLine(symbol: "calendar", title: proposal.race.map { "Préparation, \($0.name)" } ?? "Préparation",
+                         detail: "\(proposal.weeks) semaines à partir du \(PlanWords.day(proposal.startsOn))")
+            }
+            .buttonStyle(.plain)
+            .surface()
+        }
+        .sheet(isPresented: $showing) {
+            if let session { ProposalSheet(session: session) { await reload() } }
+        }
+    }
+}
+
+/// Only questions go here. Each disclosure keeps its own draft across a refresh.
+private struct ToComplete: View {
+    let today: Notebook.TodayView
+    let asks: [TodayReading.Ask]
+    let drafts: AskDrafts
+    let reveal: (String) -> Void
+    @State private var open: Set<String> = []
+
+    var body: some View {
+        if !asks.isEmpty {
+            TitledSection(title: "À compléter") {
+                VStack(spacing: 0) {
+                    ForEach(Array(asks.enumerated()), id: \.element.id) { index, ask in
+                        if index > 0 { SessionDivider() }
+                        AskRow(ask: ask, today: today, sender: drafts.sender(ask.id), open: Binding(
+                            get: { open.contains(ask.id) },
+                            set: { if $0 { open.insert(ask.id) } else { open.remove(ask.id) } }
+                        ))
+                        .id(ask.id)
                     }
+                }
+                .surface()
+                .onChange(of: open) { previous, current in
+                    if let id = current.subtracting(previous).first { reveal(id) }
+                }
+            }
+        }
+    }
+}
+
+/// Both weekly actions navigate. Neither belongs to the queue of unanswered questions.
+private struct CoachLinks: View {
+    let today: Notebook.TodayView
+    @AppStorage("todo.readReview") private var readReview = ""
+
+    var body: some View {
+        let prepare = Self.weekEnd(today.date) ? today.todo.nextWeek : nil
+        let review = today.todo.review.flatMap { $0.id == readReview ? nil : $0 }
+        if prepare != nil || review != nil {
+            TitledSection(title: "Avec le coach") {
+                VStack(spacing: 0) {
                     if let prepare {
                         NavigationLink(value: ReorganizeLink(week: prepare)) {
-                            TodoRow(title: "Préparer la semaine \(Int(prepare.suffix(2)) ?? 0)",
-                                    detail: "Dis au coach comment se présentent tes jours")
+                            TodoLine(symbol: "calendar", title: "Préparer la semaine", detail: period(prepare))
                         }
-                        .buttonStyle(.plain)
                     }
                     if let review {
-                        let title = "Bilan de la semaine \(Int(review.period.suffix(2)) ?? 0)"
+                        if prepare != nil { SessionDivider() }
+                        let title = Day.weekNumber(of: review.period).map { "Bilan de la semaine \($0)" } ?? "Bilan du coach"
                         NavigationLink(value: EntryLink(id: review.id, title: title)) {
-                            TodoRow(title: title, detail: "Ton coach a écrit le bilan")
+                            TodoLine(symbol: "doc.text", title: "Lire le bilan", detail: period(review.period))
                         }
-                        .buttonStyle(.plain)
                         .simultaneousGesture(TapGesture().onEnded { readReview = review.id })
                     }
                 }
-            }
-            .sheet(isPresented: $showingProposal) {
-                if let session { ProposalSheet(session: session) { await reload() } }
+                .buttonStyle(.plain)
+                .surface()
             }
         }
+    }
+
+    private func period(_ week: String) -> String {
+        guard let monday = Day.monday(of: week), let reference = Day(today.date) else { return week }
+        return "Du \(weekDates(monday: monday, reference: reference))"
     }
 
     /// Friday to Sunday: the days the following week is prepared.
@@ -109,343 +498,81 @@ private struct TodoSection: View {
     }
 }
 
-/// One thing to do: its words, a chevron.
-private struct TodoRow: View {
-    let title: String
-    let detail: String
-
-    var body: some View {
-        HStack(spacing: Space.s) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).textRole(.body).fontWeight(.semibold)
-                Text(detail).textRole(.secondary).foregroundStyle(Palette.muted)
-            }
-            .multilineTextAlignment(.leading)
-            Spacer(minLength: Space.xs)
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.faint)
-        }
-        .padding(Space.m)
-        .surface()
-        .contentShape(.rect)
-    }
-}
-
-/// A section of Today: a quiet title above a white surface.
-struct CardSection<Content: View>: View {
-    let title: String
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.xs) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Palette.muted)
-                .padding(.leading, Space.xxs)
-                .accessibilityAddTraits(.isHeader)
-            content
-        }
-    }
-}
-
-extension View {
-    /// A white surface on the paper.
-    func surface() -> some View {
-        frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.card, in: .rect(cornerRadius: Radius.card))
-    }
-}
-
-/// A question left after the card's, in its own surface.
-private struct LeftAsk: View {
-    let ask: TodayLayout.Ask
-
-    var body: some View {
-        Group {
-            switch ask {
-            case .morning(let wakes, let daily): MorningCard(wakes: wakes, daily: daily)
-            case .cells(let cells): DebriefCard(ask: cells)
-            case .heart(let hr): HeartCard(ask: hr)
-            case .match(let match): MatchCard(ask: match)
-            }
-        }
-        .environment(\.askInCard, true)
-        .padding(Space.m)
-        .surface()
-    }
-}
-
-// MARK: The coach's note
-
-/// The coach's note in two lines, and the way to the whole of it.
-struct CoachNotePreview: View {
-    let note: String
-    let open: () -> Void
-
-    var body: some View {
-        Button(action: open) {
-            VStack(alignment: .leading, spacing: Space.xxs) {
-                Text(note)
-                    .textRole(.body)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .foregroundStyle(Palette.ink)
-                Text("Lire la suite").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.accent)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Ouvre le mot du coach en entier")
-    }
-}
-
-/// The coach's note in full, in a sheet over Today.
-struct CoachNoteSheet: View {
-    let title: String
-    let note: String
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Space.m) {
-                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.muted)
-                    Text(note).textRole(.body).lineSpacing(4).textSelection(.enabled)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(Space.gutter)
-            }
-            .background(Palette.bg)
-            .navigationTitle("Le mot du coach")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { Button(role: .close) { dismiss() } }
-            }
-        }
-        .presentationDetents([.medium, .large])
-    }
-}
-
-// MARK: The rest of the day
-
-/// What else the day holds besides the card's session: the strength session, a second run,
-/// what was done off the program.
-private struct AlsoToday: View {
-    let today: Notebook.TodayView
-    let layout: TodayLayout
-
-    var body: some View {
-        let items = today.sessions.filter { $0.kind != "rest" && $0.id != layout.item?.id }
-        let runs = items.filter { !$0.isStrength }
-        let strength = items.first { $0.isStrength }
-        if strength != nil || !runs.isEmpty || !today.extra.isEmpty {
-            CardSection(title: layout.item == nil && layout.asks.isEmpty ? "Aujourd’hui" : "Aussi aujourd’hui") {
-                VStack(spacing: Space.s) {
-                    if let strength { StrengthCard(item: strength, offer: today.strength) }
-                    ForEach(runs, id: \.id) { run in RunRow(title: run.title, fact: run.runFact, planned: run.plannedValue) }
-                    ForEach(today.extra, id: \.observationId) { fact in
-                        RunRow(title: "\(Notebook.kindName(fact.kind)) hors programme", fact: Notebook.Fact(unplanned: fact),
-                               planned: "", family: Family(kind: fact.kind))
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// A run of the day other than the card's: its title, and its distance once done, which
-/// leads to its detail.
-private struct RunRow: View {
-    let title: String
-    let fact: Notebook.Fact?
-    let planned: String
-    var family = Family.run
-
-    var body: some View {
-        let row = HStack(spacing: Space.s) {
-            IconTile(symbol: family.symbol, done: fact != nil)
-            Text(title).textRole(.body).fontWeight(.semibold).lineLimit(2)
-            Spacer(minLength: Space.xs)
-            Text(fact.flatMap { fact in fact.km.map { "\(Numbers.text($0)) km" } ?? fact.durationMin.map { "\($0) min" } } ?? planned).textRole(.secondary).foregroundStyle(Palette.muted)
-            if fact != nil {
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.faint)
-            }
-        }
-        .padding(Space.m)
-        .surface()
-        if let fact {
-            NavigationLink(value: SessionLink(id: fact.observationId, title: title.shortTitle)) { row }
-                .buttonStyle(.plain)
-        } else {
-            row
-        }
-    }
-}
-
-/// A square that names what a row is about: its symbol on the frame of what is planned, or
-/// a check on the ink once it is done.
-struct IconTile: View {
-    let symbol: String
-    var done = false
-    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 44
-
-    var body: some View {
-        Image(systemName: done ? "checkmark" : symbol)
-            .font(.body.weight(done ? .bold : .regular))
-            .foregroundStyle(done ? Palette.bg : Palette.ink)
-            .frame(width: side, height: side)
-            .background(done ? Palette.ink : Palette.ghost, in: .rect(cornerRadius: Radius.surface))
-            .accessibilityHidden(true)
-    }
-}
-
-// MARK: The week
-
-/// The week in seven boxes: a run done in ink with its distance, today in the red line,
-/// what is planned framed in dashes, a day off as a short rule. Under them, the distance
-/// done against the week's target.
-private struct WeekStrip: View {
-    let days: [Notebook.StripDay]
-    let totals: Notebook.Totals
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.m) {
-            HStack(spacing: Space.xxs) {
-                ForEach(days, id: \.date) { day in
-                    VStack(spacing: Space.xs) {
-                        Text(day.letter)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(day.today ? Palette.accent : Palette.muted)
-                        box(day)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            }
-            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-            .accessibilityHidden(true)
-            HStack(spacing: Space.s) {
-                ProgressView(value: min(totals.kmDone, totals.kmTarget ?? totals.kmDone), total: max(totals.kmTarget ?? 1, 0.1))
-                    .tint(Palette.ink)
-                Text("\(Text(Numbers.text(totals.kmDone)).fontWeight(.bold)) / \(totals.kmTarget.map { Numbers.text($0) } ?? "–") km")
-                    .textRole(.secondary)
-                    .monospacedDigit()
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.faint)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(accessibility)
-        }
-        .padding(Space.m)
-        .surface()
-    }
-
-    private var accessibility: String {
-        let target = totals.kmTarget.map { " sur \(Numbers.text($0))" } ?? ""
-        return "Cette semaine, \(Numbers.text(totals.kmDone)) km\(target), \(totals.runsDone) sortie\(totals.runsDone > 1 ? "s" : "") sur \(totals.runsPlanned)"
-    }
-
-    @ViewBuilder private func box(_ day: Notebook.StripDay) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.mark * 2)
-        let label = Self.label(day)
-        if let done = day.doneKm, done > 0 {
-            boxText(Numbers.text(done)).foregroundStyle(Palette.bg).background(Palette.ink, in: shape)
-        } else if day.today, !label.isEmpty {
-            boxText(label).foregroundStyle(Palette.bg).background(Palette.accent, in: shape)
-        } else if !label.isEmpty {
-            boxText(label).foregroundStyle(Palette.ink)
-                .overlay(shape.strokeBorder(Palette.faint, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])))
-        } else {
-            Capsule().fill(Palette.ghost).frame(width: 10, height: 2).frame(maxWidth: .infinity, minHeight: 30)
-        }
-    }
-
-    private func boxText(_ text: String) -> some View {
-        Text(text)
-            .font(.figure(16, weight: .bold, relativeTo: .footnote))
-            .monospacedDigit()
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .padding(.horizontal, 2)
-            .frame(maxWidth: .infinity, minHeight: 30)
-    }
-
-    private static func label(_ day: Notebook.StripDay) -> String {
-        if let planned = day.plannedKm { return Numbers.text(planned) }
-        return day.plannedLabel?.replacingOccurrences(of: "≤", with: "") ?? ""
-    }
-}
-
 // MARK: The landmarks
 
-/// The landmarks as tiles: each watched zone against its ceiling, then the race. Each
-/// leads to its screen.
-private struct LandmarkTiles: View {
+/// The watched zones against their ceiling, then the race: one group, one line each, each
+/// opening its screen.
+private struct Landmarks: View {
     let today: Notebook.TodayView
 
     var body: some View {
         if !today.pain.zones.isEmpty || today.race != nil {
-            CardSection(title: "Repères") {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: Space.s), GridItem(.flexible(), spacing: Space.s)],
-                          spacing: Space.s) {
-                    ForEach(today.pain.zones, id: \.zone) { zone in
+            TitledSection(title: "Repères") {
+                VStack(spacing: 0) {
+                    ForEach(Array(today.pain.zones.enumerated()), id: \.element.zone) { index, zone in
+                        if index > 0 { TodoDivider() }
                         NavigationLink(value: PainLink(zone: zone.zone, label: zone.label)) { pain(zone) }
                             .buttonStyle(.plain)
                     }
                     if let race = today.race {
+                        if !today.pain.zones.isEmpty { TodoDivider() }
                         NavigationLink(value: RaceLink()) { self.race(race) }
                             .buttonStyle(.plain)
                     }
                 }
+                .surface()
             }
         }
     }
 
     private func pain(_ zone: Notebook.PainTrendZone) -> some View {
         let peak = zone.weeks.last?.peak
-        let over = (peak ?? 0) > today.pain.cap
-        return Tile(label: zone.label,
-                    figure: peak.map { Numbers.text($0) } ?? "–", unit: peak == nil ? nil : "/10 au pic",
-                    words: peak == nil ? "rien noté cette semaine" : "plafond \(Numbers.text(today.pain.cap))",
-                    crossed: over)
+        let crossed = peak.map { $0 > today.pain.cap } ?? false
+        return LandmarkLine(title: zone.label,
+                            detail: peak == nil ? "Rien noté cette semaine" : "Pic de la semaine, plafond \(Numbers.text(today.pain.cap))",
+                            value: peak.map { Numbers.text($0) }, crossed: crossed)
     }
 
     private func race(_ race: Notebook.Race) -> some View {
         let date = Day(race.date)?.spelled(weekday: false)
-        let words = [race.distanceKm.map { "\(Numbers.text($0)) km" }, date.map { "le \($0)" }].compactMap { $0 }.joined(separator: ", ")
-        return Tile(label: race.name, figure: "J-\(race.days)", unit: nil, words: words,
-                    colour: Countdown.colour(days: race.days))
+        let words = [race.distanceKm.map(SessionWords.km), date.map { "le \($0)" }].compactMap { $0 }.joined(separator: ", ")
+        return LandmarkLine(title: race.name, detail: words.capitalizedFirst, value: "J-\(race.days)",
+                            colour: Countdown.colour(days: race.days))
     }
 }
 
-/// One landmark: its name, its figure, a few words. A figure past its limit follows the
-/// symbol that says so, in the colour of a crossing.
-private struct Tile: View {
-    let label: String
-    let figure: String
-    let unit: String?
-    let words: String
+/// A landmark's line: its name and what its figure is, the figure, a chevron. A figure past
+/// its ceiling follows the symbol that says so, in the colour of a crossing.
+private struct LandmarkLine: View {
+    let title: String
+    let detail: String
+    let value: String?
     var crossed = false
     var colour = Palette.ink
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.xxs) {
-            HStack {
-                Text(label).font(.footnote.weight(.semibold)).foregroundStyle(Palette.muted).lineLimit(1)
-                Spacer(minLength: Space.xxs)
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.faint)
+        HStack(spacing: Space.s) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).textRole(.body).fontWeight(.semibold).foregroundStyle(Palette.ink)
+                Text(detail).textRole(.secondary).foregroundStyle(Palette.muted)
             }
-            HStack(alignment: .lastTextBaseline, spacing: Space.xxs) {
-                if crossed {
-                    Image(systemName: "arrow.up.right").font(.title3.weight(.bold)).foregroundStyle(Palette.over)
-                        .accessibilityLabel("au-dessus du plafond")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let value {
+                HStack(alignment: .firstTextBaseline, spacing: Space.xxs) {
+                    if crossed {
+                        Image(systemName: "arrow.up.right").font(.footnote.weight(.bold))
+                            .accessibilityLabel("au-dessus du plafond")
+                    }
+                    Text(value).figure(.medium)
                 }
-                Text(figure).figure(.large).foregroundStyle(crossed ? Palette.over : colour)
-                if let unit { Text(unit).textRole(.caption).foregroundStyle(Palette.muted) }
+                .foregroundStyle(crossed ? Palette.over : colour)
             }
-            Text(words).textRole(.caption).foregroundStyle(Palette.muted).lineLimit(2)
+            SessionChevron(action: .opens)
         }
-        .padding(Space.m)
-        .frame(maxHeight: .infinity, alignment: .topLeading)
-        .surface()
+        .padding(.horizontal, Space.m)
+        .padding(.vertical, Space.s)
+        .frame(minHeight: 56)
+        .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
 }

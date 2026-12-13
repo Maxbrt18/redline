@@ -199,21 +199,27 @@ struct StrengthScreen: View {
             ContentUnavailableView(title, systemImage: "exclamationmark.triangle", description: Text(text).foregroundStyle(Palette.muted))
         case .running:
             if let run = model.run {
-                let title = LocalizedStringKey(run.session.title)
+                let title = LocalizedStringKey(SessionWords.strengthTitle(run.session.title))
                 if run.needsOpening {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: Space.l) {
-                            VStack(alignment: .leading, spacing: Space.xxs) {
-                                PageTitle(title: title).opacity(titleInView ? 1 : 0)
-                                SessionHead(session: run.session)
+                    // The page fills the screen, so the dial takes the middle and the action
+                    // stays at the bottom; an open preparation scrolls the whole.
+                    GeometryReader { frame in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: Space.l) {
+                                VStack(alignment: .leading, spacing: Space.xxs) {
+                                    PageTitle(title: title).opacity(titleInView ? 1 : 0)
+                                    SessionHead(session: run.session)
+                                }
+                                Preparation(preparation: StrengthPreparation(run: run, previous: model.previous))
+                                Opening(model: model, run: run).frame(maxHeight: .infinity)
                             }
-                            Preparation(preparation: StrengthPreparation(run: run, previous: model.previous))
-                            Opening(model: model, run: run)
+                            .padding(.horizontal, Space.gutter)
+                            .padding(.bottom, Space.m)
+                            .frame(minHeight: frame.size.height, alignment: .top)
                         }
-                        .padding(.horizontal, Space.gutter)
-                        .padding(.bottom, Space.xl)
+                        .scrollBounceBehavior(.basedOnSize)
+                        .compactTitle(title, inView: $titleInView)
                     }
-                    .compactTitle(title, inView: $titleInView)
                 } else if run.progress.review {
                     ScrollView {
                         VStack(alignment: .leading, spacing: Space.xxs) {
@@ -283,7 +289,7 @@ private struct StrengthOverview: View {
                 .padding(.bottom, Space.xl)
             }
             .background(Palette.bg)
-            .navigationTitle(run.session.title)
+            .navigationTitle(SessionWords.strengthTitle(run.session.title))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(role: .close) { dismiss() } } }
         }
@@ -418,29 +424,115 @@ private struct Preparation: View {
 }
 
 /// The pain right now, before starting: what arms the guardrail, and what makes the
-/// reading at the end comparable. Skippable, like everything here.
+/// reading at the end comparable. Each guarded zone is a dial counted like a reps set,
+/// nothing set in advance; the guardrail's threshold is the long tick, and a reading above
+/// it turns red with the coach's word before the session starts. Skippable, like
+/// everything here.
 private struct Opening: View {
     let model: StrengthModel
     let run: StrengthRun
+    /// The readings set on the dials, by zone, until the session starts.
+    @State private var pains: [String: Int] = [:]
+    /// Where the drag in progress started, so a drag continues from the reading it found.
+    @State private var dragStart: Int?
+
+    private var zones: [Notebook.WatchedZone] { run.gateZones }
+    private var limit: Int? { run.session.gate?.painMax }
+
+    private func over(_ value: Int?) -> Bool {
+        guard let value, let limit else { return false }
+        return value > limit
+    }
 
     var body: some View {
-        let zones = run.gateZones
-        VStack(alignment: .leading, spacing: 14) {
-            Text("La douleur, là, avant de commencer").font(.title3.weight(.semibold))
+        let complete = zones.allSatisfy { pains[$0.zone] != nil }
+        VStack(alignment: .leading, spacing: 0) {
+            Text("La douleur, là, avant de commencer").textRole(.heading)
             Text("0 : rien du tout. 10 : ça fait mal en marchant. Le chiffre de la fin s’y compare.")
-                .font(.subheadline).foregroundStyle(Palette.muted)
-            ForEach(zones, id: \.zone) { zone in
-                if zones.count > 1 { Text(zone.label).font(.subheadline.weight(.semibold)) }
-                ScoreScale(value: run.pain(zone.zone, .before)) { value in
-                    model.update { $0.answerOpening(zone: zone.zone, pain: value) }
+                .textRole(.secondary).foregroundStyle(Palette.muted)
+                .padding(.top, Space.xxs)
+            HStack(alignment: .center, spacing: Space.l) {
+                ForEach(Array(zones.enumerated()), id: \.element.zone) { index, zone in
+                    dial(zone, leading: zones.count != 2 || index == 0)
                 }
             }
-            Button("Je passe") { model.update { $0.skipOpening() } }
-                .buttonStyle(.bordered)
-                .tint(Palette.ink)
+            .frame(maxHeight: .infinity)
+            .padding(.vertical, Space.l)
+            // The coach's word keeps its room, so the action never moves.
+            if let say = run.session.gate?.say {
+                Label(say, systemImage: "exclamationmark.shield")
+                    .font(TextRole.caption.font.weight(.semibold))
+                    .foregroundStyle(Palette.accent)
+                    .lineLimit(2)
+                    .opacity(zones.contains { over(pains[$0.zone]) } ? 1 : 0)
+                    .padding(.bottom, Space.s)
+            }
+            VStack(spacing: Space.s) {
+                Button("Commencer sans noter") { model.update { $0.skipOpening() } }
+                    .textRole(.secondary).fontWeight(.semibold)
+                    .tint(Palette.ink)
+                    .buttonStyle(.borderless)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                if complete {
+                    Button {
+                        let readings = pains
+                        model.update { run in
+                            for zone in run.gateZones { run.answerOpening(zone: zone.zone, pain: readings[zone.zone]) }
+                        }
+                    } label: {
+                        StrengthActionLabel(title: "Commencer").foregroundStyle(Palette.bg)
+                    }
+                    .buttonStyle(.glassProminent)
+                } else {
+                    Button {} label: {
+                        StrengthActionLabel(title: zones.count > 1 ? "Glisse chaque chiffre" : "Glisse le chiffre")
+                            .foregroundStyle(Palette.faint)
+                    }
+                    .buttonStyle(.glass)
+                    .disabled(true)
+                }
+            }
+            .controlSize(.extraLarge)
         }
-        .padding(Space.m)
-        .background(Palette.panel, in: .rect(cornerRadius: Radius.surface))
+    }
+
+    /// One zone's dial: the whole column takes the drag, the first touch lands on 0.
+    private func dial(_ zone: Notebook.WatchedZone, leading: Bool) -> some View {
+        let value = pains[zone.zone]
+        let scale = StrengthRun.scores
+        let tint = over(value) ? Palette.accent : Palette.ink
+        return VStack(alignment: leading ? .leading : .trailing, spacing: Space.xs) {
+            if zones.count > 1 { Text(zone.label).textRole(.secondary).fontWeight(.semibold) }
+            CountDial(scale: scale, bounds: scale, count: value, leading: leading,
+                      marked: Set([limit].compactMap { $0 }), mark: tint, figure: tint)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: leading ? .leading : .trailing)
+        .contentShape(.rect)
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { drag in
+                    let start = dragStart ?? value ?? scale.lowerBound
+                    dragStart = start
+                    pains[zone.zone] = StrengthDial.count(from: start, dragged: drag.translation.height, within: scale)
+                }
+                .onEnded { _ in dragStart = nil }
+        )
+        .sensoryFeedback(trigger: value) { old, new in
+            guard new != nil else { return nil }
+            guard let limit else { return .selection }
+            return StrengthDial.crossesEdge(from: old, to: new, range: scale.lowerBound...limit) ? .impact(weight: .medium) : .selection
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(zones.count > 1 ? "\(zone.label), douleur avant de commencer" : "Douleur avant de commencer")
+        .accessibilityValue(value.map { "\($0) sur 10" } ?? "à régler, de 0 à 10")
+        .accessibilityAdjustableAction { direction in
+            let start = value ?? scale.lowerBound
+            switch direction {
+            case .increment: pains[zone.zone] = value == nil ? start : min(scale.upperBound, start + 1)
+            case .decrement: pains[zone.zone] = value == nil ? start : max(scale.lowerBound, start - 1)
+            @unknown default: break
+            }
+        }
     }
 }
 
