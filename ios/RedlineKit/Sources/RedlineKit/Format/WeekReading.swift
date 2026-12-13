@@ -15,7 +15,7 @@ extension Day {
         return monday.isoWeek == label ? monday : nil
     }
 
-    /// The week's number in its year, from its label: 41 for `2026-W41`.
+    /// The week's number in its year, from its label: 41 for `2030-W41`.
     public static func weekNumber(of label: String) -> Int? {
         label.wholeMatch(of: /\d{4}-W(\d{2})/).flatMap { Int($0.1) }
     }
