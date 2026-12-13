@@ -204,7 +204,7 @@ enum CatalogueCompositions {
             VStack(alignment: .leading, spacing: Space.l) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .firstSession, spacing: Space.s) {
-                        DayIndex(date: "2026-10-05", today: false, training: false).firstSession(true)
+                        DayIndex(date: "2030-10-07", today: false, training: false).firstSession(true)
                         Text("Repos").textRole(.secondary).foregroundStyle(Palette.muted)
                             .padding(.leading, SessionMetrics.inset)
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -212,7 +212,7 @@ enum CatalogueCompositions {
                     }
                     .padding(.vertical, 4)
                     HStack(alignment: .firstSession, spacing: Space.s) {
-                        DayIndex(date: "2026-10-06", today: false, training: true).firstSession(true)
+                        DayIndex(date: "2030-10-08", today: false, training: true).firstSession(true)
                         NavigationLink {
                             Text("Endurance du mardi 6").navigationTitle("Séance")
                         } label: {
@@ -235,7 +235,7 @@ enum CatalogueCompositions {
                     }
                     .padding(.vertical, 6)
                     HStack(alignment: .firstSession, spacing: Space.s) {
-                        DayIndex(date: "2026-10-09", today: true, training: true).firstSession(true)
+                        DayIndex(date: "2030-10-11", today: true, training: true).firstSession(true)
                         VStack(alignment: .leading, spacing: 0) {
                             unfolding("ef", family: .run, title: "EF, permis accompagné", kind: "run", workout: "easy",
                                       plan: "≤55 min", detail: ["EF, permis accompagné", "RPE 2-3", "Tu choisis la durée."],
