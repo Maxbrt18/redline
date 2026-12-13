@@ -4,6 +4,8 @@ tests/ios_contract.py writes the Swift models, the payload fixtures and the roun
 from `redline.model.notebook_views`; a view changed without rewriting them fails here.
 """
 
+import re
+
 import ios_contract
 import ios_palette
 import pytest
@@ -83,3 +85,48 @@ def test_increase_contrast_raises_the_text_ranks_and_the_frame_of_a_control():
         assert _contrast(high["faint"][mode], card) >= 4.5
         assert _contrast(high["grid"][mode], card) >= 3
         assert _contrast(colours["data"][mode], high["ghost"][mode]) >= 3
+
+
+#: Every pair the app sets words on: (text, surface). Explanatory words stay in ink on a
+#: panel; red words sit on the paper or a card, never on a panel.
+TEXT_PAIRS = [
+    ("ink", "bg"), ("ink", "card"), ("ink", "panel"), ("muted", "bg"), ("muted", "card"),
+    ("muted", "panel"), ("accent", "card"), ("on-track", "track"), ("bg", "accent"),
+    ("bg", "ink"), ("on-done", "done"), ("on-done-alert", "done"),
+]
+
+
+@pytest.mark.parametrize(("text", "surface"), TEXT_PAIRS)
+def test_words_hold_4_5_to_1_on_their_surface_in_every_mode(text, surface):
+    colours, high = ios_palette.resolved(), ios_palette.raised()
+    for mode in (0, 1):
+        for palette in (colours, colours | high):
+            ratio = _contrast(palette[text][mode], palette[surface][mode])
+            assert ratio >= 4.5, (text, surface, mode, round(ratio, 2))
+
+
+@pytest.mark.parametrize("surface", ["bg", "card"])
+def test_a_mark_that_is_not_text_holds_3_to_1(surface):
+    colours = ios_palette.resolved()
+    for mode in (0, 1):
+        assert _contrast(colours["faint"][mode], colours[surface][mode]) >= 3, (surface, mode)
+
+
+def _zone_ramp():
+    source = (ios_palette.APP / "Design" / "ZoneShade.swift").read_text(encoding="utf-8")
+    match = re.search(r"static let ramp: \[Double\] = \[([0-9., ]+)\]", source)
+    assert match, "ZoneShade.ramp is not a literal list"
+    return [float(step) for step in match.group(1).split(",")]
+
+
+def test_a_zone_label_holds_4_5_to_1_on_its_shade():
+    colours, high = ios_palette.resolved(), ios_palette.raised()
+    ramp = _zone_ramp()
+    assert ramp == sorted(ramp) and len(ramp) == 4
+    for mode in (0, 1):
+        for palette in (colours, colours | high):
+            for zone, step in enumerate(ramp, start=1):
+                shade = ios_palette.mix(palette["data"][mode], palette["ghost"][mode], step)
+                label = palette["bg" if zone >= 3 else "ink"][mode]
+                ratio = _contrast(label, shade)
+                assert ratio >= 4.5, (zone, mode, round(ratio, 2))
