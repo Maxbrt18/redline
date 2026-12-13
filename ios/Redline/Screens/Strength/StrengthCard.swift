@@ -1,63 +1,47 @@
 import RedlineKit
 import SwiftUI
 
-/// Today's strength session in its surface: what it is and where it stands, the progress of
-/// a session this phone started, and the one button that opens it or resumes it. A done
-/// session keeps its line with a check; a closed one says why.
+/// A ready session is one launch target. A completed session keeps its report link,
+/// and a closed offer shows the reason where the action would otherwise be.
 struct StrengthCard: View {
+    enum Placement { case lead, line }
+
     let item: Notebook.SessionItem
-    let offer: Notebook.StrengthOffer
+    let today: Notebook.TodayView
+    var placement = Placement.line
     @Environment(\.notebook) private var session
     @Environment(\.reloadScreen) private var reload
     @State private var launching = false
     @State private var failure: String?
 
     var body: some View {
-        let ready: Notebook.StrengthReady? = if case .ready(let ready) = offer, !item.isDone { ready } else { nil }
-        let resume = ready.flatMap { StrengthCard.resume(of: $0, in: session) }
-        VStack(alignment: .leading, spacing: Space.m) {
-            HStack(spacing: Space.s) {
-                IconTile(symbol: Family.strength.symbol, done: item.isDone)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.title).textRole(.body).fontWeight(.semibold)
-                    if let line = line(ready: ready, resume: resume) {
-                        Text(line).textRole(.secondary).foregroundStyle(Palette.muted)
+        Group {
+            if item.id == today.guidedStrengthID, case .ready(let ready) = today.strength {
+                let resume = Self.resume(of: ready, in: session)
+                VStack(alignment: .leading, spacing: Space.m) {
+                    StrengthLaunchLabel(session: ready.session, placement: placement, resume: resume, launching: launching) {
+                        Task { await launch(ready) }
+                    }
+                    if let failure { FailureLine(text: failure) }
+                    if placement == .lead && resume == nil {
+                        ExerciseList(session: ready.session)
                     }
                 }
-                .accessibilityElement(children: .combine)
-            }
-            if let resume {
-                SegmentedProgress(done: resume.done, total: resume.total)
-            }
-            if let ready {
-                Button {
-                    Task { await launch(ready) }
-                } label: {
-                    Group {
-                        if launching {
-                            ProgressView()
-                        } else {
-                            Label(resume == nil ? "Commencer la séance" : "Reprendre la séance", systemImage: "play.fill")
-                                .font(.body.weight(.semibold))
-                        }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .foregroundStyle(Palette.ink)
-                    .background(Palette.panel, in: .capsule)
-                    .contentShape(.capsule)
+            } else if item.isDone, let entry = item.entryId {
+                NavigationLink(value: EntryLink(id: entry, title: "Compte rendu du renfo")) {
+                    status(action: .opens)
                 }
                 .buttonStyle(.plain)
-                .disabled(launching)
-                if let failure {
-                    Label(failure, systemImage: "exclamationmark.circle").textRole(.caption).foregroundStyle(Palette.accent)
+                .accessibilityHint("Ouvre le compte rendu")
+            } else if placement == .lead {
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    Text(item.displayName).textRole(.title)
+                    if let reason { Text(reason).textRole(.body).foregroundStyle(Palette.muted) }
                 }
-                if resume == nil {
-                    ExerciseList(session: ready.session)
-                }
+            } else {
+                status(action: .none)
             }
         }
-        .padding(Space.m)
-        .surface()
         .task {
             // A report left waiting for the network goes out when Today shows again.
             if let session, case .signedIn(let client) = session.state {
@@ -66,23 +50,28 @@ struct StrengthCard: View {
         }
     }
 
-    /// Where the session stands, in a line: the exercise to resume, the session's size, its
-    /// duration once done, or why it is closed.
-    private func line(ready: Notebook.StrengthReady?, resume: StrengthResume?) -> String? {
-        if item.isDone {
-            return item.strengthFact?.durationMin.map { "Faite en \($0) minutes" } ?? "Faite"
+    private func status(action: SessionChevron.Action) -> some View {
+        SessionLabel(family: .strength, name: item.displayName) {
+            if item.isDone {
+                SessionMeasure(text: item.strengthFact?.durationMin.map(SessionWords.minutes) ?? "fait", state: .actual)
+            }
+        } remarks: {
+            if let reason {
+                Text(reason).textRole(.caption).foregroundStyle(Palette.muted)
+            }
+        } trailing: {
+            SessionChevron(action: action)
+        } below: {
+            EmptyView()
         }
-        if let ready, let resume {
-            let exercises = ready.session.exercises
-            let next = resume.done < exercises.count ? exercises[resume.done].name : nil
-            return "Exercice \(min(resume.done + 1, resume.total)) sur \(resume.total)" + (next.map { " : \($0)" } ?? "")
-        }
-        if let ready {
-            let count = ready.session.exercises.count
-            return "\(count) exercice\(count > 1 ? "s" : ""), séance guidée"
-        }
-        if case .closed(let closed) = offer, !closed.message.isEmpty { return closed.message }
-        return item.note
+    }
+
+    private var reason: String? {
+        if item.isDone { return nil }
+        if item.status == "cancelled" { return "Séance annulée" }
+        if case .closed(let closed) = today.strength, !closed.message.isEmpty { return closed.message }
+        if item.status == "held" { return "En attente d’une réponse dans Messenger" }
+        return item.displayName == item.title ? item.note : item.title
     }
 
     /// How far this phone went in today's session, if it started it and has not sent it.
@@ -93,7 +82,7 @@ struct StrengthCard: View {
 
     /// Asks the server for the link of the session shown; offline, reopens the one kept.
     private func launch(_ ready: Notebook.StrengthReady) async {
-        guard let session, case .signedIn(let client) = session.state else { return }
+        guard !launching, let session, case .signedIn(let client) = session.state else { return }
         launching = true
         failure = nil
         defer { launching = false }
@@ -119,7 +108,80 @@ struct StrengthCard: View {
     }
 }
 
-/// A session's exercises as segments, the done ones in ink.
+/// The play mark belongs to the button. Only that mark changes during the request.
+private struct StrengthLaunchLabel: View {
+    let session: Notebook.StrengthSession
+    let placement: StrengthCard.Placement
+    let resume: StrengthResume?
+    let launching: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Space.m) {
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    Text(SessionWords.strengthTitle(session.title)).textRole(.body).fontWeight(.semibold)
+                    if !detail.isEmpty { Text(detail).textRole(.caption) }
+                    if let resume {
+                        SegmentedProgress(done: resume.done, total: resume.total)
+                            .padding(.top, Space.xs)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                ZStack {
+                    Circle().fill(Palette.onDone)
+                    if launching {
+                        ProgressView().tint(Palette.done)
+                    } else {
+                        Image(systemName: "play.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Palette.done)
+                            .offset(x: 1)
+                    }
+                }
+                .frame(width: 40, height: 40)
+                .accessibilityHidden(true)
+            }
+            .foregroundStyle(Palette.onDone)
+            .padding(.leading, Space.gutter)
+            .padding([.vertical, .trailing], Space.m)
+            .background(Palette.done, in: .rect(cornerRadius: Radius.card))
+            .contentShape(.rect(cornerRadius: Radius.card))
+        }
+        .buttonStyle(.plain)
+        .disabled(launching)
+        .accessibilityLabel([resume == nil ? "Commencer" : "Reprendre", SessionWords.strengthTitle(session.title)]
+            .joined(separator: " "))
+        .accessibilityValue(launching ? "Ouverture en cours" : detail)
+    }
+
+    private var detail: String {
+        if let resume {
+            let exercises = session.exercises
+            let next = resume.done < exercises.count ? exercises[resume.done].name : nil
+            let rank = "Exercice \(min(resume.done + 1, resume.total)) sur \(resume.total)"
+            return [rank, next].compactMap { $0 }.joined(separator: ", ")
+        }
+        let count = session.exercises.count
+        let exercises = count == 1 ? "1 exercice" : "\(count) exercices"
+        let time = session.durationMin > 0 ? "environ \(SessionWords.minutes(session.durationMin))" : nil
+        // When strength leads, the exercise disclosure below owns the count.
+        return [placement == .line && count > 0 ? exercises : nil, time]
+            .compactMap { $0 }.joined(separator: ", ").capitalizedFirst
+    }
+}
+
+/// Why the session could not open, beside its button.
+private struct FailureLine: View {
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.circle").textRole(.caption).foregroundStyle(Palette.ink)
+    }
+}
+
+/// Each completed exercise fills one segment of the resume button.
 private struct SegmentedProgress: View {
     let done: Int
     let total: Int
@@ -127,10 +189,9 @@ private struct SegmentedProgress: View {
     var body: some View {
         HStack(spacing: Space.xxs) {
             ForEach(0..<max(total, 1), id: \.self) { index in
-                Capsule().fill(index < done ? Palette.ink : Palette.ghost).frame(height: 4)
+                Capsule().fill(index < done ? Palette.onDone : Palette.onDone.opacity(0.25)).frame(height: 4)
             }
         }
-        .accessibilityElement()
-        .accessibilityLabel("\(done) exercice\(done > 1 ? "s" : "") sur \(total)")
+        .accessibilityHidden(true)
     }
 }

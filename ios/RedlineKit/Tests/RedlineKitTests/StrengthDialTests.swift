@@ -17,6 +17,11 @@ struct StrengthDialTests {
         #expect(StrengthDial.count(from: 995, dragged: -StrengthDial.step * 10) == 999)
     }
 
+    @Test func aScaleHoldsTheDialToItsEnds() {
+        #expect(StrengthDial.count(from: 8, dragged: -StrengthDial.step * 5, within: 0...10) == 10)
+        #expect(StrengthDial.count(from: 1, dragged: StrengthDial.step * 3, within: 0...10) == 0)
+    }
+
     @Test func onlyAStepThroughAnEndOfTheRangeCrossesIt() {
         let range = 12...20
         #expect(StrengthDial.crossesEdge(from: 20, to: 21, range: range))

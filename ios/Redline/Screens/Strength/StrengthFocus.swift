@@ -209,7 +209,7 @@ struct StrengthFocus: View {
     /// criterion would pass without a measure.
     private func dial(_ slot: Notebook.StrengthSlot, range: ClosedRange<Int>) -> some View {
         anchored(slot) {
-            RepDial(range: range, count: counted, leading: slot.s == .g)
+            CountDial(scale: range, count: counted, leading: slot.s == .g, marked: [range.lowerBound, range.upperBound])
             caption(["répétitions", exercise.load.map(StrengthWords.load)].compactMap { $0 }.joined(separator: ", "))
                 .padding(.top, Space.s)
             caption(forward).padding(.top, Space.xs)
@@ -362,10 +362,7 @@ struct StrengthFocus: View {
         }
     }
 
-    private func label(_ title: String) -> some View {
-        Text(title).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.6)
-            .frame(maxWidth: .infinity, minHeight: 48)
-    }
+    private func label(_ title: String) -> some View { StrengthActionLabel(title: title) }
 
     private func prominent(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { label(title).foregroundStyle(Palette.bg) }.buttonStyle(.glassProminent)
@@ -394,31 +391,49 @@ private struct StrengthFigure: View {
     }
 }
 
-/// A reps set's figure as a dial: the count between its neighbours, which say which way the
-/// drag goes, and beside it the prescribed range as a scale, one tick a count, the top one
-/// on top. A count past an end of the range lights that end's chevron instead of a tick.
-private struct RepDial: View {
-    let range: ClosedRange<Int>
+/// The words of the live screen's main action, at the bottom where the thumb rests.
+struct StrengthActionLabel: View {
+    let title: String
+
+    var body: some View {
+        Text(title).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.6)
+            .frame(maxWidth: .infinity, minHeight: 48)
+    }
+}
+
+/// A count as a dial: the figure between its neighbours, which say which way the drag goes,
+/// and beside it `scale` as ticks, one a count, the top one on top, the `marked` counts
+/// longer. A count past an end of the scale lights that end's chevron instead of a tick.
+/// Before the first touch the figure shows the scale's span.
+struct CountDial: View {
+    let scale: ClosedRange<Int>
+    /// The counts the dial reaches; a neighbour outside them is not drawn.
+    var bounds: ClosedRange<Int> = StrengthDial.bounds
     let count: Int?
-    /// The scale goes on the side the set anchors to, at the screen's edge.
+    /// The scale goes on the side the figure anchors to, at the screen's edge.
     let leading: Bool
+    var marked: Set<Int> = []
+    /// The colour of the count's tick.
+    var mark: Color = Palette.accent
+    var figure: Color = Palette.ink
 
     var body: some View {
         HStack(spacing: Space.m) {
-            if leading { scale }
+            if leading { ticks }
             VStack(alignment: leading ? .leading : .trailing, spacing: 0) {
                 neighbour(count.map { $0 + 1 })
-                StrengthFigure(text: count.map { "\($0)" } ?? "\(range.lowerBound)–\(range.upperBound)")
+                Text(count.map { "\($0)" } ?? "\(scale.lowerBound)–\(scale.upperBound)")
+                    .figure(.display).minimumScaleFactor(0.5).foregroundStyle(figure)
                     .contentTransition(.numericText(value: Double(count ?? 0)))
                 neighbour(count.map { $0 - 1 })
             }
-            if !leading { scale }
+            if !leading { ticks }
         }
         .animation(.snappy(duration: 0.18), value: count)
     }
 
     private func neighbour(_ value: Int?) -> some View {
-        let shown = value.map(StrengthDial.bounds.contains) ?? false
+        let shown = value.map(bounds.contains) ?? false
         return Text(value.map { "\($0)" } ?? " ")
             .figure(.large, .planned).foregroundStyle(Palette.ghost)
             .contentTransition(.numericText(value: Double(value ?? 0)))
@@ -426,17 +441,16 @@ private struct RepDial: View {
             .accessibilityHidden(true)
     }
 
-    private var scale: some View {
+    private var ticks: some View {
         let edge: HorizontalAlignment = leading ? .leading : .trailing
-        return VStack(alignment: edge, spacing: range.count > 10 ? 6 : 10) {
-            chevron("chevron.up", lit: count.map { $0 > range.upperBound } ?? false)
-            ForEach(range.reversed(), id: \.self) { value in
+        return VStack(alignment: edge, spacing: scale.count > 10 ? 6 : 10) {
+            chevron("chevron.up", lit: count.map { $0 > scale.upperBound } ?? false)
+            ForEach(scale.reversed(), id: \.self) { value in
                 Capsule()
-                    .fill(value == count ? Palette.accent : Palette.faint)
-                    .frame(width: value == count ? 22 : value == range.lowerBound || value == range.upperBound ? 14 : 8,
-                           height: 4)
+                    .fill(value == count ? mark : Palette.faint)
+                    .frame(width: value == count ? 22 : marked.contains(value) ? 14 : 8, height: 4)
             }
-            chevron("chevron.down", lit: count.map { $0 < range.lowerBound } ?? false)
+            chevron("chevron.down", lit: count.map { $0 < scale.lowerBound } ?? false)
         }
         .frame(width: 22, alignment: Alignment(horizontal: edge, vertical: .center))
         .accessibilityHidden(true)

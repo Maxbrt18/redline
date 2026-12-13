@@ -1,18 +1,29 @@
 import RedlineKit
 import SwiftUI
 
-/// Today: the day's session on paper, then what is to be done now and the rest of the day.
+/// The week's position and today's session come from the same dated response.
 struct TodayScreen: View {
     let session: NotebookSession
-    /// Leads to another tab: the week's strip to Programme.
-    let openTab: (NotebookTab) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        NotebookScreen(title: NotebookTab.today.title, session: session, model: ScreenModel(.today),
-                       overline: { Day($0.date)?.spelled().capitalizedFirst }, settings: true) { today in
-            DayHead(today: today, layout: TodayLayout(today))
-        } content: { today in
-            TodayContent(today: today, layout: TodayLayout(today), openTab: openTab)
+        ScrollViewReader { scroll in
+            NotebookScreen(title: NotebookTab.today.title, session: session, model: ScreenModel(.today),
+                           overline: { Day($0.date)?.spelled().capitalizedFirst }, overlinePlacement: .below, settings: true,
+                           placeholder: .today, fallback: { AnyView(TodaySummary(today: $0)) }) { today in
+                VStack(alignment: .leading, spacing: Space.xl) {
+                    TodayWeek(today: today)
+                    DayHead(today: today, reading: TodayReading(today))
+                }
+                .padding(.top, Space.s)
+            } content: { today in
+                TodayContent(today: today, reading: TodayReading(today)) { id in
+                    // No anchor: move only enough to reveal the newly opened controls.
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.24, extraBounce: 0)) {
+                        scroll.scrollTo(id)
+                    }
+                }
+            }
         }
     }
 }

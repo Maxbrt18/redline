@@ -2,7 +2,8 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// The notebook before this device is connected: how to get a link, and where to paste it.
+/// The notebook before this device is connected, on the paper of Today: how to get a link,
+/// and where to paste it.
 struct ConnectView: View {
     let session: NotebookSession
     /// Whether the pasteboard holds text or a link: Messenger copies a button's link as a URL,
@@ -13,37 +14,34 @@ struct ConnectView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: Space.l) {
-                    ContentUnavailableView {
-                        Label("Ton carnet privé", systemImage: "lock")
-                    } description: {
-                        Text("Ta séance du jour, ta semaine et ta course, sans remonter la conversation.\n\nEnvoie **/carnet** dans Messenger, copie le lien reçu, puis colle-le ici.")
-                    }
-
+            PaperScreen(title: "Ton carnet privé") {
+                // A word joiner keeps « /carnet » whole: the slash is a line-break opportunity.
+                Text("Envoie **/\u{2060}carnet** dans Messenger, copie le lien reçu, puis colle-le ici.")
+                    .textRole(.body).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            } content: {
+                VStack(alignment: .leading, spacing: Space.m) {
                     paste
-
                     if session.connecting {
-                        ProgressView("Connexion…")
+                        HStack(spacing: Space.xs) {
+                            ProgressView()
+                            Text("Connexion…").textRole(.secondary).foregroundStyle(Palette.muted)
+                        }
+                        .accessibilityElement(children: .combine)
                     } else if let failure = session.failure {
                         // In ink after a symbol in the red line: a refusal must not read as a hint.
                         Label {
-                            // A word joiner keeps « /carnet » whole: the slash is a line-break opportunity.
                             Text(failure.replacingOccurrences(of: "/carnet", with: "/\u{2060}carnet"))
                                 .foregroundStyle(Palette.ink)
+                                .fixedSize(horizontal: false, vertical: true)
                         } icon: {
                             Image(systemName: "exclamationmark.circle").foregroundStyle(Palette.accent)
                         }
-                        .textRole(.body)
-                        .padding(Space.m)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Palette.panel, in: .rect(cornerRadius: Radius.surface))
+                        .textRole(.secondary)
                     }
                 }
-                .padding(.vertical, Space.xl)
-                .padding(.horizontal, Space.m)
+                .padding(.bottom, Space.l)
             }
-            .background(Palette.bg)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in
             canPaste = Self.pasteboardHasLink
@@ -77,30 +75,34 @@ struct ConnectView: View {
     }
 
     /// The system paste button while there is text to paste; otherwise a button in the
-    /// system's disabled state, with what to copy first.
-    @ViewBuilder private var paste: some View {
-        if canPaste {
-            PasteButton(supportedContentTypes: [.url, .plainText]) { providers in
-                Task {
-                    // Nothing readable is still an answer: an empty text is refused as no link.
-                    await session.connect(with: await Self.link(in: providers) ?? "")
-                }
-            }
-            .buttonBorderShape(.capsule)
-            .controlSize(.large)
-            .disabled(session.connecting)
-        } else {
-            VStack(spacing: Space.xs) {
-                Button("Coller", systemImage: "doc.on.clipboard") {}
-                    .buttonStyle(.bordered)
+    /// system's disabled state. Both take the same place, and the line under them keeps its
+    /// room, so that the control never moves when the pasteboard changes.
+    private var paste: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            ZStack(alignment: .leading) {
+                if canPaste {
+                    PasteButton(supportedContentTypes: [.url, .plainText]) { providers in
+                        Task {
+                            // Nothing readable is still an answer: an empty text is refused as no link.
+                            await session.connect(with: await Self.link(in: providers) ?? "")
+                        }
+                    }
                     .buttonBorderShape(.capsule)
                     .controlSize(.large)
-                    .disabled(true)
-                Text("Copie d’abord le lien reçu dans Messenger.")
-                    .textRole(.caption)
-                    .foregroundStyle(Palette.muted)
-                    .multilineTextAlignment(.center)
+                    .disabled(session.connecting)
+                } else {
+                    Button("Coller", systemImage: "doc.on.clipboard") {}
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .controlSize(.large)
+                        .disabled(true)
+                }
             }
+            Text("Copie d’abord le lien reçu dans Messenger.")
+                .textRole(.caption)
+                .foregroundStyle(Palette.muted)
+                .opacity(canPaste ? 0 : 1)
+                .accessibilityHidden(canPaste)
         }
     }
 }

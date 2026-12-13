@@ -58,8 +58,12 @@ struct RedLineCursor: View {
     private var rail: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
-            let x = { (value: Double) in width * (min(max(value, scale.lowerBound), scale.upperBound) - scale.lowerBound)
-                / (scale.upperBound - scale.lowerBound) }
+            let span = scale.upperBound - scale.lowerBound
+            // A scale with no span puts every value at its start.
+            let x = { (value: Double) -> CGFloat in
+                guard span > 0, span.isFinite else { return 0 }
+                return width * (min(max(value, scale.lowerBound), scale.upperBound) - scale.lowerBound) / span
+            }
             let done = planned ? 0 : x(min(value, limit ?? value))
             ZStack(alignment: .leading) {
                 Capsule().fill(Palette.ghost).frame(width: width, height: 8)
@@ -80,29 +84,48 @@ struct RedLineCursor: View {
                         .offset(x: x(limit))
                 }
                 if let limit {
-                    mark(at: x(limit), color: Palette.accent, label: limitLabel, below: false)
+                    mark(at: x(limit), width: width, color: Palette.accent, label: limitLabel, below: false)
                 }
                 if let target {
-                    mark(at: x(target), color: Palette.ink, label: targetLabel, below: limit != nil)
+                    mark(at: x(target), width: width, color: Palette.ink, label: targetLabel, below: limit != nil)
                 }
             }
             .frame(width: width, height: 8)
         }
     }
 
-    private func mark(at x: CGFloat, color: Color, label: String?, below: Bool) -> some View {
+    /// A stroke on the rail, its label centred over it and kept inside the rail at either end.
+    private func mark(at x: CGFloat, width: CGFloat, color: Color, label: String?, below: Bool) -> some View {
         Rectangle()
             .fill(color)
             .frame(width: 2, height: 20)
             .overlay(alignment: below ? .bottom : .top) {
                 if let label {
-                    Text(label)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(color)
-                        .fixedSize()
+                    MarkLabel(text: label, color: color, x: x, width: width)
                         .offset(y: below ? 16 : -16)
                 }
             }
             .offset(x: x - 1)
+    }
+}
+
+/// A mark's label, centred on a stroke at `x` and shifted back inside `0...width` when it
+/// would run past either end of the rail.
+private struct MarkLabel: View {
+    let text: String
+    let color: Color
+    let x: CGFloat
+    let width: CGFloat
+    @State private var own: CGFloat = 0
+
+    var body: some View {
+        let half = own / 2
+        let shift = min(max(x, half), max(width - half, half)) - x
+        Text(text)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(color)
+            .fixedSize()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { own = $0 }
+            .offset(x: shift)
     }
 }

@@ -7,21 +7,28 @@ struct SessionLink: Hashable {
     let title: String
 }
 
-/// A run read in full, on paper: what it was, how it felt, planned against done, its
-/// curves and splits, its zones, the previous one of its kind, its conditions and its week.
+/// A run read in full, on paper, one question at a time: its name and date, the result
+/// tapped, the debrief when one is due, planned against done, the feelings declared and the
+/// other measures, then the trace, the previous one of its kind, its conditions and its week.
 /// Everything is computed by the service; here it is only laid out.
 struct SessionDetailScreen: View {
     let session: NotebookSession
     let link: SessionLink
 
     var body: some View {
-        NotebookScreen(title: LocalizedStringKey(link.title), session: session, model: ScreenModel(.session(link.id))) { detail in
+        NotebookScreen(title: LocalizedStringKey(link.title.shortTitle), session: session,
+                       model: ScreenModel(.session(link.id)),
+                       overline: { Day($0.date)?.spelled().capitalizedFirst }, overlinePlacement: .below,
+                       heading: { $0.name }) { detail in
             DetailHero(detail: detail)
         } content: { detail in
             VStack(alignment: .leading, spacing: Space.section) {
-                DetailFacts(detail: detail)
-                DetailFeelings(detail: detail)
+                if let ask = detail.ask {
+                    DebriefCard(ask: ask, targets: detail.plan?.targets)
+                }
                 DetailPlanSection(detail: detail)
+                DetailFeelings(detail: detail)
+                DetailFacts(detail: detail)
                 DetailWork(detail: detail)
                 DetailZones(detail: detail)
                 DetailPrevious(detail: detail)
@@ -36,6 +43,31 @@ struct SessionDetailScreen: View {
             }
             .padding(.bottom, Space.l)
         }
+    }
+}
+
+extension Notebook.SessionView {
+    /// The session's name as its lines say it: a key session by its name and dose, the
+    /// kind's name for a generic title, the coach's own title up to its first comma otherwise.
+    var name: String {
+        if let key = plan?.key { return PlanWords.name(of: key.key) }
+        let kindName = SessionWords.name(kind: workout ?? kind)
+        return SessionWords.name(title: title ?? kindName, kind: kind, workout: workout ?? kind)
+    }
+
+    /// The coach's words after the short name (« permis accompagné »), when they say more.
+    var subtitle: String? {
+        guard let title, !title.isEmpty else { return nil }
+        let short = title.shortTitle
+        let rest = title.dropFirst(short.count).trimmingCharacters(in: CharacterSet(charactersIn: ", "))
+        return rest.isEmpty ? nil : rest.capitalizedFirst
+    }
+
+    /// The heart-rate bounds of the instance's five zones, when they are four rising values.
+    var zoneBounds: [Int]? {
+        guard let bounds = hrBounds, bounds.count == 4, bounds.allSatisfy({ $0 > 0 }),
+              zip(bounds, bounds.dropFirst()).allSatisfy({ $0 < $1 }) else { return nil }
+        return bounds
     }
 }
 
@@ -88,112 +120,52 @@ struct DetailHead: View {
     }
 }
 
-/// Tiles side by side, one under the other at the accessibility sizes.
-struct DetailTiles<Content: View>: View {
-    @ViewBuilder var content: Content
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: Space.s))
-        layout { content }
-    }
-}
-
-/// A figure with its label above and a line under it; a figure still to come is planned.
-struct DetailTile<Sub: View>: View {
-    let label: String
-    var symbol: String?
-    let value: String
-    var suffix: String?
-    var pending = false
-    @ViewBuilder var sub: Sub
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.xxs) {
-            HStack(spacing: Space.xxs) {
-                if let symbol { Image(systemName: symbol) }
-                Text(label)
-            }
-            .textRole(.caption)
-            .foregroundStyle(Palette.muted)
-            HStack(alignment: .firstTextBaseline, spacing: Space.xxs) {
-                Text(value).figure(.medium, pending ? .planned : .done).foregroundStyle(pending ? Palette.muted : Palette.ink)
-                if let suffix { Text(suffix).textRole(.caption).foregroundStyle(Palette.muted) }
-            }
-            sub.textRole(.caption).foregroundStyle(Palette.muted)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, Space.s)
-    }
-}
-
-extension DetailTile where Sub == EmptyView {
-    init(label: String, symbol: String? = nil, value: String, suffix: String? = nil, pending: Bool = false) {
-        self.init(label: label, symbol: symbol, value: value, suffix: suffix, pending: pending) { EmptyView() }
-    }
-}
-
-/// The head: the session's family, its distance as large as it gets, its time and pace
-/// side by side while they fit, then its course as a strip (phases, or one block per
-/// kilometre in its zone).
+/// The head: the coach's words when they say more than the name, then the result tapped,
+/// its distance as precise as it was recorded, its moving time and its pace beside it; then,
+/// for a structured session, its course as a strip.
 private struct DetailHero: View {
     let detail: Notebook.SessionView
 
     var body: some View {
         let fact = detail.fact
-        VStack(alignment: .leading, spacing: Space.xs) {
-            HStack(spacing: Space.xs) {
-                FamilyBadge(family: Family(kind: detail.kind, workout: detail.workout), small: true)
-                Text(family).font(TextRole.caption.font.weight(.semibold)).foregroundStyle(Palette.muted)
+        VStack(alignment: .leading, spacing: Space.s) {
+            if let subtitle = detail.subtitle {
+                Text(subtitle).textRole(.secondary).foregroundStyle(Palette.muted)
             }
             if let km = fact.km {
-                HStack(alignment: .lastTextBaseline, spacing: Space.xs) {
-                    Text(Numbers.text(km, digits: 2)).figure(.hero).foregroundStyle(Palette.ink)
-                    Text("km").textRole(.heading).foregroundStyle(Palette.muted)
+                LeadingMetric(role: .hero, value: Numbers.text(km, digits: 2), unit: "km") { words }
+            } else if let moving = fact.movingS, moving > 0 {
+                LeadingMetric(role: .hero, value: Numbers.duration(moving),
+                              spoken: "\(Numbers.minutes(moving)) en mouvement") {
+                    Text("en mouvement")
                 }
-            }
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: Space.xl) { pairs }
-                VStack(alignment: .leading, spacing: Space.s) { pairs }
+            } else if let minutes = fact.durationMin {
+                LeadingMetric(role: .hero, value: "\(minutes)′") { Text("de séance") }
+            } else {
+                Text("Ni distance ni durée relevées.").textRole(.body).foregroundStyle(Palette.muted)
             }
             CourseStrip(detail: detail)
         }
+        .padding(.top, Space.xs)
     }
 
-    @ViewBuilder private var pairs: some View {
+    /// Moving time and pace, beside the distance. A pace needs a distance and a moving time.
+    @ViewBuilder private var words: some View {
         let fact = detail.fact
-        if let moving = fact.movingS {
-            pair(Numbers.duration(moving), "temps")
-        }
-        if let km = fact.km, km > 0, let moving = fact.movingS {
-            pair(Numbers.pace(moving / km), "allure moyenne", suffix: "/km")
-        }
-    }
-
-    private var family: String {
-        if let key = detail.plan?.key { return PlanWords.place(of: key) }
-        if detail.quality { return "Course, séance de qualité" }
-        if detail.kind == "long" || detail.workout == "long" { return "Course, sortie longue" }
-        if detail.kind == "easy" { return "Course, endurance fondamentale" }
-        return Notebook.kindName(detail.kind)
-    }
-
-    private func pair(_ value: String, _ label: String, suffix: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(value).figure(.large).foregroundStyle(Palette.ink)
-                if let suffix { Text(suffix).textRole(.caption).foregroundStyle(Palette.muted) }
+        if let moving = fact.movingS, moving > 0 {
+            Text("\(Numbers.duration(moving)) en mouvement")
+            if let km = fact.km, km > 0 {
+                Text("\(Numbers.pace(moving / km)) /km")
             }
-            Text(label).textRole(.caption).foregroundStyle(Palette.muted)
+        } else if let minutes = fact.durationMin {
+            Text("\(minutes)′ de séance")
         }
     }
 }
 
-/// The course in one strip: warm-up, repetitions in the red line, recoveries, cool-down; or,
-/// for a steady run, one block per kilometre in the shade of its zone. The words under the
-/// strip sit on one line while they fit, one under the other otherwise.
+/// The course of a structured session in one strip: warm-up, repetitions in the red line,
+/// recoveries, cool-down. A steady run has no strip: its structure is its trace. The words
+/// under the strip sit on one line while they fit, one under the other otherwise.
 private struct CourseStrip: View {
     let detail: Notebook.SessionView
 
@@ -232,36 +204,9 @@ private struct CourseStrip: View {
             }
             .padding(.top, Space.xs)
             .accessibilityElement(children: .combine)
-        } else if let splits = detail.km, splits.contains(where: { $0.hr != nil }) {
-            let bounds = detail.hrBounds ?? []
-            let zones = splits.map { split in split.hr.map { heartZone(Double($0), bounds: bounds) } }
-            let counts = Dictionary(grouping: zones.compactMap { $0 }, by: { $0 }).mapValues(\.count)
-            let main = counts.max { $0.value < $1.value }
-            VStack(alignment: .leading, spacing: Space.xs) {
-                HStack(spacing: 2) {
-                    ForEach(Array(zones.enumerated()), id: \.offset) { _, zone in
-                        RoundedRectangle(cornerRadius: Radius.mark / 2).fill(zone.map(ZoneShade.color) ?? Palette.ghost).frame(height: 14)
-                    }
-                }
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: Space.xs) {
-                        Text("1 bloc = 1 km, à la teinte de sa zone")
-                        Spacer(minLength: Space.xs)
-                        mainZone(main, of: splits.count)
-                    }
-                    VStack(alignment: .leading, spacing: Space.xxs) {
-                        Text("1 bloc = 1 km, à la teinte de sa zone")
-                        mainZone(main, of: splits.count)
-                    }
-                }
-                .textRole(.caption)
-                .foregroundStyle(Palette.muted)
-            }
-            .padding(.top, Space.xs)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(splits.count) kilomètres" + (main.map { ", \($0.value) en Z\($0.key)" } ?? ""))
         }
     }
+
     @ViewBuilder private func warm(_ phases: [Notebook.Phase]) -> some View {
         if let warm = phases.first(where: { $0.kind == .warmup }) {
             Text("échauffement \(Numbers.minutes(warm.timeS))")
@@ -279,16 +224,6 @@ private struct CourseStrip: View {
     @ViewBuilder private func cool(_ phases: [Notebook.Phase]) -> some View {
         if let cool = phases.first(where: { $0.kind == .cooldown }) {
             Text("calme \(Numbers.minutes(cool.timeS))")
-        }
-    }
-
-    /// The zone most kilometres ran in, by its label.
-    @ViewBuilder private func mainZone(_ main: (key: Int, value: Int)?, of count: Int) -> some View {
-        if let main {
-            HStack(spacing: Space.xxs) {
-                ZoneChip(zone: main.key)
-                Text("\(main.value) sur \(count)")
-            }
         }
     }
 }

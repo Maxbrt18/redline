@@ -42,6 +42,17 @@ public enum Numbers {
         return "\(hours)\u{00a0}h" + (minutes == "00" ? "" : "\u{00a0}\(minutes)")
     }
 
+    /// A figure as VoiceOver should say it: the prime of `55′` read as minutes, `≤` read as
+    /// « au plus », a lone dash read as an unknown value.
+    public static func spoken(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        if ["–", "—", "-"].contains(trimmed) { return "inconnu" }
+        return trimmed
+            .replacing(/(\d)\s*′/) { "\($0.1) minutes" }
+            .replacing("≤", with: "au plus")
+            .replacing("≥", with: "au moins")
+    }
+
     /// A wall-clock time read as a figure, from the same texts as `clock`: `19:05`, `7:00`.
     /// Nil when the text holds no time.
     public static func figureClock(_ text: String) -> String? {

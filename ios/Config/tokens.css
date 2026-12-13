@@ -5,7 +5,7 @@
  * and a mix (`color-mix`) in one readable place.
  *
  * TWO PALETTES, ONE SET OF NAMES (« Ligne rouge » system). Both derive
- * from the logo: its red (#d40000) and its warm black. The light one is the
+ * from the logo: its red (#d40000), on warm whites and graphite inks. The light one is the
  * default; the dark one applies under data-theme="dark", or when the phone asks
  * for it and nothing pinned the theme.
  * The dark block is written twice (attribute, then media query) because CSS
@@ -30,14 +30,14 @@
  * said in words, not in a coloured dot.
  */
 :root {
-  --bg:     #f7f5f2;
-  --panel:  #ebe7e2;   /* the only surfaces left: what a finger can press */
-  --grid:   #ddd7d0;
-  --ink:    #1a1514;
-  --muted:  #5f5650;
-  --faint:  #8a8079;
-  --data:   #2e2725;
-  --ghost:  #dcd5cd;
+  --bg:     #f8f7f4;
+  --panel:  #eeede9;   /* the only surfaces left: what a finger can press */
+  --grid:   #deddd7;
+  --ink:    #191918;
+  --muted:  #595956;
+  --faint:  #807e79;
+  --data:   #272725;
+  --ghost:  #dad9d3;
   --red:    #d40000;
   --over:   color-mix(in oklab, var(--red) 58%, var(--ink));
   --brand:  #d40000;
@@ -68,8 +68,8 @@
   /* The notebook's surfaces: a grouped section on the paper, and the day's
    * card once its session is done, with its text and the limit it crossed. */
   --card:          #ffffff;
-  --done:          #1a1514;
-  --on-done:       #fff6f0;
+  --done:          #191918;
+  --on-done:       #faf9f5;
   --on-done-alert: #ff7a87;
 
   --radius: 12px;
@@ -80,14 +80,14 @@
 }
 
 :root[data-theme="dark"] {
-  --bg:     #110e0d;
-  --panel:  #221d1b;
-  --grid:   #2e2826;
-  --ink:    #f5f0ea;
-  --muted:  #a69d95;
-  --faint:  #7b726b;
-  --data:   #d8cdc1;
-  --ghost:  #3a3330;
+  --bg:     #101010;
+  --panel:  #272725;
+  --grid:   #353531;
+  --ink:    #f7f6f2;
+  --muted:  #afada7;
+  --faint:  #8b8a84;
+  --data:   #e8e6df;
+  --ghost:  #41413e;
   --red:    #f0362b;   /* the logo red is too dark to be READ on black */
   --brand:  #d40000;
   --accent: #ff4d5e;
@@ -100,25 +100,26 @@
   --z2:     #a87877;
   --z3:     #d37b7e;
   --z4:     #f47a79;
-  --tartan:      #b30f28;
+  --tartan:      #c8102e;
   --tartan-deep: #8c0b1f;
   --track-flat:  #ba1635;
-  --card:        #1d1917;
-  --done:        #2c2523;
-  --on-done:     #f5f0ea;
+  --card:        #1c1c1b;
+  --done:        #292926;
+  --on-done:     #f7f6f2;
+  --on-track:    #fff6f0;
   color-scheme: dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg:     #110e0d;
-    --panel:  #221d1b;
-    --grid:   #2e2826;
-    --ink:    #f5f0ea;
-    --muted:  #a69d95;
-    --faint:  #7b726b;
-    --data:   #d8cdc1;
-    --ghost:  #3a3330;
+    --bg:     #101010;
+    --panel:  #272725;
+    --grid:   #353531;
+    --ink:    #f7f6f2;
+    --muted:  #afada7;
+    --faint:  #8b8a84;
+    --data:   #e8e6df;
+    --ghost:  #41413e;
     --red:    #f0362b;
       --brand:  #d40000;
     --accent: #ff4d5e;
@@ -131,12 +132,13 @@
     --z2:     #a87877;
     --z3:     #d37b7e;
     --z4:     #f47a79;
-    --tartan:      #b30f28;
+    --tartan:      #c8102e;
     --tartan-deep: #8c0b1f;
     --track-flat:  #ba1635;
-    --card:        #1d1917;
-    --done:        #2c2523;
-    --on-done:     #f5f0ea;
+    --card:        #1c1c1b;
+    --done:        #292926;
+    --on-done:     #f7f6f2;
+    --on-track:    #fff6f0;
     color-scheme: dark;
   }
 }
@@ -145,17 +147,17 @@
  * light then dark. Text ranks hold 7:1 or more, the frame of a control (grid) 3:1 on
  * the card, and the planned frame (ghost) stays lighter than the data it holds. */
 :root[data-contrast="more"] {
-  --panel:  #ddd5cc;
-  --grid:   #958b83;
-  --muted:  #4a423d;
-  --faint:  #6b625b;
-  --ghost:  #bdb2a8;
+  --panel:  #e3e2dc;
+  --grid:   #8b8983;
+  --muted:  #42423f;
+  --faint:  #666660;
+  --ghost:  #bfbeb8;
 }
 
 :root[data-contrast="more"][data-theme="dark"] {
-  --panel:  #332c29;
-  --grid:   #70665f;
-  --muted:  #cbc2ba;
-  --faint:  #a0968e;
-  --ghost:  #5a504b;
+  --panel:  #30302e;
+  --grid:   #74736f;
+  --muted:  #d8d6d0;
+  --faint:  #abaaa4;
+  --ghost:  #555550;
 }

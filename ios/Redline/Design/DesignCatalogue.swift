@@ -14,6 +14,21 @@ struct DesignCatalogue: View {
     var body: some View {
         List {
             // Rows are told apart by space, never by a hairline.
+            // The compositions in use first, on the paper, as the screens will show them.
+            Group {
+                Section("En-tête du jour") { CatalogueCompositions.DayHead() }
+                Section("Semaine et sa date") { CatalogueCompositions.WeekHead() }
+                Section("Jours et séances") { CatalogueCompositions.SessionDays() }
+                Section("Graphique et lecture") { CatalogueCompositions.WeekChart() }
+                Section("Lignes de navigation") { CatalogueCompositions.NavigationGroup() }
+                Section("Chiffres en tête") { CatalogueCompositions.Figures() }
+                Section("Alerte, papier et carte") { CatalogueCompositions.Alert() }
+                Section("Limites aux bords") { CatalogueCompositions.Limits() }
+            }
+            .listRowInsets(EdgeInsets(top: Space.m, leading: 0, bottom: Space.m, trailing: 0))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+
             Group {
                 Section("Couleurs") {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: swatchWidth), spacing: Space.s)], spacing: Space.s) {
@@ -176,7 +191,7 @@ struct DesignCatalogue: View {
     }
 
     private static let figureRoles: [(String, FigureRole)] = [
-        ("héros", .hero), ("grand", .large), ("moyen", .medium), ("en ligne", .inline),
+        ("jour", .day), ("héros", .hero), ("grand", .large), ("moyen", .medium), ("en ligne", .inline),
     ]
 
     private static let swatches: [(String, Color)] = [

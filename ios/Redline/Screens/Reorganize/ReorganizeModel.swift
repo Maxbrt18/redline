@@ -16,6 +16,11 @@ final class ReorganizeModel {
     var asking = false
     var wish = "intensity"
     var context = ""
+    /// A question about the days is on its way: what is shown answers older days, and
+    /// nothing computed from it can be taken.
+    private(set) var recalculating = false
+    /// A take, a dismissal or a request is on its way: no other write starts.
+    var committing = false
     private var question = 0
 
     init(week: String) {
@@ -40,6 +45,8 @@ final class ReorganizeModel {
         guard case .signedIn(let client) = session.state else { return }
         question += 1
         let mine = question
+        recalculating = true
+        defer { if mine == question { recalculating = false } }
         do {
             let answer = try await client.reorganize(week, days: stated)
             guard mine == question else { return }
@@ -75,6 +82,13 @@ enum DayWords {
         (.asPlanned, "Comme prévu"), (.off, "Pas de course"), (.short, "Court seulement"), (.easy, "Facile seulement"),
         (.more, "Je peux en faire plus"), (.withOthers, "Avec d’autres"), (.otherSport, "Autre sport"),
     ]
+
+    /// A planned session's name as the lines of the week say it, from its typed kind.
+    static func name(_ session: Notebook.ReorganizeSession) -> String {
+        session.kind == "strength"
+            ? SessionWords.strengthTitle(session.title.shortTitle)
+            : SessionWords.name(title: session.title, kind: session.kind, workout: session.workout)
+    }
 
     static func label(_ kind: StatedDay.Kind) -> String {
         states.first { $0.0 == kind }?.1 ?? kind.rawValue
@@ -114,8 +128,8 @@ enum DayWords {
     }
 
     /// The details of a day as stated: « ≤ 45 min », « ~1 h, tranquille, si ça rentre ».
-    static func line(_ day: StatedDay, habit: Bool = false) -> String {
-        var words: String = switch day.kind {
+    static func line(_ day: StatedDay) -> String {
+        switch day.kind {
         case .short: day.minutes.map { "≤ " + hours($0) } ?? ""
         case .withOthers:
             "~" + hours(day.minutes ?? 60) + ", " + pace(day.pace).lowercased() + (day.required == true ? ", obligatoire" : ", si ça rentre")
@@ -124,7 +138,5 @@ enum DayWords {
                 .compactMap { $0 }.joined(separator: ", ")
         default: ""
         }
-        if habit, day.kind != .asPlanned { words = [words, "habitude"].filter { !$0.isEmpty }.joined(separator: ", ") }
-        return words
     }
 }

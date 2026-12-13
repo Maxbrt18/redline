@@ -57,6 +57,15 @@ enum PlanWords {
         }
     }
 
+    /// A phase as a heading: `Développement`, `Préparation générale`.
+    static func phaseTitle(_ phase: Notebook.PlanWeek.Phase) -> String {
+        switch phase {
+        case .general: "Préparation générale"
+        case .unknown(let value): value
+        default: self.phase(phase).capitalized(with: french)
+        }
+    }
+
     static func candidate(_ slug: String) -> String {
         switch slug {
         case "cautious": "prudent"

@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import RedlineKit
+import UIKit
 
 /// Whether this device is connected to the athlete's notebook, and how it connects.
 @Observable
@@ -24,9 +25,16 @@ final class NotebookSession {
     var strength: StrengthLaunch?
     /// Where strength sessions keep their progress and their link.
     let strengthStore: any StrengthProgressStore
+    /// The day the notebook is read for: the phone's day, followed when it changes and when
+    /// the app comes back to the foreground. A demo launch reads the bundled notebook's day.
+    /// Times saved, timers and expiries keep the real clock.
+    private(set) var referenceDay = NotebookSession.clockDay()
     private let store: any DeviceTokenStore
     private let cache: (any ResponseCache)?
     private let transport: any HTTPTransport
+    /// The connected device's lease, revoked when it signs out or is replaced.
+    @ObservationIgnored private var lease = DeviceLease()
+    @ObservationIgnored private var clockObservers: [any NSObjectProtocol] = []
 
     init(server: Server, store: any DeviceTokenStore, cache: (any ResponseCache)? = nil,
          transport: any HTTPTransport = URLSessionTransport(), strengthStore: (any StrengthProgressStore)? = nil) {
@@ -35,9 +43,37 @@ final class NotebookSession {
         self.cache = cache
         self.transport = transport
         self.strengthStore = strengthStore ?? FileStrengthProgressStore(server: server)
-        state = store.read().map {
-            .signedIn(NotebookClient(server: server, device: $0, transport: transport, cache: cache))
-        } ?? .signedOut
+        state = .signedOut
+        if let device = store.read() { state = .signedIn(client(device)) }
+        for name in [Notification.Name.NSCalendarDayChanged, UIApplication.willEnterForegroundNotification] {
+            clockObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.followClock() }
+            })
+        }
+    }
+
+    /// Whether `client` is this session's connected device, not one it signed out or replaced.
+    func owns(_ client: NotebookClient) -> Bool {
+        client.lease === lease
+    }
+
+    /// Moves the reference day to the phone's, if it changed.
+    func followClock() {
+        let day = Self.clockDay()
+        if day != referenceDay { referenceDay = day }
+    }
+
+    private static func clockDay() -> Day {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "RedlineDemo") { return DemoNotebook.referenceDay }
+        #endif
+        return Day(.now)
+    }
+
+    private func client(_ device: String) -> NotebookClient {
+        lease.revoke()
+        lease = DeviceLease()
+        return NotebookClient(server: server, device: device, transport: transport, cache: cache, lease: lease)
     }
 
     /// Connects with a link pasted or opened by the system; a device already connected
@@ -75,7 +111,7 @@ final class NotebookSession {
             try store.save(device)
             failure = nil
             pendingEntry = link.entry
-            state = .signedIn(NotebookClient(server: server, device: device, transport: transport, cache: cache))
+            state = .signedIn(client(device))
         } catch let error as NotebookError {
             failure = Self.words(for: error)
         } catch {
@@ -93,6 +129,7 @@ final class NotebookSession {
 
     /// The server no longer knows this device: back to the connection screen.
     func forget(saying message: String? = nil) {
+        lease.revoke()
         store.delete()
         cache?.clear()
         failure = message

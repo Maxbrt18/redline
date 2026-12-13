@@ -1,205 +1,185 @@
 import RedlineKit
 import SwiftUI
 
-/// D+, heart rate on its zone, cadence when the watch measured it: tiles side by side, one
-/// under the other at the accessibility sizes.
+/// The measures the comparison above does not hold, one per row on the paper: climb, average
+/// heart rate when no limit compares it, peak heart rate, cadence. A heart rate carries its
+/// zone only where the instance's bounds are known.
 struct DetailFacts: View {
     let detail: Notebook.SessionView
 
     var body: some View {
         let fact = detail.fact
-        DetailTiles {
-            DetailTile(label: "Dénivelé", symbol: "mountain.2", value: fact.dplus.map { "\(Int($0.rounded()))" } ?? "—",
-                       suffix: fact.dplus != nil ? "m D+" : nil)
-            DetailTile(label: "FC moy", symbol: "heart", value: fact.hrAvg.map { Numbers.text($0, digits: 0) } ?? "—") {
-                if let heart = fact.hrAvg {
-                    HStack(spacing: Space.xxs) {
-                        ZoneChip(zone: heartZone(heart, bounds: detail.hrBounds ?? []))
-                        if let peak = fact.hrMax { Text("max \(Numbers.text(peak, digits: 0))") }
-                    }
-                } else {
-                    Text("sans brassard")
-                }
-            }
-            if let cadence = fact.cadence {
-                DetailTile(label: "Cadence", symbol: "shoeprints.fill", value: Numbers.text(cadence, digits: 0)) {
-                    Text("pas/min")
-                }
+        let bounds = detail.zoneBounds
+        let compared = detail.plan?.targets.hrCapBpm != nil
+        let rows: [FactRow] = [
+            fact.dplus.map { FactRow(label: "Dénivelé positif", value: "\(Int($0.rounded()))", unit: "m") },
+            compared ? nil : fact.hrAvg.map { heart in
+                FactRow(label: "FC moyenne", value: Numbers.text(heart, digits: 0), unit: "bpm",
+                        zone: bounds.map { heartZone(heart, bounds: $0) })
+            },
+            fact.hrMax.map { FactRow(label: "FC maximale", value: Numbers.text($0, digits: 0), unit: "bpm") },
+            fact.cadence.map { FactRow(label: "Cadence", value: Numbers.text($0, digits: 0), unit: "pas/min") },
+        ].compactMap { $0 }
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                DetailHead(title: "Mesures")
+                FactRows(rows: rows)
             }
         }
     }
 }
 
-/// How it felt: one tile per watched zone's pain, the effort, the pleasure, in two columns
-/// or one at the accessibility sizes; what is still asked shows where it will go. The
-/// wake-up readings around the run close it.
+/// What the athlete declared after the session, as recorded: effort and pleasure on their ten
+/// points, each watched zone's pain on its own scale, the wake-up readings around the run. A
+/// question still open is asked above, never shown here as a blank.
 struct DetailFeelings: View {
     let detail: Notebook.SessionView
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let fact = detail.fact, ask = detail.ask, missing = ask?.fields ?? []
-        let known = Dictionary(fact.pains.map { ("pain:\($0.zone)", $0) }, uniquingKeysWith: { first, _ in first })
-        let watched: [(String, String)] = if let labels = ask?.labels, !labels.isEmpty {
-            labels.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
-        } else {
-            fact.pains.map { ("pain:\($0.zone)", $0.label) }
+        let rows = self.rows
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                DetailHead(title: "Ressenti")
+                FactRows(rows: rows)
+            }
         }
-        let feelings = watched.map { ($0.0, "Douleur \($0.1)", known[$0.0]?.value) }
-            + [("rpe", "Effort (RPE)", fact.rpe), ("enjoyment", "Plaisir", fact.enjoyment)]
+    }
+
+    private var rows: [FactRow] {
+        let fact = detail.fact
+        let several = detail.wake.zones.count > 1
+        var rows: [FactRow] = []
+        if let rpe = fact.rpe { rows.append(FactRow(label: "Effort (RPE)", value: Numbers.text(rpe), unit: "sur 10")) }
+        for pain in fact.pains { rows.append(FactRow(label: "Douleur, \(pain.label)", value: Numbers.text(pain.value))) }
+        if let enjoyment = fact.enjoyment {
+            rows.append(FactRow(label: "Plaisir", value: Numbers.text(enjoyment), unit: "sur 10"))
+        }
+        for wake in detail.wake.zones {
+            let who = several ? ", \(wake.label)" : ""
+            if let before = wake.before {
+                rows.append(FactRow(label: "Réveil du jour\(who)", value: Numbers.text(before)))
+            }
+            if let after = wake.after {
+                rows.append(FactRow(label: "Réveil du lendemain\(who)", value: Numbers.text(after)))
+            } else if detail.wake.afterDue {
+                rows.append(FactRow(label: "Réveil du lendemain\(who)", value: nil, unit: "à noter au réveil"))
+            }
+        }
+        return rows
+    }
+}
+
+/// One measure on a row: its name, then its figure and unit on the trailing edge; a missing
+/// figure says what stands in its place.
+struct FactRow: Identifiable {
+    let label: String
+    let value: String?
+    var unit: String?
+    var zone: Int?
+    /// What qualifies the measure, under its name.
+    var note: String?
+    var id: String { label }
+}
+
+/// Measures aligned on the paper: names on the leading edge, figures on the trailing one.
+struct FactRows: View {
+    let rows: [FactRow]
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            DetailHead(title: "Ressenti", aside: ask != nil ? "un geste par valeur" : "déclaré après la séance")
-            let columns = Array(repeating: GridItem(.flexible(), spacing: Space.s, alignment: .top),
-                                count: typeSize.isAccessibilitySize ? 1 : 2)
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 0) {
-                ForEach(feelings, id: \.0) { metric, label, value in
-                    if let value {
-                        DetailTile(label: label, value: Numbers.text(value), suffix: "/10") { TenSegments(value: value) }
-                    } else {
-                        let now = missing.first == metric
-                        DetailTile(label: label, value: now ? "?" : "—", pending: true) {
-                            Text(now ? "en cours" : missing.contains(metric) ? "ensuite" : "non noté")
+            ForEach(rows) { row in
+                HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.label).textRole(.secondary).foregroundStyle(Palette.muted)
+                        if let note = row.note, !note.isEmpty {
+                            Text(note).textRole(.caption).foregroundStyle(Palette.muted)
                         }
                     }
-                }
-            }
-            if let ask {
-                DebriefCard(ask: ask, targets: detail.plan?.targets).padding(.top, Space.s)
-            }
-            ForEach(detail.wake.zones, id: \.zone) { wake in
-                let who = detail.wake.zones.count > 1 ? ", \(wake.label)" : ""
-                let parts = [wake.before.map { "Réveil du jour\(who) \(Numbers.text($0))/10" },
-                             wake.after.map { "réveil du lendemain \(Numbers.text($0))/10" }
-                                ?? (detail.wake.afterDue ? "lendemain\(wake.before == nil ? who : "") : à noter au réveil" : nil)]
-                    .compactMap { $0 }
-                if !parts.isEmpty {
-                    Text(parts.joined(separator: ", ")).textRole(.caption).foregroundStyle(Palette.muted).padding(.top, Space.xs)
-                }
-            }
-        }
-    }
-}
-
-/// A value out of ten as ten segments, half-filled for a half point, as tall as the text
-/// size makes them.
-struct TenSegments: View {
-    let value: Double
-    @ScaledMetric(relativeTo: .footnote) private var height: CGFloat = 5
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(1...10, id: \.self) { index in
-                let full = value >= Double(index), half = !full && value >= Double(index) - 0.5
-                RoundedRectangle(cornerRadius: Radius.mark / 2)
-                    .fill(full ? Palette.data : Palette.ghost)
-                    .overlay(alignment: .leading) {
-                        if half { GeometryReader { Rectangle().fill(Palette.data).frame(width: $0.size.width / 2) } }
+                    Spacer(minLength: Space.xs)
+                    if let zone = row.zone { ZoneChip(zone: zone) }
+                    if let value = row.value {
+                        Text(value).figure(.inline).foregroundStyle(Palette.ink)
                     }
-                    .frame(height: height)
+                    if let unit = row.unit { Text(unit).textRole(.secondary).foregroundStyle(Palette.muted) }
+                }
+                .padding(.vertical, Space.xs)
+                .frame(minHeight: 36)
+                .accessibilityElement(children: .combine)
             }
         }
-        .accessibilityHidden(true)
     }
 }
 
-/// The key session planned, drawn as on Plan; planned and done on one red stroke, each
-/// crossed limit named under it, then the steps of a quality session.
+/// Planned against done, high on the page: each limit or target on its rail with the
+/// measure, a crossing said once beside its figure with the signed difference and its unit;
+/// then the coach's instruction in its own words, a long one behind a single disclosure. An
+/// instruction alone is shown alone, under its name. The course itself is the head's strip.
 struct DetailPlanSection: View {
     let detail: Notebook.SessionView
+    @State private var open = false
 
     var body: some View {
         if let plan = detail.plan {
-            let rows = LimitRows(targets: plan.targets, fact: detail.runFact)
-            let steps = self.steps(plan.targets)
-            if rows != nil || !steps.isEmpty || plan.key != nil {
+            let rows = LimitRows(targets: plan.targets, fact: detail.runFact).map(Self.measured)
+            if let rows {
                 VStack(alignment: .leading, spacing: Space.s) {
-                    DetailHead(title: "Prévu et fait")
-                    if let key = plan.key {
-                        KeyLine(key: key.key)
-                    }
-                    if let rows {
-                        rows
-                        // A limit crossed is said in words after a symbol, not by the red alone.
-                        ForEach(rows.rows.filter(\.crossed)) { row in
-                            Label("\(row.label) au-delà de la limite", systemImage: "arrow.up.right")
-                                .font(TextRole.caption.font.weight(.semibold))
-                                .foregroundStyle(Palette.over)
-                        }
-                    }
-                    ForEach(Array(steps.enumerated()), id: \.offset) { _, step in
-                        ViewThatFits(in: .horizontal) {
-                            HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                                stepName(step)
-                                Spacer(minLength: Space.xs)
-                                stepValue(step, alignment: .trailing)
-                            }
-                            VStack(alignment: .leading, spacing: Space.xxs) {
-                                stepName(step)
-                                stepValue(step, alignment: .leading).padding(.leading, Space.m)
-                            }
-                        }
-                    }
-                    if let note = plan.note {
-                        DisclosureGroup {
-                            Text(note).textRole(.secondary).foregroundStyle(Palette.muted).frame(maxWidth: .infinity, alignment: .leading)
-                        } label: {
-                            Text("La consigne").textRole(.body)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .tint(Palette.ink)
-                    }
+                    DetailHead(title: "Prévu et réalisé")
+                    rows
+                    if let note = plan.note { instruction(note, titled: false) }
+                }
+            } else if let note = plan.note {
+                VStack(alignment: .leading, spacing: 0) {
+                    DetailHead(title: "La consigne")
+                    instruction(note, titled: true)
                 }
             }
         }
     }
 
-    private func stepName(_ step: Step) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-            Circle().fill(step.quality ? Palette.accent : Palette.data.opacity(0.4)).frame(width: 8, height: 8)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(step.name).textRole(.secondary).fontWeight(.semibold)
-                if let sub = step.sub { Text(sub).textRole(.caption).foregroundStyle(Palette.muted) }
+    /// The coach's instruction, whole: on the page when short, behind one disclosure when long.
+    @ViewBuilder private func instruction(_ note: String, titled: Bool) -> some View {
+        let text = Text(note).textRole(.body).foregroundStyle(Palette.ink).lineSpacing(4)
+            .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+        if note.count <= 240 {
+            if titled {
+                text
+            } else {
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    Text("La consigne").textRole(.caption).foregroundStyle(Palette.muted)
+                    text
+                }
+                .padding(.top, Space.xs)
             }
+        } else {
+            DisclosureGroup(isExpanded: $open) {
+                text.padding(.top, Space.xs)
+            } label: {
+                Text(open ? "La consigne" : "Lire la consigne").textRole(.body)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .tint(Palette.ink)
         }
     }
 
-    private func stepValue(_ step: Step, alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 1) {
-            Text(step.value).figure(.inline).foregroundStyle(Palette.ink)
-            if let sub = step.valueSub { Text(sub).textRole(.caption).foregroundStyle(Palette.muted) }
-        }
-    }
-
-    private struct Step {
-        let quality: Bool
-        let name: String
-        let sub: String?
-        let value: String
-        let valueSub: String?
-    }
-
-    private func steps(_ targets: Notebook.Targets) -> [Step] {
-        let phases = detail.phases ?? [], reps = detail.reps ?? []
-        var steps: [Step] = []
-        if let warm = phases.first(where: { $0.kind == .warmup }) {
-            steps.append(Step(quality: false, name: "Échauffement", sub: nil, value: Numbers.duration(warm.timeS),
-                              valueSub: warm.hr.map { "FC \($0)" }))
-        }
-        if !reps.isEmpty {
-            let times = reps.map(\.timeS), beats = reps.compactMap(\.hr)
-            let low = times.min()!, high = times.max()!
-            steps.append(Step(quality: true,
-                              name: "\(reps.count) × \(Numbers.minutes(times.reduce(0, +) / Double(reps.count)))",
-                              sub: nil,
-                              value: Numbers.duration(low) + (high != low ? " – \(Numbers.duration(high))" : ""),
-                              valueSub: beats.isEmpty ? nil
-                                : "FC \(beats.min()!)" + (beats.max() != beats.min() ? " – \(beats.max()!)" : "")))
-        }
-        if let cool = phases.first(where: { $0.kind == .cooldown }) {
-            steps.append(Step(quality: false, name: "Retour au calme", sub: nil, value: Numbers.duration(cool.timeS),
-                              valueSub: cool.hr.map { "FC \($0)" }))
-        }
-        return steps
+    /// The rows with what a measure says: a crossing adds its signed difference and unit, a
+    /// limit without a measure says it has none.
+    private static func measured(_ limits: LimitRows) -> LimitRows {
+        LimitRows(rows: limits.rows.map { row in
+            guard let mark = row.cap ?? row.target else { return row }
+            guard let fill = row.fill else {
+                return LimitRows.Row(label: row.label, low: row.low, cap: row.cap, target: row.target, band: row.band,
+                                     fill: nil, value: "–", sub: "\(row.sub), pas de mesure")
+            }
+            guard row.crossed else { return row }
+            let gap = fill - mark
+            let difference = switch row.label {
+            case "Durée": "+\(Int(gap.rounded()))′"
+            case "FC moy.": "+\(Int(gap.rounded()))\u{00a0}bpm"
+            default: "+\(Numbers.text(gap, digits: 2))\u{00a0}km"
+            }
+            return LimitRows.Row(label: row.label, low: row.low, cap: row.cap, target: row.target, band: row.band,
+                                 fill: fill, value: row.value, sub: "\(row.sub), \(difference)")
+        })
     }
 }
 
@@ -222,7 +202,7 @@ struct DetailZones: View {
     var body: some View {
         if let zones = detail.zones {
             let seconds = zones.seconds, total = max(seconds.reduce(0, +), 1), top = max(seconds.max() ?? 1, 1)
-            let bounds = detail.hrBounds ?? []
+            let bounds = detail.zoneBounds ?? []
             VStack(alignment: .leading, spacing: Space.xs) {
                 DetailHead(title: "Temps par zone", aside: zones.max.map { "FC max estimée \($0)" })
                 ForEach(Array(seconds.enumerated()), id: \.offset) { index, value in
@@ -280,13 +260,14 @@ struct DetailPrevious: View {
                 rows.append(("Distance", number(fact.km, 1), number(before.km, 1)))
                 rows.append(("FC moyenne", number(fact.hrAvg, 0), number(before.hrAvg, 0)))
             }
-            rows.append(("Effort (RPE)", number(fact.rpe, 1), number(before.rpe, 1)))
+            // A feeling not declared yet is asked above, not compared here.
+            if fact.rpe != nil { rows.append(("Effort (RPE)", number(fact.rpe, 1), number(before.rpe, 1))) }
             for pain in fact.pains { rows.append(("Douleur \(pain.label)", number(pain.value, 1), number(then[pain.zone], 1))) }
-            rows.append(("Plaisir", number(fact.enjoyment, 1), number(before.enjoyment, 1)))
+            if fact.enjoyment != nil { rows.append(("Plaisir", number(fact.enjoyment, 1), number(before.enjoyment, 1))) }
             let title = detail.quality ? "Le seuil précédent"
                 : detail.kind == "long" ? "La sortie longue précédente" : "La séance précédente du même type"
             return AnyView(VStack(alignment: .leading, spacing: 0) {
-                DetailHead(title: title, aside: shortDate(before.date))
+                DetailHead(title: title)
                 Grid(alignment: .leading, horizontalSpacing: Space.s, verticalSpacing: Space.xs) {
                     GridRow {
                         Text("")
@@ -322,34 +303,30 @@ func weekLabel(_ week: String) -> String {
     "S\(week.suffix(2))"
 }
 
-/// The weather at the start and the shoes worn, side by side or one under the other at the
-/// accessibility sizes.
+/// The weather at the start and the shoes worn, each on its row when it is known.
 struct DetailConditions: View {
     let detail: Notebook.SessionView
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            DetailHead(title: "Conditions")
-            DetailTiles {
-                if let weather = detail.weather, let temp = weather.temp {
-                    DetailTile(label: "Météo au départ", symbol: "cloud.sun", value: Numbers.text(temp, digits: 0), suffix: "°C") {
-                        Text([weather.conditions, weather.feelsLike.map { "ressenti \(Numbers.text($0, digits: 0)) °C" },
-                              weather.wbgt.map { "WBGT \(Numbers.text($0, digits: 0))" }].compactMap { $0 }.joined(separator: ", "))
-                    }
-                } else if let wbgt = detail.weather?.wbgt {
-                    DetailTile(label: "Météo au départ", symbol: "cloud.sun", value: Numbers.text(wbgt, digits: 0), suffix: "°C WBGT") {
-                        Text("température au thermomètre-globe")
-                    }
-                } else {
-                    DetailTile(label: "Météo au départ", symbol: "cloud.sun", value: "—", pending: true) { Text("non relevée") }
-                }
-                if let gear = detail.gear {
-                    let wear = gear.status == "retired" ? "retirée" : gear.retireAtKm.map { "contrôle à \(Numbers.text($0, digits: 0))" }
-                    DetailTile(label: "Chaussures", symbol: "shoe", value: "\(gear.km)", suffix: "km") {
-                        Text([gear.name, wear].compactMap { $0 }.joined(separator: ", "))
-                    }
-                } else {
-                    DetailTile(label: "Chaussures", symbol: "shoe", value: "—", pending: true) { Text("non renseignées") }
+        var rows: [FactRow] = []
+        if let weather = detail.weather, let temp = weather.temp {
+            rows.append(FactRow(label: "Météo au départ", value: Numbers.text(temp, digits: 0), unit: "°C",
+                                note: [weather.conditions, weather.feelsLike.map { "ressenti \(Numbers.text($0, digits: 0)) °C" },
+                                       weather.wbgt.map { "WBGT \(Numbers.text($0, digits: 0))" }]
+                                    .compactMap { $0 }.joined(separator: ", ")))
+        } else if let wbgt = detail.weather?.wbgt {
+            rows.append(FactRow(label: "Météo au départ", value: Numbers.text(wbgt, digits: 0), unit: "°C WBGT"))
+        }
+        if let gear = detail.gear {
+            let wear = gear.status == "retired" ? "retirée" : gear.retireAtKm.map { "contrôle à \(Numbers.text($0, digits: 0)) km" }
+            rows.append(FactRow(label: "Chaussures", value: "\(gear.km)", unit: "km",
+                                note: [gear.name, wear].compactMap { $0 }.joined(separator: ", ")))
+        }
+        return Group {
+            if !rows.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    DetailHead(title: "Conditions")
+                    FactRows(rows: rows)
                 }
             }
         }

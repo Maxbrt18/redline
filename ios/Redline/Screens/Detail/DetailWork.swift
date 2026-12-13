@@ -11,18 +11,17 @@ struct DetailWork: View {
     var body: some View {
         if let reps = detail.reps, !reps.isEmpty {
             VStack(alignment: .leading, spacing: Space.s) {
-                DetailHead(title: "Les répétitions",
-                           aside: "\(reps.count) × \(Numbers.minutes(reps.reduce(0) { $0 + $1.timeS } / Double(reps.count)))")
-                HeartChart(series: detail.series, bounds: detail.hrBounds ?? [], dplus: detail.fact.dplus)
-                RepsTable(reps: reps, bounds: detail.hrBounds ?? [])
+                DetailHead(title: "Les répétitions")
+                HeartChart(series: detail.series, bounds: detail.zoneBounds ?? [], dplus: detail.fact.dplus)
+                RepsTable(reps: reps, bounds: detail.zoneBounds ?? [])
                 if let note = repsNote(reps) { Text(note).textRole(.caption).foregroundStyle(Palette.muted) }
                 ReadRows(rows: qualityRead())
             }
         } else if detail.series?.hr?.contains(where: { $0 != nil }) == true || !(detail.km ?? []).isEmpty {
             VStack(alignment: .leading, spacing: Space.s) {
                 DetailHead(title: "Au kilomètre", aside: "temps en mouvement")
-                HeartChart(series: detail.series, bounds: detail.hrBounds ?? [], dplus: detail.fact.dplus)
-                if let splits = detail.km, !splits.isEmpty { KmTable(splits: splits, bounds: detail.hrBounds ?? []) }
+                HeartChart(series: detail.series, bounds: detail.zoneBounds ?? [], dplus: detail.fact.dplus)
+                if let splits = detail.km, !splits.isEmpty { KmTable(splits: splits, bounds: detail.zoneBounds ?? []) }
                 if let stops = detail.stops {
                     Text(stopsLine(stops)).textRole(.caption).foregroundStyle(Palette.muted)
                 }
@@ -70,9 +69,9 @@ struct DetailWork: View {
         if let reserve = detail.fact.reserve {
             rows.append(("questionmark.circle", reserve > 0 ? "Une répétition en réserve" : "Pas de réserve",
                          reserve > 0 ? "il t’en restait une à la fin" : "tu étais au bout"))
-        } else {
-            rows.append(("questionmark.circle", "Réserve non déclarée",
-                         detail.ask?.fields.contains("reserve") == true ? "demandée au débrief" : nil))
+        } else if detail.ask?.fields.contains("reserve") != true {
+            // A reserve still asked is the debrief's question above, not a blank here.
+            rows.append(("questionmark.circle", "Réserve non déclarée", nil))
         }
         return rows
     }
@@ -107,10 +106,11 @@ private struct ReadRows: View {
     }
 }
 
-/// The heart rate over the five zones of the instance, each named `Z1`–`Z5` at its right,
-/// the repetitions as numbered bands in the red line, the stops named; under it, the
-/// altitude when the course is not flat. A graphic: its labels stop growing at the first
-/// accessibility size.
+/// The heart rate on a scale fitted to its samples, over the instance's five zones when their
+/// bounds are known, each named `Z1`–`Z5` at its right; the repetitions as numbered bands in
+/// the red line, the stops named; a gap in the samples breaks the line. Under it, the altitude
+/// when the course is not flat. A graphic: its labels stop growing at the first accessibility
+/// size.
 struct HeartChart: View {
     let series: Notebook.Series?
     let bounds: [Int]
@@ -121,33 +121,34 @@ struct HeartChart: View {
 
     var body: some View {
         if let series, let hr = series.hr, hr.contains(where: { $0 != nil }) {
-            let edges = [100] + bounds + [200]
             let points = Self.segments(times: series.t, values: hr.map { $0.map(Double.init) })
             let beats = points.map(\.value)
+            let domain = Self.domain(beats)
+            let zones = Self.zones(bounds, in: domain)
             VStack(alignment: .leading, spacing: Space.xs) {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                        chartTitle
+                        chartTitle(zoned: !zones.isEmpty)
                         Spacer(minLength: Space.xs)
                         flat(series)
                     }
                     VStack(alignment: .leading, spacing: Space.xxs) {
-                        chartTitle
+                        chartTitle(zoned: !zones.isEmpty)
                         flat(series)
                     }
                 }
-                .padding(.bottom, Space.s)
+                .padding(.bottom, Space.xs)
                 Chart {
-                    ForEach(1..<min(edges.count, 6), id: \.self) { zone in
-                        RectangleMark(yStart: .value("bas", edges[zone - 1]), yEnd: .value("haut", edges[zone]))
-                            .foregroundStyle(ZoneShade.color(zone).opacity(0.18))
+                    ForEach(zones, id: \.zone) { zone in
+                        RectangleMark(yStart: .value("bas", zone.low), yEnd: .value("haut", zone.high))
+                            .foregroundStyle(ZoneShade.color(zone.zone).opacity(0.18))
                     }
                     ForEach(Array(series.bands.enumerated()), id: \.offset) { index, band in
                         if band.count == 2 {
                             RectangleMark(xStart: .value("début", band[0] / 60), xEnd: .value("fin", band[1] / 60))
                                 .foregroundStyle(Palette.accent.opacity(0.14))
                                 .annotation(position: .overlay, alignment: .top, spacing: 2) {
-                                    Text("\(index + 1)").font(.caption2.weight(.bold)).foregroundStyle(Palette.accent)
+                                    Text("\(index + 1)").font(.caption2.weight(.bold)).foregroundStyle(Palette.ink)
                                 }
                         }
                     }
@@ -160,7 +161,7 @@ struct HeartChart: View {
                                 }
                         }
                     }
-                    // A stop breaks the line: each run of known values is its own series.
+                    // A gap breaks the line: each run of known values is its own series.
                     ForEach(Array(points.enumerated()), id: \.offset) { _, point in
                         LineMark(x: .value("minute", point.minute), y: .value("FC", point.value),
                                  series: .value("segment", point.segment))
@@ -169,14 +170,27 @@ struct HeartChart: View {
                             .interpolationMethod(.monotone)
                     }
                 }
-                .chartYScale(domain: 100...200)
+                .chartYScale(domain: domain)
                 .chartXScale(domain: 0...Double(series.duration) / 60)
+                .chartPlotStyle { $0.clipped() }
                 .chartYAxis {
-                    AxisMarks(position: .trailing, values: Self.zoneMiddles(edges)) { value in
-                        AxisValueLabel {
-                            if let middle = value.as(Double.self), let zone = Self.zoneMiddles(edges).firstIndex(of: middle) {
-                                Text("Z\(zone + 1)").font(.caption2.weight(.semibold)).foregroundStyle(Palette.muted)
-                                    .frame(width: labelWidth, alignment: .leading)
+                    if zones.isEmpty {
+                        AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { value in
+                            AxisGridLine().foregroundStyle(Palette.grid)
+                            AxisValueLabel {
+                                if let beat = value.as(Double.self) {
+                                    Text("\(Int(beat))").font(.caption2).foregroundStyle(Palette.muted)
+                                        .frame(width: labelWidth, alignment: .leading)
+                                }
+                            }
+                        }
+                    } else {
+                        AxisMarks(position: .trailing, values: zones.filter(\.labelled).map(\.middle)) { value in
+                            AxisValueLabel {
+                                if let middle = value.as(Double.self), let zone = zones.first(where: { $0.middle == middle }) {
+                                    Text("Z\(zone.zone)").font(.caption2.weight(.semibold)).foregroundStyle(Palette.muted)
+                                        .frame(width: labelWidth, alignment: .leading)
+                                }
                             }
                         }
                     }
@@ -186,28 +200,63 @@ struct HeartChart: View {
                         AxisValueLabel { if let minute = value.as(Double.self) { Text(minute == 0 ? "0" : "\(Int(minute))′") } }
                     }
                 }
-                .frame(height: 150)
+                .frame(height: 170)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                .accessibilityLabel("Fréquence cardiaque de \(Int(beats.min() ?? 0)) à \(Int(beats.max() ?? 0)) bpm, sur le fond des cinq zones")
-                if let alt = series.alt {
+                .accessibilityLabel("Fréquence cardiaque de \(Int(beats.min() ?? 0)) à \(Int(beats.max() ?? 0)) bpm"
+                                    + (zones.isEmpty ? "" : ", sur le fond des zones"))
+                if let alt = series.alt, alt.contains(where: { $0 != nil }) {
                     AltitudeChart(times: series.t, altitudes: alt, duration: series.duration, dplus: dplus,
                                   labelWidth: labelWidth)
+                        .padding(.top, Space.xs)
                 }
             }
         }
     }
 
-    private var chartTitle: some View {
-        Text("\(Text("Fréquence cardiaque").bold()) sur ses zones").textRole(.caption)
+    private func chartTitle(zoned: Bool) -> some View {
+        Text("\(Text("Fréquence cardiaque").bold())\(zoned ? " sur ses zones" : ", en bpm")").textRole(.caption)
     }
 
     @ViewBuilder private func flat(_ series: Notebook.Series) -> some View {
-        if series.alt == nil { Text("parcours plat, profil masqué").textRole(.caption).foregroundStyle(Palette.muted) }
+        if series.alt?.contains(where: { $0 != nil }) != true {
+            Text("parcours plat, profil masqué").textRole(.caption).foregroundStyle(Palette.muted)
+        }
     }
 
-    /// The middle of each zone, where its name is written.
-    static func zoneMiddles(_ edges: [Int]) -> [Double] {
-        zip(edges, edges.dropFirst()).prefix(5).map { Double($0 + $1) / 2 }
+    /// The samples' range with a margin, on round fives, never narrower than twenty beats.
+    static func domain(_ beats: [Double]) -> ClosedRange<Double> {
+        guard let low = beats.min(), let high = beats.max() else { return 100...200 }
+        var bottom = ((low - 6) / 5).rounded(.down) * 5, top = ((high + 6) / 5).rounded(.up) * 5
+        if top - bottom < 20 {
+            let middle = (top + bottom) / 2
+            bottom = ((middle - 10) / 5).rounded(.down) * 5
+            top = max(top, bottom + 20)
+        }
+        return max(bottom, 0)...top
+    }
+
+    /// A zone as it shows in the domain: its part inside it, and whether it is tall enough to
+    /// carry its name.
+    struct ShownZone {
+        let zone: Int
+        let low: Double
+        let high: Double
+        let labelled: Bool
+        var middle: Double { (low + high) / 2 }
+    }
+
+    /// The zones the bounds declare, cut to the domain. Bounds that are not four rising
+    /// positive values declare none.
+    static func zones(_ bounds: [Int], in domain: ClosedRange<Double>) -> [ShownZone] {
+        guard bounds.count == 4, bounds.allSatisfy({ $0 > 0 }), zip(bounds, bounds.dropFirst()).allSatisfy({ $0 < $1 })
+        else { return [] }
+        let edges = [-Double.infinity] + bounds.map(Double.init) + [Double.infinity]
+        let span = domain.upperBound - domain.lowerBound
+        return (1...5).compactMap { zone in
+            let low = max(edges[zone - 1], domain.lowerBound), high = min(edges[zone], domain.upperBound)
+            guard high > low else { return nil }
+            return ShownZone(zone: zone, low: low, high: high, labelled: high - low >= span * 0.09)
+        }
     }
 
     /// The known values in minutes, numbered by the run of known values they belong to.
@@ -303,7 +352,7 @@ private struct ZonedBeat: View {
         if let beat {
             HStack(spacing: Space.xxs) {
                 Text("\(beat)")
-                ZoneChip(zone: heartZone(Double(beat), bounds: bounds))
+                if bounds.count == 4 { ZoneChip(zone: heartZone(Double(beat), bounds: bounds)) }
             }
         } else {
             Text("—")
@@ -312,19 +361,36 @@ private struct ZonedBeat: View {
 }
 
 /// One line per kilometre: its pace and a bar (longer is faster), its heart rate with its
-/// zone, its cadence. A table: it stops growing at the first accessibility size.
+/// zone, its cadence. A long run shows its first kilometres and opens the rest on request. A
+/// table: it stops growing at the first accessibility size.
 private struct KmTable: View {
     let splits: [Notebook.KmSplit]
     let bounds: [Int]
+    @State private var whole = false
+    private static let folded = 10
 
     var body: some View {
+        let long = splits.count > Self.folded + 2
+        VStack(alignment: .leading, spacing: Space.s) {
+            table(long && !whole ? Array(splits.prefix(Self.folded)) : splits)
+            if long {
+                Button(whole ? "Replier" : "Voir les \(splits.count) kilomètres") {
+                    withAnimation(.snappy) { whole.toggle() }
+                }
+                .textRole(.secondary)
+                .tint(Palette.ink)
+            }
+        }
+    }
+
+    private func table(_ shown: [Notebook.KmSplit]) -> some View {
         let paces = splits.map(\.paceS), fast = paces.min() ?? 0, slow = paces.max() ?? 0
-        Grid(alignment: .leading, horizontalSpacing: Space.xs, verticalSpacing: Space.xs) {
+        return Grid(alignment: .leading, horizontalSpacing: Space.xs, verticalSpacing: Space.xs) {
             GridRow {
                 Text("Km"); Text("Allure"); Text("plus long = plus vite"); Text("FC"); Text("Cad.")
             }
             .font(.caption2).foregroundStyle(Palette.muted)
-            ForEach(Array(splits.enumerated()), id: \.offset) { index, split in
+            ForEach(Array(shown.enumerated()), id: \.offset) { index, split in
                 let last = index == splits.count - 1 && split.distM < 950
                 GridRow {
                     Text(last ? Numbers.text(Double(split.distM) / 1000, digits: 2) : "\(split.n)")

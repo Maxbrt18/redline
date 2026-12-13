@@ -39,7 +39,7 @@ private struct HabitsList: View {
             }
             if let failure { RequestFailure(text: failure).padding(.top, Space.xs) }
             Button { adding = true } label: {
-                EntryLine(title: "Nouvelle habitude", detail: "un jour qui revient chaque semaine")
+                ChevronRow(text: "Nouvelle habitude", detail: "un jour qui revient chaque semaine")
             }
             .buttonStyle(.plain)
             .padding(.top, Space.l)

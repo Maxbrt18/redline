@@ -38,7 +38,8 @@ struct SettingsView: View {
                         }
                     }
                 } footer: {
-                    Text("Pour revenir, envoie /carnet dans Messenger et colle le nouveau lien.")
+                    // A word joiner keeps « /carnet » whole: the slash is a line-break opportunity.
+                    Text("Pour revenir, envoie /\u{2060}carnet dans Messenger et colle le nouveau lien.")
                 }
             }
             .navigationTitle("Réglages")

@@ -18,11 +18,6 @@ extension Family {
     }
 }
 
-extension String {
-    /// A session's title up to its first comma: « EF » for « EF, permis accompagné ».
-    var shortTitle: String { split(separator: ",").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? self }
-}
-
 extension Notebook {
     /// A kind's name as the athlete reads it; the slug when the table does not know it.
     static func kindName(_ kind: String) -> String { kinds[kind]?.name ?? kind }
@@ -30,6 +25,8 @@ extension Notebook {
 
 extension Notebook.SessionItem {
     var family: Family { Family(kind: kind, workout: workout) }
+    /// The session's name on a line (`SessionWords`): « Endurance » for « EF, permis accompagné ».
+    var displayName: String { SessionWords.name(title: title, kind: kind, workout: workout) }
     var isStrength: Bool { kind == "strength" }
     var isDone: Bool { status == "done" }
 
@@ -49,6 +46,11 @@ extension Notebook.SessionItem {
         if let minutes = targets.durationCapMin { return "≤\(minutes) min" }
         return ""
     }
+}
+
+extension Notebook.ReorganizeSession {
+    /// The session's name on a line, as the week says it.
+    var displayName: String { SessionWords.name(title: title, kind: kind, workout: workout) }
 }
 
 extension Notebook.Fact {

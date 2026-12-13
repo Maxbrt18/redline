@@ -22,9 +22,15 @@ struct RootView: View {
     let session: NotebookSession?
     @State private var selection: NotebookTab = .today
     @State private var showingSettings = false
-    @State private var programmeScale = ProgrammeScale.week
+    /// Programme's scale, week and loaded views, across switches of tab.
+    @State private var programme = ProgrammeModels()
     /// Each tab's stack, so that a card received in Messenger can open on top of Today.
     @State private var paths: [NotebookTab: NavigationPath] = [:]
+    /// Per tab, the depth of the lowest edit open on its stack (moving sessions, declaring
+    /// the week): a route from elsewhere never pops it.
+    @State private var editors: [NotebookTab: Int] = [:]
+    /// Brings Programme's page back to its top.
+    @State private var programmeTop = 0
 
     var body: some View {
         #if DEBUG
@@ -58,7 +64,7 @@ struct RootView: View {
                             case "programme": selection = .programme
                             case "cycle":
                                 selection = .programme
-                                programmeScale = .cycle
+                                programme.scale = .cycle
                             case "progress": selection = .progress
                             default: break
                             }
@@ -97,24 +103,55 @@ struct RootView: View {
     }
 
     /// The selection. `TabView` calls the setter on a tap of the tab already selected, which
-    /// pops that tab's stack to its root; the scroll back to the top is the system's own.
+    /// pops that tab's stack to its root; the scroll back to the top is the system's own. An
+    /// ordinary switch of tab finds each stack, scale and week as it was left.
     private var reselecting: Binding<NotebookTab> {
         Binding(
             get: { selection },
             set: { tab in
-                if tab == selection { paths[tab] = NavigationPath() }
+                if tab == selection { setPath(NavigationPath(), of: tab) }
                 selection = tab
             }
         )
     }
 
+    /// Today's week strip: its week, in Programme at the scale of the week, at the top of the
+    /// page. Programme's stack holds only reading then, and goes back to its root; an edit
+    /// open there stays as it is, and the week opens over Today instead.
+    private func openWeek(_ label: String, session: NotebookSession) {
+        guard editors[.programme] == nil else {
+            var today = paths[.today] ?? NavigationPath()
+            today.append(WeekLink(label: label))
+            paths[.today] = today
+            return
+        }
+        setPath(NavigationPath(), of: .programme)
+        programme.scale = .week
+        programme.show(label, reference: session.referenceDay)
+        programmeTop += 1
+        selection = .programme
+    }
+
+    private func setPath(_ path: NavigationPath, of tab: NotebookTab) {
+        paths[tab] = path
+        // An edit popped off the stack is over.
+        if let depth = editors[tab], path.count < depth { editors[tab] = nil }
+    }
+
+    /// An edit appeared on `tab`'s stack, at the stack's current depth.
+    private func editing(on tab: NotebookTab) {
+        let depth = paths[tab]?.count ?? 0
+        editors[tab] = min(editors[tab] ?? depth, depth)
+    }
+
     @TabContentBuilder<NotebookTab> private func tabContent(_ session: NotebookSession) -> some TabContent<NotebookTab> {
         Tab(NotebookTab.today.title, image: selection == .today ? "Tabs/today.fill" : "Tabs/today", value: NotebookTab.today) {
-            stack(.today, session) { TodayScreen(session: session) { selection = $0 } }
+            stack(.today, session) { TodayScreen(session: session) }
         }
         Tab(NotebookTab.programme.title, image: selection == .programme ? "Tabs/programme.fill" : "Tabs/programme",
             value: NotebookTab.programme) {
-            stack(.programme, session) { ProgrammeScreen(session: session, scale: $programmeScale) }
+            stack(.programme, session) { ProgrammeScreen(session: session, programme: programme) }
+                .environment(\.pageTop, programmeTop)
         }
         Tab(NotebookTab.progress.title, image: "Tabs/week", value: NotebookTab.progress) {
             stack(.progress, session) { ProgressScreen(session: session) }
@@ -124,7 +161,7 @@ struct RootView: View {
     /// A tab's stack, and every screen a tab may open on it.
     private func stack(_ tab: NotebookTab, _ session: NotebookSession,
                        @ViewBuilder root: () -> some View) -> some View {
-        NavigationStack(path: Binding(get: { paths[tab] ?? NavigationPath() }, set: { paths[tab] = $0 })) {
+        NavigationStack(path: Binding(get: { paths[tab] ?? NavigationPath() }, set: { setPath($0, of: tab) })) {
             root()
                 .navigationDestination(for: SessionLink.self) { link in
                     SessionDetailScreen(session: session, link: link)
@@ -140,6 +177,11 @@ struct RootView: View {
                 }
                 .navigationDestination(for: ReorganizeLink.self) { link in
                     ReorganizeScreen(session: session, week: link.week)
+                        .onAppear { editing(on: tab) }
+                }
+                .navigationDestination(for: WeekSettingsLink.self) { _ in
+                    WeekSettingsScreen(session: session)
+                        .onAppear { editing(on: tab) }
                 }
                 .navigationDestination(for: WeekLink.self) { link in
                     WeekScreen(session: session, label: link.label)
@@ -157,6 +199,12 @@ struct RootView: View {
         // On the stack, not its root: the screens pushed on it read them too.
         .environment(\.openSettings) { showingSettings = true }
         .environment(\.notebook, session)
+        .environment(\.openWeek, OpenWeekAction { openWeek($0, session: session) })
+        .environment(\.push, PushAction { value in
+            var path = paths[tab] ?? NavigationPath()
+            path.append(value)
+            setPath(path, of: tab)
+        })
     }
 }
 
