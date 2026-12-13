@@ -28,6 +28,9 @@ public enum NotebookError: Error, Equatable {
     case unreachable
     /// An answer that is not what the contract declares.
     case unreadable
+    /// The read was given up before its answer, because the screen that asked moved on:
+    /// nothing failed and there is nothing to say.
+    case cancelled
 }
 
 /// A read route of the notebook API and the view it serves.
@@ -120,13 +123,16 @@ public struct NotebookClient: Sendable {
     private let device: String
     let transport: any HTTPTransport
     private let cache: (any ResponseCache)?
+    /// Revoked once this device is no longer the session's: its late answers are not kept.
+    public let lease: DeviceLease
 
     public init(server: Server, device: String, transport: any HTTPTransport = URLSessionTransport(),
-                cache: (any ResponseCache)? = nil) {
+                cache: (any ResponseCache)? = nil, lease: DeviceLease = DeviceLease()) {
         self.server = server
         self.device = device
         self.transport = transport
         self.cache = cache
+        self.lease = lease
     }
 
     /// Trades a link for a device token, which the caller keeps in the keychain.
@@ -138,17 +144,38 @@ public struct NotebookClient: Sendable {
         return grant.device
     }
 
-    /// The route's view from the server; the answer replaces the cached one.
+    /// The route's view from the server; the answer replaces the cached one while this
+    /// device is still the session's.
     public func get<Value>(_ endpoint: Endpoint<Value>) async throws(NotebookError) -> Value {
+        let (value, data) = try await fetch(endpoint)
+        keep(data, of: endpoint)
+        return value
+    }
+
+    /// The route's view for a reader that may have moved on while it waited: `current` is
+    /// asked once the answer has arrived and decoded, and only a current read keeps it on
+    /// the device. A failure is thrown whether or not the read is still current.
+    public func read<Value>(
+        _ endpoint: Endpoint<Value>, while current: @Sendable () -> Bool
+    ) async throws(NotebookError) -> ReadResult<Value> {
+        let (value, data) = try await fetch(endpoint)
+        guard current(), lease.isValid else { return .superseded }
+        keep(data, of: endpoint)
+        return .answer(value)
+    }
+
+    private func fetch<Value: Decodable>(_ endpoint: Endpoint<Value>) async throws(NotebookError) -> (Value, Data) {
         var request = URLRequest(url: Self.url(endpoint.path, query: endpoint.query, server: server))
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("Bearer \(device)", forHTTPHeaderField: "Authorization")
         let data = try await Self.exchange(request, transport: transport)
-        let value = try Self.decode(Value.self, from: data)
-        if endpoint.kept {
+        return (try Self.decode(Value.self, from: data), data)
+    }
+
+    private func keep<Value>(_ data: Data, of endpoint: Endpoint<Value>) {
+        if endpoint.kept, lease.isValid {
             cache?.write(data, for: endpoint.cacheKey)
         }
-        return value
     }
 
     /// The route's last answer kept on the device, and when it came; nil if there is none
@@ -271,7 +298,7 @@ public struct NotebookClient: Sendable {
         do {
             (data, response) = try await transport.data(for: request)
         } catch {
-            throw .unreachable
+            throw Self.cancelled(error) ? .cancelled : .unreachable
         }
         guard let status = (response as? HTTPURLResponse)?.statusCode else { throw .unreadable }
         guard (200..<300).contains(status) else {
@@ -279,6 +306,10 @@ public struct NotebookClient: Sendable {
             throw status == 401 ? .signedOut(message) : .refused(status: status, message: message)
         }
         return data
+    }
+
+    private static func cancelled(_ error: any Error) -> Bool {
+        error is CancellationError || (error as? URLError)?.code == .cancelled
     }
 
     private static func decode<Value: Decodable>(_ type: Value.Type, from data: Data) throws(NotebookError) -> Value {

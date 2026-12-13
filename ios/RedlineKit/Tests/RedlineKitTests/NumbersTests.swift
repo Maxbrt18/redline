@@ -35,4 +35,10 @@ struct NumbersTests {
         #expect(Numbers.hours(4.21) == "4\u{00a0}h\u{00a0}13")
         #expect(Numbers.hours(0.99) == "0\u{00a0}h\u{00a0}59")
     }
+
+    @Test(arguments: [("55′", "55 minutes"), ("≤ 157", "au plus 157"), ("–", "inconnu"), ("14,1", "14,1"),
+                      ("0", "0")])
+    func aFigureIsSpokenInWords(text: String, spoken: String) {
+        #expect(Numbers.spoken(text) == spoken)
+    }
 }

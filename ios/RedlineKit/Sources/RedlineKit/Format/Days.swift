@@ -40,10 +40,14 @@ public struct Day: Sendable, Hashable, Comparable {
     }
 
     /// The day in words, in `locale`: « mercredi 11 novembre ».
+    /// French writes the first of a month as an ordinal, which the formatter does not.
     public func spelled(locale: Locale = Locale(identifier: "fr_FR"), weekday: Bool = true) -> String {
-        var style = Date.FormatStyle(timeZone: Self.calendar.timeZone).locale(locale).day().month(.wide)
+        let base = Date.FormatStyle(timeZone: Self.calendar.timeZone).locale(locale)
+        var style = base.day().month(.wide)
         if weekday { style = style.weekday(.wide) }
-        return date.formatted(style)
+        guard day == 1, locale.language.languageCode == .french else { return date.formatted(style) }
+        let name = weekday ? date.formatted(base.weekday(.wide)) + " " : ""
+        return name + "1er " + date.formatted(base.month(.wide))
     }
 
     /// The day `count` days later (earlier when negative).

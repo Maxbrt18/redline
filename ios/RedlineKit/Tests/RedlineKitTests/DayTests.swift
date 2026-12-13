@@ -23,6 +23,9 @@ struct DayTests {
         let day = try #require(Day("2026-11-11"))
         #expect(day.spelled() == "mercredi 11 novembre")
         #expect(day.spelled(weekday: false) == "11 novembre")
+        let first = try #require(Day("2026-10-01"))
+        #expect(first.spelled() == "jeudi 1er octobre")
+        #expect(first.spelled(weekday: false) == "1er octobre")
     }
 
     @Test func thePhonesDateGivesItsOwnDay() throws {
