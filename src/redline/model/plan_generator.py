@@ -34,7 +34,8 @@ block, taper (the weeks before the window are the general preparation):
   the quality (the volume holds, every build week climbs the levels, and the long run a
   step towards its phase's share, the easy runs shortening around it);
 - the long run takes its phase's formats once it reaches its ceiling: the cap its runs a
-  week give it, or its phase's share of the peak, whichever holds it first;
+  week give it, or its phase's share of the proposed peak, whichever holds it first: a
+  lower peak chosen never brings a portion sooner;
 - a key session serves its slot's first intent a type serves, at its level: what
   progresses is the intent's level, never a session (`redline.model.session_types`). The
   level starts where the intent's lineage stands, else at 0, belongs to the intent across
@@ -114,7 +115,7 @@ REBUILD_WEEKS_MAX = 16
 #: generated from the same inputs, template and catalogue bumps it and writes its line in
 #: `redline.coach.fr.cycle.GENERATIONS`. A preparation written by an older generation asks
 #: for a replan (`redline.model.hypotheses`).
-PLAN_GENERATION = 9
+PLAN_GENERATION = 10
 #: The oldest generation whose weeks the engine still holds to: key sessions served from
 #: session types (generation 1). A version written before it is written anew by the
 #: planner's next pass (`redline.analysis.cycle_choice.regenerated`), and so is a recovery
@@ -734,6 +735,9 @@ def preparation(template: Preparation, goal: Goal, levers: Levers, inputs: Input
                    {spec.name: spec.climbs for spec in template.phases}, _returns(inputs))
     climbs = turns.count(_Turn.VOLUME)
     peak, peak_risks = _peak(template, inputs, climbs)
+    # The long run's formats read the peak the engine proposes: a lower one chosen asks
+    # less of the cycle, never a portion sooner.
+    proposed = peak
     if levers.peak_km is not None:
         peak = max(min(peak, levers.peak_km), inputs.start_km)
     risks += peak_risks
@@ -779,8 +783,8 @@ def preparation(template: Preparation, goal: Goal, levers: Levers, inputs: Input
         if spec and spec.long_runs and turn not in (_Turn.DELOAD, _Turn.TAPER) and week_long:
             own = [week for week in range(len(phases)) if phases[week] == phase]
             # The longest the phase lets the long run reach: its cap, or its share of the
-            # peak, whichever holds it first.
-            ceiling = min(long_max, peak * share) if share else long_max
+            # proposed peak, whichever holds it first.
+            ceiling = min(long_max, proposed * share) if share else long_max
             segment = _portion(spec.long_runs, label, week_long >= ceiling - EPSILON_KM,
                                week_long, own.index(index) / max(len(own) - 1, 1))
         weeks.append(Week(label, phase, turn == _Turn.DELOAD, _km(week_volume), _km(week_long),

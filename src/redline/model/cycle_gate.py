@@ -3,7 +3,8 @@
 The version that holds a week bounds it (`Frame`):
 - its volume, its long run and its number of quality sessions, each quality session of a
   workout among the week's key sessions;
-- a session that runs a key session (`key_position`) keeps its workout; it is served from
+- a session that runs a key session (`key_position`) keeps its workout, a type with a
+  window on one of its days before the race; it is served from
   a session type of the key session's intent the phase allows, its own or another, freely
   (`session_type`), at most at the key session's level, its dose's work at most that
   type's at the level; its `rep_pace_s` stays within the pace band rendered from the
@@ -27,7 +28,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from . import session_kinds, session_types
+from . import session_kinds, session_types, week_shape
+from .cycle_templates import WeekRule
 from .cycles import CycleVersion
 from .pacing import Pacing
 from .plan_generator import Key, Week, work
@@ -56,6 +58,8 @@ class Frame:
     pacing: Pacing
     open_predictions: frozenset[str] = frozenset()
     overridden_before: frozenset[tuple[OverrideTarget, str]] = frozenset()
+    #: What the days a week runs make of its quality sessions; None: not held to it.
+    rule: WeekRule | None = None
 
     @property
     def catalogue(self) -> SessionTypes:
@@ -183,6 +187,8 @@ def errors(frame: Frame, revision: dict, previous: dict | None) -> list[str]:
     if len(quality) > week.qualities and len(quality) > len(held_quality):
         problems.append(f"{where}: {len(quality)} quality sessions for {week.qualities} in "
                         "the week" + tail)
+    if frame.rule is not None:
+        problems += frequency_errors(frame.rule, revision, previous, where)
     families = {key.workout for key in frame.keys if key.workout in session_kinds.QUALITY}
     for session in quality:
         old = before.get(session["id"])
@@ -202,6 +208,24 @@ def errors(frame: Frame, revision: dict, previous: dict | None) -> list[str]:
     return problems
 
 
+def frequency_errors(rule: WeekRule, revision: dict, previous: dict | None,
+                     where: str) -> list[str]:
+    """The quality sessions the days the week runs leave room for (`WeekRule`), counted on
+    the week as written (`week_shape`). Only a revision that writes the week a first time,
+    or adds a quality session, is refused: one that cancels, moves or shortens is written
+    even when the week already stands above, so a session cancelled or done is never
+    held hostage by the plan around it."""
+    shape = week_shape.of(revision.get("sessions") or [])
+    if not shape.excess(rule):
+        return []
+    if previous is not None and (
+            shape.qualities <= week_shape.of(previous.get("sessions") or []).qualities):
+        return []
+    return [f"{where}: {shape.qualities} quality sessions on {shape.run_days} days of "
+            f"running, which leave room for {shape.qualities_allowed(rule)}; an easy run "
+            "goes before a second quality session (cycle templates, [week])"]
+
+
 def _key_errors(frame: Frame, session: dict, before: dict | None, overrides: _Overrides,
                 where: str, tail: str) -> list[str]:
     position = int(session["key_position"])
@@ -216,6 +240,8 @@ def _key_errors(frame: Frame, session: dict, before: dict | None, overrides: _Ov
     if _changed(session, before, ("key_position", *DOSE_VARIABLES, *TYPE_VARIABLES)):
         problems += ([] if key.session_type is None else
                      _level_errors(frame, key, session, overrides, at, tail))
+    if _changed(session, before, ("date", "session_type")):
+        problems += _window_errors(frame, session, at, tail)
     pace = session.get("rep_pace_s")
     rendered = frame.pacing.key(key, frame.version.trame, session.get("rep_seconds"))
     band = rendered.pace_s if rendered is not None else None
@@ -232,6 +258,19 @@ def _key_errors(frame: Frame, session: dict, before: dict | None, overrides: _Ov
                             f"({min(band.low, band.high):.0f}-{max(band.low, band.high):.0f} "
                             "s/km)" + tail)
     return problems
+
+
+def _window_errors(frame: Frame, session: dict, at: str, tail: str) -> list[str]:
+    """A type with a window falls on one of its days before the race: the week only
+    preselects it (`session_types.eligible`), the day decides."""
+    kind = frame.catalogue.named(session.get("session_type") or "")
+    goal = frame.version.trame.goal
+    dates = (session_types.window_dates(kind, goal.on) if kind is not None and goal is not None
+             else None)
+    if dates is None or dates[0].isoformat() <= str(session.get("date")) <= dates[1].isoformat():
+        return []
+    return [f"{at}: {session.get('session_type')} falls from {dates[0]} to {dates[1]} before the "
+            f"race, not on {session.get('date')}" + tail]
 
 
 def _portion_errors(week: Week, session: dict, at: str, tail: str) -> list[str]:

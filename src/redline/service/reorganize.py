@@ -82,7 +82,10 @@ def compute(store, plan: dict, week: str, request: week_days.Request, today: dt.
         history = expected_rpe.history(store, ledger.parse_ledger(store), config)
         effort = functools.partial(history.planned, day=today)
 
-    items = reorganize.items(sessions, revision.get("gates") or [], program, effort)
+    version = store.cycle_for_week(week)
+    pace_s = version.trame.hypotheses.easy_pace_s if version is not None else None
+    items = reorganize.items(sessions, revision.get("gates") or [], program, effort,
+                             pace_s=pace_s or weekly_draft.DEFAULT_PACE_S)
     outcome = reorganize.reorganise(
         items, iso_week.dates(week), today, request,
         reorganize.Rules(runs_per_day=parameters.runs_per_day,
@@ -98,7 +101,8 @@ def compute(store, plan: dict, week: str, request: week_days.Request, today: dt.
         settled=frozenset(session["id"] for session in sessions
                           if session["status"] in SETTLED_STATUSES),
         beside=reorganize.neighbours(week, weekly_draft.live(store, iso_week.shift(week, -1)),
-                                     weekly_draft.live(store, iso_week.shift(week, 1))))
+                                     weekly_draft.live(store, iso_week.shift(week, 1))),
+        lighten=True)
     return Computation(week, revision, request, items, outcome)
 
 

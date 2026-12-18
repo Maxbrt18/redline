@@ -27,6 +27,7 @@ engine's as a whole; `version` says which format it follows.
 
 from __future__ import annotations
 
+import datetime as dt
 import math
 import tomllib
 from collections.abc import Callable, Sequence
@@ -480,6 +481,16 @@ def eligible(catalogue: SessionTypes, slot: Serving) -> tuple[SessionType, ...]:
                  and slot.weekly_km >= (kind.min_weekly_km or 0)
                  and (kind.min_runs is None or slot.runs is None or slot.runs >= kind.min_runs)
                  and slot.level >= (kind.entry_level or 0))
+
+
+def window_dates(kind: SessionType, race_on: dt.date | None) -> tuple[dt.date, dt.date] | None:
+    """The first and the last day a type with a window may fall on before the race on
+    `race_on`; None for a type without one, or without a race."""
+    window = kind.window_days
+    if window is None or race_on is None:
+        return None
+    return (race_on - dt.timedelta(days=int(window.high)),
+            race_on - dt.timedelta(days=int(window.low)))
 
 
 def _in_window(kind: SessionType, slot: Serving) -> bool:

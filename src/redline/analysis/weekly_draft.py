@@ -9,10 +9,18 @@ The draft is a whole revision (`weekly_plan.REVISION_SCHEMA`), from arguments on
   generated from doses keeps its dose;
 - the long run at the week's long run; the race itself in the race's week; the first
   times the week carries (`cycles.firsts_due`) on its long run, then on its easy runs;
+- the easy runs before a second quality (`_composed`): a week with the test or a flagship
+  session runs it alone; a second quality beside a long run ending on a portion gives way
+  to the portion in the specific block, the portion to it elsewhere; a week runs no more
+  quality sessions than the days it runs leave room for (`WeekRule`), the easier
+  threshold going first; the reminder a type keeps for more runs comes back to the flat;
 - easy runs that bring the week to its volume: as many as the runs a week the version was
   shaped on leave beside its key sessions and its long run (as many as the week before had
-  for a version that does not say them), one of them the short jog its runs ask for; the
-  week's reminder rides on one of them;
+  for a version that does not say them), each at least the rulebook's minutes, a deload's
+  too, one fewer when they cannot; the last one takes its minimum from the long run when
+  that stays at least as long; the short jog its runs ask for when the others still reach
+  the minimum beside it; never more than the open days hold, never past the volume, which
+  they share by half kilometres, then tenths; the week's reminder rides on one of them;
 - the strength the trame gives the week (`plan_generator.StrengthWeek`): as many
   sessions, each the routine the strength program serves its dose class with
   (`program.Program.serve`), reduced at one set fewer, the exercises of the traits the
@@ -22,9 +30,12 @@ The draft is a whole revision (`weekly_plan.REVISION_SCHEMA`), from arguments on
   generated before the trame said strength, or a program without `[serve]`, carries the
   strength sessions of the week before, on the same weekdays;
 - every session placed on the athlete's days by the reorganisation's search
-  (`redline.analysis.reorganize`): the same filters, the same ranking, the shape of the
-  week read from each key session's role. A session the days cannot hold is left out, an
-  easy run first, then the last strength session, and the evidence names it.
+  (`redline.analysis.reorganize`), from the day of writing in a week begun: the same
+  filters, the same ranking, the shape of the week read from each key session's role, a
+  run by its distance at the easy pace, a type with a window on one of its days before the
+  race. A session the days cannot hold is left out, an easy run first, then the last
+  strength session, then a key session (the easier threshold first), and the evidence
+  names it; none is ever written on a closed day.
 
 A key session's distance is estimated: its work at the middle of its rendered pace band
 (`redline.model.pacing`), at the easy pace without one, its recoveries at the easy pace,
@@ -35,6 +46,7 @@ settled it. With one, the draft always passes the gate: that is a tested invaria
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -52,6 +64,7 @@ from redline.model import (
     session_types,
     week_days,
     week_settings,
+    week_shape,
 )
 from redline.model import cycles as cycle_model
 from redline.model import efforts as effort_model
@@ -66,6 +79,7 @@ from redline.model.session_types import SessionTypes
 from redline.model.vocabulary import (
     KeyRole,
     PaceDomain,
+    PlanPhase,
     SessionPriority,
     SessionStatus,
     SlotRole,
@@ -81,6 +95,10 @@ from . import cycle_inputs, cycle_report, ledger, pain_rules, reorganize, trigge
 AROUND_KEY_KM = 4.0
 #: The pace a key session's distance is estimated at without an easy pace, in s/km.
 DEFAULT_PACE_S = 360.0
+#: A trame's figures are rounded to 0.1 km: the sessions' sum is above it past this.
+VOLUME_GAP_KM = 0.05
+#: The trame's kilometres the week leaves unplaced past which the evidence says so.
+VOLUME_DEFICIT_KM = 0.5
 #: The weekdays sessions start on before the search places them (0 = Monday).
 KEY_DAYS = (1, 3, 5)
 EASY_DAYS = (0, 2, 4, 5, 1, 3)
@@ -141,6 +159,23 @@ class Frame:
     #: The demanding days just outside the week (`reorganize.neighbours`): the search
     #: keeps a hard session off the day after the week before's long run.
     beside: frozenset[dt.date] = frozenset()
+    #: What the days the week runs make of its quality sessions.
+    rule: cycle_templates.WeekRule = field(default_factory=cycle_templates.WeekRule)
+    #: The first day a session may go: the day of writing, for a week already begun;
+    #: None: the week's Monday.
+    first_day: dt.date | None = None
+    #: The day of the race the cycle prepares, which a type with a window is placed by.
+    race_on: dt.date | None = None
+    #: The RPE each session is expected to cost (`redline.analysis.expected_rpe`): the
+    #: search weighs a placement's load with it; None: a placement weighs nothing.
+    effort: reorganize.Effort | None = None
+
+    @property
+    def open_days(self) -> tuple[dt.date, ...]:
+        """The days of the week from its first day that the athlete's days leave open."""
+        first = self.first_day or iso_week.monday(self.week)
+        return tuple(date for date in iso_week.dates(self.week)
+                     if date >= first and not self.request.day(date).closed)
 
     @property
     def serves_strength(self) -> bool:
@@ -267,12 +302,114 @@ def _typed(session: dict, key: Key, frame: Frame, pace: float,
     return typed
 
 
+def _quality(key: Key) -> bool:
+    return key.role != KeyRole.FIRST and key.slot_role != SlotRole.REMINDER
+
+
+def _days_run(frame: Frame) -> int:
+    """The days the week the draft would write runs on: its runs, the race aside, on the
+    days left open, a day counting once."""
+    open_days = [date for date in frame.open_days
+                 if frame.race is None or date != frame.race[0]]
+    runs = sum(session["kind"] == "run" and session["workout"] != session_kinds.RACE
+               for session in _sessions(frame))
+    return min(runs, len(open_days))
+
+
+def _without(frame: Frame, key: Key) -> Frame:
+    return replace(frame, keys=tuple(other for other in frame.keys if other != key))
+
+
+def _composed(frame: Frame) -> tuple[Frame, list[str]]:
+    """The week the draft writes: the trame's, its easy runs placed before a second
+    quality, and the evidence of each session it leaves out.
+
+    - a week with the calibration test or a flagship session runs it alone: no second
+      quality, an easy long run;
+    - a second quality beside a long run ending on a portion: the specific block keeps the
+      portion and turns the easier threshold into an easy run, any other phase keeps the
+      threshold and runs the long run easy;
+    - more quality sessions than the days the week runs leave room for (`WeekRule`): the
+      easier threshold goes first, then the others from the last; one left out stays out;
+    - the reminder a type keeps for more runs than the week has is served from the type
+      of its intent the week allows (`_reminder_at`), or left out without one.
+    """
+    evidence: list[str] = []
+    moderate = next((key for key in frame.keys if key.slot_role == SlotRole.MODERATE), None)
+    anchor = next((key for key in frame.keys if key.role in (KeyRole.TEST, KeyRole.FLAGSHIP)),
+                  None)
+    segment = frame.bound.segment
+    portion = segment is not None and segment.domain is not None and frame.race is None
+    if anchor is not None:
+        named = session_labels.name(anchor.workout)
+        if moderate is not None and moderate != anchor:
+            frame = _without(frame, moderate)
+            evidence.append(text.DRAFT_ANCHOR_ALONE.format(
+                title=session_labels.name(moderate.workout), anchor=named))
+        if portion:
+            frame = replace(frame, bound=replace(frame.bound, segment=None))
+            evidence.append(text.DRAFT_LONG_EASY_ANCHOR.format(anchor=named))
+    elif moderate is not None and portion:
+        if frame.bound.phase == PlanPhase.SPECIFIC:
+            frame = _without(frame, moderate)
+            evidence.append(text.DRAFT_LONG_CARRIES.format(title=session_labels.name(
+                moderate.workout)))
+        else:
+            frame = replace(frame, bound=replace(frame.bound, segment=None))
+            evidence.append(text.DRAFT_SECOND_KEEPS)
+    while True:
+        quality = [key for key in frame.keys if _quality(key)]
+        days = _days_run(frame)
+        if len(quality) <= frame.rule.qualities(days):
+            break
+        left = next((key for key in quality if key.slot_role == SlotRole.MODERATE),
+                    quality[-1])
+        frame = _without(frame, left)
+        evidence.append(text.DRAFT_FREQUENCY.format(
+            title=session_labels.name(left.workout), days=days,
+            allowed=frame.rule.qualities(days)))
+    reminder = next((key for key in frame.keys if key.slot_role == SlotRole.REMINDER), None)
+    if reminder is not None:
+        days = _days_run(frame)
+        served = _reminder_at(frame, reminder, days)
+        if served is None:
+            frame = _without(frame, reminder)
+        elif served != reminder:
+            frame = replace(frame, keys=tuple(served if key == reminder else key
+                                              for key in frame.keys))
+        if served != reminder:
+            evidence.append(text.DRAFT_REMINDER.format(days=days))
+    return frame, evidence
+
+
+def _reminder_at(frame: Frame, key: Key, days: int) -> Key | None:
+    """The reminder a week of `days` days of running serves: its own when its type allows
+    them, else the first type of its intent and phase that does, at the bottom of its
+    range; None without one."""
+    kind = frame.catalogue.named(key.session_type or "")
+    if kind is None or kind.min_runs is None or days >= kind.min_runs:
+        return key
+    if key.intent is None:
+        return None
+    other = next((other for other in frame.catalogue.serving(key.intent)
+                  if frame.bound.phase in other.phases
+                  and (other.min_runs is None or days >= other.min_runs)), None)
+    if other is None:
+        return None
+    size = session_types.size_at(other, 0, frame.catalogue.levels, frame.bound.volume_km)
+    if size is None:
+        return None
+    simple = session_types.repeated(other)
+    return replace(key, session_type=other.slug, level=0, size=size,
+                   dose=session_types.dose(other, size) if simple else None,
+                   blocks=None if simple else session_types.expand(other, size))
+
+
 def _sessions(frame: Frame) -> list[dict]:
     prefix = frame.week.lower()
     pace = frame.easy_pace_s or DEFAULT_PACE_S
     sessions: list[dict] = []
-    keys = [key for key in frame.keys
-            if key.role != KeyRole.FIRST and key.slot_role != SlotRole.REMINDER]
+    keys = [key for key in frame.keys if _quality(key)]
     reminder = next((key for key in frame.keys if key.slot_role == SlotRole.REMINDER), None)
     for index, key in enumerate(keys):
         day = _day(frame.week, KEY_DAYS[index % len(KEY_DAYS)])
@@ -306,13 +443,24 @@ def _sessions(frame: Frame) -> list[dict]:
     else:
         count = min(max(frame.runs - len(sessions), 0), len(EASY_DAYS))
     short = frame.short_jog_km if count > 1 else None
+    minimum = frame.easy_min_km
+    if short is not None and (left - short) / (count - 1) < minimum:
+        # The short jog is the week's last run: it goes when the others cannot all reach
+        # the minimum beside it.
+        short = None
     if short is not None:
         left -= short
         count -= 1
-    # A deload keeps its runs, shorter: the minimum only holds outside one.
-    minimum = 0.0 if frame.bound.deload else frame.easy_min_km
+    # A deload shortens its runs down to the minimum, then runs fewer: a run shorter than
+    # it is a day kept for the count, not training.
     while count > 1 and left / count < minimum:
         count -= 1
+    long_run = next((session for session in sessions
+                     if session["workout"] == session_kinds.LONG), None)
+    if count and left < minimum and long_run is not None:
+        # The last easy run goes after the long run's length: the long run gives it its
+        # minimum when it stays at least as long.
+        left = _spared(long_run, left, minimum)
     longest = frame.bound.run_km_max
     if longest is not None and count:
         # A recovery week spreads its volume over more runs rather than one past its longest.
@@ -322,17 +470,19 @@ def _sessions(frame: Frame) -> list[dict]:
     if count and (left <= 0 or left < minimum):
         count = 0
     if count:
-        each = round(left / count * 2) / 2
-        if longest is not None:
-            each = min(each, math.floor(longest * 2) / 2)
         easy = [_run(f"{prefix}-easy-{index + 1}", session_labels.name(session_kinds.EASY),
                      session_kinds.EASY, _day(frame.week, EASY_DAYS[index]), each,
                      demanding=False, priority=SessionPriority.SUPPORT)
-                for index in range(count)]
+                for index, each in enumerate(_shares(left, count, longest))]
         if short is not None:
             easy.append(_run(f"{prefix}-easy-{count + 1}", session_labels.name(session_kinds.EASY),
                              session_kinds.EASY, _day(frame.week, EASY_DAYS[count]), short,
                              demanding=False, priority=SessionPriority.SUPPORT))
+    # The days left open hold so many runs: the easy runs past them are left out, the
+    # short jog first, never lengthening the others.
+    room = (len(frame.open_days) * frame.rules.runs_per_day
+            - sum(session["kind"] == "run" for session in sessions))
+    del easy[max(room, 0):]
     if reminder is not None and easy:
         carrier = easy[0]
         easy[0] = _typed({**carrier, "title": session_labels.name(session_kinds.STRIDES),
@@ -354,6 +504,38 @@ def _sessions(frame: Frame) -> list[dict]:
                         | {"id": f"{prefix}-{session['id'].split('-', 1)[-1]}",
                            "date": moved.isoformat(), "status": SessionStatus.PLANNED})
     return sessions
+
+
+def _spared(long_run: dict, left: float, minimum: float) -> float:
+    """Shorten the long run so an easy run reaches `minimum`, when the long run stays at
+    least that long, its portion shortened in proportion; what the easy runs share."""
+    km = float(long_run["distance_target_km"])
+    shorter = math.floor((km - (minimum - left)) * 10) / 10
+    if shorter < minimum:
+        return left
+    long_run["distance_target_km"] = shorter
+    if long_run.get("portion_km"):
+        long_run["portion_km"] = math.floor(long_run["portion_km"] * shorter / km * 10) / 10
+    return left + km - shorter
+
+
+def _shares(left: float, count: int, longest: float | None) -> list[float]:
+    """`left` km over `count` easy runs: half kilometres, then what remains by tenths on
+    the first ones, never past `left`, nor past `longest`."""
+    tenths = math.floor(left * 10 + 1e-6)
+    cap = None if longest is None else math.floor(longest * 2) * 5
+    each = tenths // (5 * count) * 5
+    if cap is not None and each >= cap:
+        return [cap / 10] * count
+    shares = [each] * count
+    rest = tenths - each * count
+    for index in range(count):
+        step = min(5, rest)
+        if cap is not None:
+            step = min(step, cap - shares[index])
+        shares[index] += step
+        rest -= step
+    return [share / 10 for share in shares]
 
 
 def _strength_served(frame: Frame) -> list[dict]:
@@ -415,22 +597,35 @@ def _placed(frame: Frame, sessions: list[dict]) -> tuple[list[dict], list[dict]]
     """The sessions on the athlete's days, as the reorganisation's best variant puts
     them, and the ones it leaves out."""
     roles = {key.position: key.slot_role for key in frame.keys if key.slot_role is not None}
+    if frame.first_day is not None:
+        # A week begun: what was written for a day gone starts on the day of writing, so
+        # the search moves it rather than keeping it in the past.
+        first = frame.first_day.isoformat()
+        sessions = [{**session, "date": max(session["date"], first)} for session in sessions]
     searched = reorganize.items(
-        sessions, [], frame.program,
+        sessions, [], frame.program, frame.effort,
         roles={session["id"]: roles[session["key_position"]] for session in sessions
-               if session.get("key_position") in roles})
+               if session.get("key_position") in roles},
+        pace_s=frame.easy_pace_s or DEFAULT_PACE_S)
     if frame.strength_until is not None:
         searched = [replace(item, latest=frame.strength_until) if item.strength
                     else item for item in searched]
+    windows = _windows(frame, sessions)
+    searched = [replace(item, earliest=windows[item.id][0], latest=windows[item.id][1])
+                if item.id in windows else item for item in searched]
     # The race is on its day: the search places the week around it, never moves it.
     pins = {session["id"]: dt.date.fromisoformat(session["date"]) for session in sessions
             if session["workout"] == session_kinds.RACE}
     request = replace(frame.request, pins={**frame.request.pins, **pins})
     found = reorganize.reorganise(searched, iso_week.dates(frame.week),
-                                  iso_week.monday(frame.week), request, frame.rules,
-                                  beside=frame.beside)
+                                  frame.first_day or iso_week.monday(frame.week), request,
+                                  frame.rules, beside=frame.beside, lighten=True)
     if not found.variants:
-        return sessions, []
+        # No placement at all, even lightened: the sessions stay where they were written,
+        # those on a closed day left out, never written on it.
+        open_days = {date.isoformat() for date in frame.open_days}
+        return ([session for session in sessions if session["date"] in open_days],
+                [session for session in sessions if session["date"] not in open_days])
     best = found.variants[0]
     placement, dropped = dict(best.placement), set(best.dropped)
     return ([{**session, "date": placement[session["id"]].isoformat()}
@@ -439,8 +634,22 @@ def _placed(frame: Frame, sessions: list[dict]) -> tuple[list[dict], list[dict]]
             [session for session in sessions if session["id"] in dropped])
 
 
+def _windows(frame: Frame, sessions: list[dict]) -> dict[str, tuple[dt.date, dt.date]]:
+    """The days each session of a type with a window may fall on before the race
+    (`session_types.window_dates`): the week only preselects it, the day decides."""
+    found = {}
+    for session in sessions:
+        kind = frame.catalogue.named(session.get("session_type") or "")
+        dates = (session_types.window_dates(kind, frame.race_on) if kind is not None
+                 else None)
+        if dates is not None:
+            found[session["id"]] = dates
+    return found
+
+
 def draft(frame: Frame, stamp: str) -> dict:
     """The week's draft, as a first revision written at `stamp`."""
+    frame, composed = _composed(frame)
     written = _sessions(frame)
     placed, dropped = _placed(frame, written)
     sessions = sorted(_in_order(frame, placed),
@@ -448,10 +657,15 @@ def draft(frame: Frame, stamp: str) -> dict:
     cancelled = _held(frame, sessions)
     runs = [session for session in sessions
             if session["kind"] == "run" and session["status"] != SessionStatus.CANCELLED]
-    volume = round(min(frame.bound.volume_km,
-                       sum(session.get("distance_target_km") or 0 for session in runs)
-                       - race_km(runs)), 1)
-    evidence = [text.DRAFT_EVIDENCE.format(week=frame.week)]
+    summed = round(sum(session.get("distance_target_km") or 0 for session in runs)
+                   - race_km(runs), 1)
+    volume = min(frame.bound.volume_km, summed)
+    evidence = [text.DRAFT_EVIDENCE.format(week=frame.week), *composed]
+    if summed > frame.bound.volume_km + VOLUME_GAP_KM:
+        evidence.append(text.DRAFT_ABOVE.format(summed=summed, bound=frame.bound.volume_km))
+    elif frame.bound.volume_km - summed > VOLUME_DEFICIT_KM:
+        evidence.append(text.DRAFT_DEFICIT.format(
+            missing=round(frame.bound.volume_km - summed, 1)))
     if frame.serves_strength and frame.reintroduce and any(
             session["workout"] == session_kinds.STRENGTH for session in sessions):
         evidence.append(text.DRAFT_STRENGTH_BACK.format(day=frame.last_strength)
@@ -463,6 +677,16 @@ def draft(frame: Frame, stamp: str) -> dict:
         evidence.append(text.DRAFT_FEWER_RUNS.format(
             runs=frame.runs, fewer=fewer,
             minutes=rulebook.current().parameters.easy_min_minutes))
+    shape = week_shape.of(sessions)
+    if shape.long_runs and not shape.easy_runs and frame.race is None:
+        evidence.append(text.DRAFT_NO_EASY.format(
+            minutes=rulebook.current().parameters.easy_min_minutes))
+    windows = _windows(frame, dropped)
+    if windows:
+        evidence += [text.DRAFT_WINDOW.format(title=session["title"], first=windows[session["id"]][0],
+                                              last=windows[session["id"]][1])
+                     for session in dropped if session["id"] in windows]
+    dropped = [session for session in dropped if session["id"] not in windows]
     if dropped:
         evidence.append(text.DRAFT_DROPPED.format(sessions=", ".join(
             f"{session['title']} ({session['id']})" for session in dropped)))
@@ -596,6 +820,10 @@ def frame(store: Any, week: str, today: dt.date,
     back = (program is not None and strength is not None
             and (last is None
                  or (dates[0] - last).days >= program.habits.reintroduce_after_days))
+    from redline.analysis import expected_rpe
+    config = expected_rpe.settings()
+    effort = (functools.partial(expected_rpe.history(store, ledgered, config).planned, day=today)
+              if config is not None else None)
     return Frame(
         week, bound, tuple(version.keys_of(week)),
         dict(cycle_inputs.lineages(store, book, today)), session_types.load(paths.vault_root()),
@@ -619,4 +847,8 @@ def frame(store: Any, week: str, today: dt.date,
         _segment_pace(pacing, version.trame, week), until, last, back, tuple(holds),
         parameters.easy_min_minutes * 60 / (version.trame.hypotheses.easy_pace_s
                                             or DEFAULT_PACE_S),
-        reorganize.neighbours(week, before, live(store, iso_week.shift(week, 1))))
+        reorganize.neighbours(week, before, live(store, iso_week.shift(week, 1))),
+        rule=rule,
+        first_day=today if today > dates[0] else None,
+        race_on=goal.on if goal is not None else None,
+        effort=effort)

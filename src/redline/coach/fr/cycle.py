@@ -176,6 +176,8 @@ GENERATIONS = {
     9: "la préparation générale qui suit une récupération s'ouvre sur une semaine de reprise, "
        "au volume de départ, sans qualité ; une semaine de décharge garde ses sorties et "
        "sert sa qualité dans le créneau du seuil, un niveau plus bas, jamais la séance dure",
+    10: "la sortie longue ne prend une fin active qu'au plafond calculé sur le pic proposé : "
+        "choisir un pic plus bas ne fait plus apparaître de travail soutenu plus tôt",
 }
 #: The vault's note of the version in force (`redline.storage.projector.project_cycle`).
 NOTE_HEADER = ("# Plan en cours\n\n"
