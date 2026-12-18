@@ -1,68 +1,70 @@
-"""A plan page for a runner the instance does not follow: the declaration, the plan, the
-page and the command."""
+"""A plan for a runner the instance does not follow: the answers, the plan, the page as
+written, the questions and the routes an invitation reaches."""
 
 from __future__ import annotations
 
-import dataclasses
+import copy
 import datetime as dt
 import re
-import subprocess
-from pathlib import Path
 
 import pytest
-from conftest import ENGINE_ROOT, cli_command
+from flask import Flask
 
 from redline.analysis import runner_plan
 from redline.coach.fr import plan_page as text
 from redline.model import iso_week, session_kinds
-from redline.model.errors import InputError
-from redline.model.vocabulary import CycleKind, PlanPhase
-from redline.service import plan_page
+from redline.model.schema import SchemaError
+from redline.model.vocabulary import CycleKind, PlanPhase, PlanRefusal
+from redline.service import plan_page, plan_pages, runner_form
 
-EXAMPLE = ENGINE_ROOT / "config" / "runner.example.toml"
 TODAY = dt.date(2030, 12, 18)
-EFFORTS = """
-[[efforts]]
-date = 2030-12-10
-distance_m = 1200
-time = "4:36"
+LINK = "0123456789abcdef01234567"
+ANSWERS = {
+    "name": "Alex",
+    "race": {"date": "2031-04-13", "distance_km": 21.1, "terrain": "road",
+             "goal_time": "1:50:00", "name": "Semi de printemps"},
+    "running": {"weekly_km": 28.0, "longest_km": 11.0, "held_km": 32.0, "easy_pace": "6:10",
+                "runs_per_week": 4, "days": [2, 4, 6, 7], "long_run_days": [7]},
+}
+EFFORTS = [{"date": "2030-12-10", "distance_m": 1200, "time": "4:36"},
+           {"date": "2030-12-10", "distance_m": 3600, "time": "15:30"}]
 
-[[efforts]]
-date = 2030-12-10
-distance_m = 3600
-time = "15:30"
-"""
+
+def _answers(**changes) -> dict:
+    found = copy.deepcopy(ANSWERS)
+    for key, value in changes.items():
+        part, _, name = key.partition("__")
+        if name:
+            found[part][name] = value
+        else:
+            found[part] = value
+    return found
 
 
-def _runner(text: str = "", **changes) -> runner_plan.Runner:
-    found = runner_plan.parse(EXAMPLE.read_text(encoding="utf-8") + text, EXAMPLE)
-    return dataclasses.replace(found, **changes)
+def _plan(answers: dict | None = None, today: dt.date = TODAY) -> runner_plan.Plan:
+    return runner_plan.plan(runner_plan.runner(answers or ANSWERS), today)
 
 
 def _runs(week: runner_plan.PlanWeek) -> list[dict]:
     return [session for session in week.sessions if session["kind"] == "run"]
 
 
-def test_the_example_declares_a_runner():
-    runner = _runner()
-    assert (runner.race_on, runner.distance_km, runner.goal_time_s) == (
-        dt.date(2031, 4, 13), 21.1, 6600)
+# ------------------------------------------------------------------ the answers and the plan
+
+
+def test_the_answers_declare_a_runner_and_refuse_with_every_problem_named():
+    runner = runner_plan.runner(ANSWERS)
+    assert (runner.race_on, runner.goal_time_s, runner.easy_pace_s) == (
+        dt.date(2031, 4, 13), 6600, 370)
     assert runner.days == (2, 4, 6, 7) and runner.long_run_days == (7,)
-    assert runner.easy_pace_s == 370 and runner.efforts == () and runner.link is None
-
-
-def test_a_declaration_is_refused_with_every_problem_named():
-    broken = EXAMPLE.read_text(encoding="utf-8").replace("days = [2, 4, 6, 7]", "days = [8]")
-    broken = broken.replace('easy_pace = "6:10"', 'easy_pace = "fast"') + "\nshoes = 2\n"
-    with pytest.raises(InputError) as refused:
-        runner_plan.parse(broken, EXAMPLE)
-    message = str(refused.value)
-    assert "shoes" in message and "easy_pace" in message and "day" in message
+    with pytest.raises(SchemaError) as refused:
+        runner_plan.runner(_answers(running__days=[8], running__easy_pace="fast", shoes=2))
+    assert all(word in str(refused.value) for word in ("shoes", "easy_pace", "day"))
 
 
 def test_the_plan_runs_from_next_week_to_the_race_on_its_open_days():
-    runner = _runner()
-    plan = runner_plan.plan(runner, TODAY)
+    runner = runner_plan.runner(ANSWERS)
+    plan = _plan()
     labels = [week.week.label for week in plan.weeks]
     assert labels[0] == iso_week.shift(iso_week.of(TODAY), 1)
     assert labels[-1] == iso_week.of(runner.race_on)
@@ -76,66 +78,168 @@ def test_the_plan_runs_from_next_week_to_the_race_on_its_open_days():
 
 
 def test_general_blocks_come_before_the_preparation_and_none_when_the_race_is_near():
-    far = runner_plan.plan(_runner(), TODAY)
-    kinds = [week.trame.kind for week in far.weeks]
+    kinds = [week.trame.kind for week in _plan().weeks]
     assert kinds[0] == CycleKind.GENERAL and kinds[-1] == CycleKind.PREPARATION
     assert kinds == sorted(kinds, key=lambda kind: kind == CycleKind.PREPARATION)
-    near = runner_plan.plan(_runner(race_on=TODAY + dt.timedelta(weeks=8)), TODAY)
+    near = _plan(_answers(race__date=(TODAY + dt.timedelta(weeks=8)).isoformat()))
     assert {week.trame.kind for week in near.weeks} == {CycleKind.PREPARATION}
     assert near.weeks[-1].week.phase == PlanPhase.TAPER
 
 
-def test_without_efforts_the_preparation_opens_on_the_test_and_the_paces_wait():
-    plan = runner_plan.plan(_runner(), TODAY)
-    workouts = [session["workout"] for week in plan.weeks for session in _runs(week)]
-    assert session_kinds.TEST in workouts and plan.critical_speed_mps is None
-    page = plan_page.render(plan)
-    assert "Les allures des séances viendront du test" in page
-    assert f"<dt>{text.PACE_THRESHOLD}</dt>" not in page
-
-
-def test_efforts_render_the_paces_and_no_test_opens_the_preparation():
-    plan = runner_plan.plan(_runner(EFFORTS), TODAY)
-    workouts = [session["workout"] for week in plan.weeks for session in _runs(week)]
+def test_without_efforts_the_test_opens_the_preparation_with_them_the_paces_come():
+    without = _plan()
+    workouts = [session["workout"] for week in without.weeks for session in _runs(week)]
+    assert session_kinds.TEST in workouts and without.critical_speed_mps is None
+    assert text.PACE_THRESHOLD not in [name for name, _ in plan_page.page(without)["paces"]]
+    calibrated = _plan(_answers(efforts=EFFORTS))
+    workouts = [session["workout"] for week in calibrated.weeks for session in _runs(week)]
     assert session_kinds.TEST not in workouts
-    assert plan.critical_speed_mps == pytest.approx(2400 / (930 - 276), rel=1e-6)
-    page = plan_page.render(plan)
-    assert f"<dt>{text.PACE_THRESHOLD}</dt>" in page and "/km" in page
+    assert calibrated.critical_speed_mps == pytest.approx(2400 / (930 - 276), rel=1e-6)
+    assert text.PACE_THRESHOLD in [name for name, _ in plan_page.page(calibrated)["paces"]]
 
 
-def test_efforts_that_fit_no_critical_speed_are_refused():
-    alone = EFFORTS.split("[[efforts]]")[1]
-    with pytest.raises(InputError, match="fit no critical speed"):
-        runner_plan.plan(_runner("\n[[efforts]]" + alone), TODAY)
+@pytest.mark.parametrize(("changes", "reason"), [
+    ({"efforts": EFFORTS[:1]}, PlanRefusal.EFFORTS_UNFIT),
+    ({"race__date": TODAY.isoformat()}, PlanRefusal.RACE_TOO_SOON),
+    ({"race__distance_km": 400.0}, PlanRefusal.NO_TEMPLATE),
+])
+def test_answers_that_give_no_plan_are_refused_with_their_reason(changes, reason):
+    with pytest.raises(runner_plan.Refusal) as refused:
+        _plan(_answers(**changes))
+    assert refused.value.reason == reason
+    assert text.REFUSALS[reason] in runner_form.refused(reason).values()
 
 
-def test_a_race_before_the_plan_s_first_week_is_refused():
-    with pytest.raises(InputError, match="before the plan's first week"):
-        runner_plan.plan(_runner(race_on=TODAY), TODAY)
+# ------------------------------------------------------------------ the page as written
+
+
+def test_a_plan_written_again_keeps_the_weeks_gone_as_they_were():
+    first = plan_page.page(_plan())
+    later = TODAY + dt.timedelta(weeks=3)
+    again = plan_page.page(_plan(_answers(running__weekly_km=40.0), later))
+    merged = plan_page.merged(first, again)
+    labels = [week["label"] for week in merged["weeks"]]
+    assert labels == sorted(set(labels)) and labels[0] == first["weeks"][0]["label"]
+    gone = [week for week in merged["weeks"] if week["label"] < again["weeks"][0]["label"]]
+    assert gone == [week for week in first["weeks"] if week["label"] < again["weeks"][0]["label"]]
+    assert len(gone) == 3
+    assert merged["weeks"][len(gone):] == again["weeks"]
 
 
 def test_the_page_is_whole_escaped_and_kept_out_of_search_engines():
-    plan = runner_plan.plan(_runner(name="<Alex>"), TODAY)
-    page = plan_page.render(plan)
+    written = plan_page.page(_plan(_answers(name="<Alex>")))
+    page = plan_page.render(written, "/plans/x/answers")
     assert '<meta name="robots" content="noindex, nofollow">' in page
     assert "&lt;Alex&gt;" in page and "<Alex>" not in page
     assert not re.search(r"""(src|href)=["']?(https?:)?//""", page), "nothing fetched"
-    assert page.count('<details class="week"') == len(plan.weeks)
-    assert text.REST in page and plan.runner.race_name in page
+    assert page.count('<details class="week"') == len(written["weeks"])
+    assert text.REST in page and ANSWERS["race"]["name"] in page and text.EDIT in page
 
 
-def test_the_command_writes_the_page_at_its_link_and_prints_a_new_one(tmp_path: Path):
-    runner = tmp_path / "alex.toml"
-    runner.write_text(EXAMPLE.read_text(encoding="utf-8"), encoding="utf-8")
-    command = [*cli_command("plan-page"), str(runner), "--out", str(tmp_path / "plans"),
-               "--today", TODAY.isoformat()]
-    first = subprocess.run(command, capture_output=True, text=True, check=True)
-    link = re.search(r'link = "([a-z0-9]+)"', first.stdout)
-    assert link is not None
-    assert (tmp_path / "plans" / link.group(1) / "index.html").is_file()
-    runner.write_text(runner.read_text(encoding="utf-8").replace(
-        "# link = ", "link = ").replace("0123456789abcdef01234567", link.group(1)),
-        encoding="utf-8")
-    again = subprocess.run(command, capture_output=True, text=True, check=True)
-    assert "new link" not in again.stdout
-    assert [path.name for path in (tmp_path / "plans").iterdir()] == [link.group(1)]
+# ------------------------------------------------------------------ the questions
+
+
+FORM = {"name": ["Alex"], "race_date": ["2031-04-13"], "distance_km": ["21,1"],
+        "terrain": ["road"], "goal_time": ["1:50:00"], "race_name": ["Semi de printemps"],
+        "weekly_km": ["28"], "longest_km": ["11"], "held_km": ["32"], "easy_pace": ["6:10"],
+        "runs_per_week": ["4"], "days": ["2", "4", "6", "7"], "long_run_days": ["7"]}
+
+
+def test_the_form_gives_the_answers_and_gives_them_back():
+    answers, errors, _ = runner_form.read(FORM)
+    assert errors == {} and answers == ANSWERS
+    shown = runner_form.values(answers)
+    assert runner_form.read({key: value if isinstance(value, list) else [value]
+                             for key, value in shown.items()
+                             if not isinstance(value, list)}
+                            | {"days": [str(day) for day in shown["days"]],
+                               "long_run_days": ["7"]})[0] == ANSWERS
+
+
+def test_the_form_names_each_field_to_fix_in_the_runner_s_words():
+    form = {**FORM, "distance_km": ["loin"], "easy_pace": ["6.10"], "days": [],
+            "effort1_distance_m": ["1200"], "race_date": [""]}
+    answers, errors, values = runner_form.read(form)
+    assert answers is None and values["distance_km"] == "loin"
+    assert errors == {"distance_km": text.NUMBER.format(low="1", high="400"),
+                      "easy_pace": text.CLOCK_FORMAT.format(format="M:SS"),
+                      "days": text.DAYS_NEEDED, "efforts": text.EFFORT_PARTIAL,
+                      "race_date": text.REQUIRED}
+    page = runner_form.render(values, errors, written=False, plan_href="/plans/x/")
+    assert text.FORM_ERRORS in page and text.DAYS_NEEDED in page
+
+
+def test_one_effort_alone_is_refused():
+    form = {**FORM, "effort1_distance_m": ["1200"], "effort1_time": ["4:36"],
+            "effort1_date": ["2030-12-10"]}
+    assert runner_form.read(form)[1] == {"efforts": text.EFFORTS_PAIR}
+
+
+# ------------------------------------------------------------------ the routes
+
+
+class _Store:
+    def __init__(self):
+        self.rows = {LINK: {"answers": None, "page": None, "written_on": None}}
+
+    def runner_plan(self, link):
+        return self.rows.get(link)
+
+    def write_runner_plan(self, link, answers, page, written_on):
+        self.rows[link] = {"answers": answers, "page": page, "written_on": written_on}
+
+
+@pytest.fixture
+def client(monkeypatch):
+    monkeypatch.setattr(plan_pages.clock, "today", lambda: TODAY)
+    store = _Store()
+    app = Flask(__name__)
+    plan_pages.register(app, store, "https://coach.example.com")  # type: ignore[arg-type]
+    return app.test_client(), store
+
+
+def test_an_unknown_link_answers_404_and_a_new_one_opens_on_the_questions(client):
+    web, _ = client
+    assert web.get("/plans/ffffffffffffffffffffffff/").status_code == 404
+    assert web.get("/plans/not-a-link/").status_code == 404
+    opened = web.get(f"/plans/{LINK}/")
+    assert opened.status_code == 303 and opened.location.endswith(f"/plans/{LINK}/answers")
+    form = web.get(f"/plans/{LINK}/answers")
+    assert form.status_code == 200 and text.SUBMIT in form.get_data(as_text=True)
+    assert "script-src 'sha256-" in form.headers["Content-Security-Policy"]
+    assert form.headers["X-Robots-Tag"] == "noindex, nofollow"
+
+
+def test_answers_write_the_plan_and_answers_again_rewrite_it_from_next_week(client, monkeypatch):
+    web, store = client
+    refused = web.post(f"/plans/{LINK}/answers", data={**FORM, "days": []})
+    assert refused.status_code == 400 and text.DAYS_NEEDED in refused.get_data(as_text=True)
+    written = web.post(f"/plans/{LINK}/answers", data=FORM)
+    assert written.status_code == 303 and store.rows[LINK]["answers"] == ANSWERS
+    page = web.get(f"/plans/{LINK}/")
+    assert page.status_code == 200 and ANSWERS["race"]["name"] in page.get_data(as_text=True)
+    first = store.rows[LINK]["page"]["weeks"]
+    monkeypatch.setattr(plan_pages.clock, "today", lambda: TODAY + dt.timedelta(weeks=2))
+    web.post(f"/plans/{LINK}/answers", data={**FORM, "weekly_km": ["35"]})
+    weeks = store.rows[LINK]["page"]["weeks"]
+    assert weeks[:2] == first[:2] and weeks[0]["label"] == first[0]["label"]
+    assert store.rows[LINK]["answers"]["running"]["weekly_km"] == 35.0
+    again = web.get(f"/plans/{LINK}/answers").get_data(as_text=True)
+    assert 'value="35"' in again and text.SUBMIT_AGAIN in again
+
+
+def test_a_post_from_another_origin_is_refused(client):
+    web, store = client
+    response = web.post(f"/plans/{LINK}/answers", data=FORM,
+                        headers={"Origin": "https://elsewhere.example"})
+    assert response.status_code == 403 and store.rows[LINK]["page"] is None
+
+
+def test_the_pages_wear_the_app_s_palette_and_figures_and_no_dot_separator():
+    page = plan_page.render(plan_page.page(_plan(_answers(efforts=EFFORTS))), "/answers")
+    form = runner_form.render(runner_form.values(ANSWERS), {}, written=True, plan_href="/")
+    tokens = plan_page.TOKENS.read_text(encoding="utf-8")
+    for html in (page, form):
+        assert tokens in html and '@font-face { font-family: "Barlow Condensed"' in html
+        assert "·" not in html.replace(tokens, "")
+    assert "font-src data:" in plan_page.CSP

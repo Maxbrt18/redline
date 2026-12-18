@@ -1,33 +1,33 @@
 """A plan written for a runner the instance does not follow: the coach's method, their
 numbers.
 
-Everything the instance reads from its ledger is declared once, in a TOML file
-(`Runner`): the race, the volume run lately, the longest run, the easy pace, the days
-open, and optionally the all-out efforts the critical speed is fitted on
-(`critical_speed.fit`). From the week after `today` to the race: blocks of the general
-preparation at the templates' default level until the preparation opens, then the
-preparation, the engine's candidate `CANDIDATE` as the plan horizon holds it
-(`plan_horizon`). Each week is drafted day by day by `weekly_draft.draft`, with the
-instance's rulebook, templates and catalogue, as if the weeks before were run as written.
+Everything the instance reads from its ledger is answered once, on the runner's
+invitation (`redline.service.plan_pages`), and kept as JSON (`RUNNER`): the race, the
+volume run lately, the longest run, the easy pace, the days open, and optionally the
+all-out efforts the critical speed is fitted on (`critical_speed.fit`). From the week
+after `today` to the race: blocks of the general preparation at the templates' default
+level until the preparation opens, then the preparation, the engine's candidate
+`CANDIDATE` as the plan horizon holds it (`plan_horizon`). Each week is drafted day by
+day by `weekly_draft.draft`, with the instance's rulebook, templates and catalogue, as if
+the weeks before were run as written.
 
 Without efforts the preparation opens on the calibration test, and every pace waits for
-it: the plan is written again once its two times are declared. Nothing adapts the plan
-afterwards; it is written again from new numbers. No strength session is written: the
-strength program belongs to the instance.
+it: the plan is written again once its two times are answered. Nothing adapts the plan
+afterwards; it is written again from new answers. No strength session is written: the
+strength program belongs to the instance. A plan the answers cannot give is refused with
+its reason (`Refusal`), for the runner to read in their words.
 """
 
 from __future__ import annotations
 
 import datetime as dt
-import secrets
-import tomllib
 from dataclasses import dataclass, replace
-from pathlib import Path
 
 from redline.coach.fr import session_labels
 from redline.model import (
     cycle_templates,
     cycles,
+    formats,
     iso_week,
     paths,
     rulebook,
@@ -41,25 +41,29 @@ from redline.model.intensity import References
 from redline.model.pacing import Pacing
 from redline.model.plan_generator import Trame, Week
 from redline.model.schema import Schema, field
-from redline.model.vocabulary import DayKind, EffortKind, EffortTerrain, RaceTerrain
+from redline.model.vocabulary import (
+    DayKind,
+    EffortKind,
+    EffortTerrain,
+    PlanRefusal,
+    RaceTerrain,
+)
 from redline.model.week_days import Day, Request
 
 from . import critical_speed, plan_horizon, reorganize, weekly_draft
 
 #: The candidate of the race's preparation the plan holds, as the forecast does.
 CANDIDATE = plan_horizon.CANDIDATE
-#: The characters of a page's link: lowercase letters and digits, long enough that it
-#: cannot be guessed.
-LINK_PATTERN = r"[a-z0-9]{16,64}"
+#: A duration, `H:MM:SS` or `M:SS`.
+CLOCK = r"\d{1,2}:[0-5]\d(:[0-5]\d)?"
 #: The ISO weekdays, Monday 1 to Sunday 7, as the rulebook writes them.
 WEEKDAY = field("day", int, minimum=1, maximum=7)
 
 RACE = Schema("race", [
-    field("date", dt.date),
+    field("date", str, pattern=formats.DATE),
     field("distance_km", float, minimum=1, maximum=400),
     field("terrain", str, choices=tuple(RaceTerrain)),
-    field("goal_time", str, required=False, pattern=r"\d{1,2}:\d{2}(:\d{2})?",
-          note="H:MM:SS or MM:SS"),
+    field("goal_time", str, required=False, pattern=CLOCK),
     field("name", str, required=False, maximum=80),
 ])
 RUNNING = Schema("running", [
@@ -69,21 +73,20 @@ RUNNING = Schema("running", [
           note="the longest run of the last four weeks"),
     field("held_km", float, required=False, minimum=0, maximum=300,
           note="the highest weekly volume held over a month; default: weekly_km"),
-    field("easy_pace", str, pattern=r"\d{1,2}:\d{2}", note="M:SS per km"),
+    field("easy_pace", str, pattern=r"\d{1,2}:[0-5]\d", note="M:SS per km"),
     field("runs_per_week", int, minimum=1, maximum=14),
     field("days", list, item=WEEKDAY, minimum=1, note="the ISO weekdays open to a run"),
     field("long_run_days", list, required=False, item=WEEKDAY, minimum=1,
           note="the ISO weekdays a long run may go; default: the rulebook's"),
 ])
 EFFORT = Schema("effort", [
-    field("date", dt.date),
+    field("date", str, pattern=formats.DATE),
     field("distance_m", int, minimum=100, maximum=50000),
-    field("time", str, pattern=r"\d{1,2}:\d{2}(:\d{2})?", note="H:MM:SS or MM:SS"),
+    field("time", str, pattern=CLOCK),
 ])
+#: The answers a plan is written from, as JSON keeps them.
 RUNNER = Schema("runner", [
     field("name", str, required=False, maximum=40, note="the first name the page greets"),
-    field("link", str, required=False, pattern=LINK_PATTERN,
-          note="the page's address under the plans directory"),
     field("race", dict, schema=RACE),
     field("running", dict, schema=RUNNING),
     field("efforts", list, required=False, item=field("effort", dict, schema=EFFORT),
@@ -91,8 +94,16 @@ RUNNER = Schema("runner", [
 ])
 
 
-def _clock(text: str) -> float:
-    """`H:MM:SS` or `M:SS`, already matched by its schema, in seconds."""
+class Refusal(InputError):
+    """The answers give no plan, for `reason`."""
+
+    def __init__(self, reason: PlanRefusal, message: str) -> None:
+        self.reason = reason
+        super().__init__(message)
+
+
+def clock(text: str) -> float:
+    """`H:MM:SS` or `M:SS`, already matched by `CLOCK`, in seconds."""
     seconds = 0.0
     for part in text.split(":"):
         seconds = seconds * 60 + int(part)
@@ -101,7 +112,7 @@ def _clock(text: str) -> float:
 
 @dataclass(frozen=True)
 class Runner:
-    """What the plan is written from, as declared."""
+    """What the plan is written from, as answered."""
 
     race_on: dt.date
     distance_km: float
@@ -114,7 +125,6 @@ class Runner:
     #: The ISO weekdays open to a run, sorted.
     days: tuple[int, ...]
     name: str | None = None
-    link: str | None = None
     race_name: str | None = None
     goal_time_s: int | None = None
     #: None: the rulebook's.
@@ -122,40 +132,23 @@ class Runner:
     efforts: tuple[Effort, ...] = ()
 
 
-def parse(text: str, source: Path) -> Runner:
-    """The runner a TOML file declares, or InputError naming every problem."""
-    try:
-        payload = tomllib.loads(text)
-    except tomllib.TOMLDecodeError as exc:
-        raise InputError(f"{source}: {exc}") from None
-    payload = RUNNER.validate(payload, str(source))
+def runner(answers: dict) -> Runner:
+    """The runner the answers declare, or SchemaError naming every problem."""
+    payload = RUNNER.validate(answers, "answers")
     race, running = payload["race"], payload["running"]
-    days = tuple(sorted(set(running["days"])))
     efforts = tuple(
-        Effort(f"effort-{index}", effort["date"], effort["distance_m"] / 1000,
-               _clock(effort["time"]), EffortTerrain.FLAT, EffortKind.TEST)
+        Effort(f"effort-{index}", dt.date.fromisoformat(effort["date"]),
+               effort["distance_m"] / 1000, clock(effort["time"]), EffortTerrain.FLAT,
+               EffortKind.TEST)
         for index, effort in enumerate(payload.get("efforts") or [], start=1))
     long_days = running.get("long_run_days")
     return Runner(
-        race["date"], race["distance_km"], RaceTerrain(race["terrain"]), running["weekly_km"],
-        running["longest_km"], max(running.get("held_km") or 0.0, running["weekly_km"]),
-        _clock(running["easy_pace"]), running["runs_per_week"], days,
-        payload.get("name"), payload.get("link"), race.get("name"),
-        round(_clock(race["goal_time"])) if race.get("goal_time") else None,
+        dt.date.fromisoformat(race["date"]), race["distance_km"], RaceTerrain(race["terrain"]),
+        running["weekly_km"], running["longest_km"],
+        max(running.get("held_km") or 0.0, running["weekly_km"]), clock(running["easy_pace"]),
+        running["runs_per_week"], tuple(sorted(set(running["days"]))), payload.get("name"),
+        race.get("name"), round(clock(race["goal_time"])) if race.get("goal_time") else None,
         tuple(sorted(set(long_days))) if long_days else None, efforts)
-
-
-def read(path: Path) -> Runner:
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        raise InputError(f"{path}: {exc.strerror}") from None
-    return parse(text, path)
-
-
-def new_link() -> str:
-    """A link nobody can guess."""
-    return secrets.token_hex(12)
 
 
 @dataclass(frozen=True)
@@ -190,7 +183,8 @@ def _references(runner: Runner, today: dt.date) -> References:
                           "no pace")
     found = critical_speed.fit(runner.efforts, today, settings)
     if found is None:
-        raise InputError(
+        raise Refusal(
+            PlanRefusal.EFFORTS_UNFIT,
             f"the efforts fit no critical speed: two flat all-out efforts of "
             f"{critical_speed.FIT_MIN_MINUTES:g} to {critical_speed.FIT_MAX_MINUTES:g} "
             f"minutes, {critical_speed.FIT_MIN_SPREAD_MINUTES:g} minutes apart at least, "
@@ -225,13 +219,15 @@ def trames(runner: Runner, today: dt.date, templates: cycle_templates.CycleTempl
     deload, its long run, the highest volume held so far."""
     template = templates.preparation_for(runner.distance_km, runner.terrain)
     if template is None:
-        raise ConfigError(f"no preparation template for {runner.distance_km:g} km "
-                          f"({runner.terrain})")
+        raise Refusal(PlanRefusal.NO_TEMPLATE,
+                      f"no preparation template for {runner.distance_km:g} km "
+                      f"({runner.terrain})")
     origin = iso_week.shift(iso_week.of(today), 1)
     race_week = iso_week.of(runner.race_on)
     if race_week < origin:
-        raise InputError(f"the race of {runner.race_on} falls before the plan's first week, "
-                         f"{origin}")
+        raise Refusal(PlanRefusal.RACE_TOO_SOON,
+                      f"the race of {runner.race_on} falls before the plan's first week, "
+                      f"{origin}")
     starts = generator.candidate_starts(template, runner.race_on)
     opens = max(starts.get(CANDIDATE, min(starts.values())), origin)
     general = templates.general_at(templates.default_level)

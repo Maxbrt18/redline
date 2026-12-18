@@ -274,22 +274,22 @@ installed outside the vault, owned by root: the coach cannot widen its own right
 
 ## Plan pages
 
-`redline plan-page` writes a plan for someone the instance does not follow, as one HTML
-page: the instance's method (rulebook, cycle templates, session types) applied to the
-numbers a TOML file declares, copied from `config/runner.example.toml`. Keep these files
-outside the repository: they hold a person's numbers.
+The service writes plans for people the instance does not follow, each through an
+invitation: the instance's method (rulebook, cycle templates, session types) applied to
+the answers the runner gives on a page of questions. One invitation is one plan, which its
+runner rewrites as often as they answer again: the plan restarts from the next week, the
+weeks gone stay as they were written.
 
 ```bash
-redline plan-page ~/runners/alex.toml --out /srv/redline-plans
+redline plan-page invite --label alex      # prints https://coach.example.com/plans/<link>/
+redline plan-page list                     # every invitation, when its plan was written
+redline plan-page renew --label alex       # a new link; the old one answers 404
+redline plan-page revoke --label alex
 ```
 
-The page goes to `/srv/redline-plans/<link>/index.html`; the first run prints a new link
-to add to the file, so the page keeps its address each time the plan is written again.
-`deploy/caddy/Caddyfile` serves the directory under `/plans/`, never listing it: the
-address is `https://coach.example.com/plans/<link>/`, and anyone who has it can read the
-page. Create the directory writable by the account that runs the command and readable by
-Caddy, for instance `sudo install -d -o redline -g caddy -m 2750 /srv/redline-plans`.
-The plan does not adapt: write it again from new numbers every three or four weeks.
+Only the link's hash is kept: a lost link is renewed. Anyone who has a link can read and
+rewrite its plan; the pages ask search engines to stay away. The plan does not adapt by
+itself: the page asks its runner to update their answers every three or four weeks.
 
 ## Diagnostics
 

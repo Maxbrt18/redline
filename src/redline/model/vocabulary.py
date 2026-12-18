@@ -543,6 +543,17 @@ class RaceTerrain(StrEnum):
     TRAIL = "trail"
 
 
+class PlanRefusal(StrEnum):
+    """Why a runner's answers give no plan (`redline.analysis.runner_plan.Refusal`)."""
+
+    #: The templates hold no preparation for the race's distance and terrain.
+    NO_TEMPLATE = "no_template"
+    #: The race falls before the plan's first week.
+    RACE_TOO_SOON = "race_too_soon"
+    #: The efforts fit no critical speed.
+    EFFORTS_UNFIT = "efforts_unfit"
+
+
 class EffortKind(StrEnum):
     """What an all-out effort was (`all_out_efforts.kind`)."""
 
