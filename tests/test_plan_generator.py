@@ -812,3 +812,13 @@ def test_general_recovery_and_rebuild_weeks_say_their_strength():
     rebuild = generator.rebuild(TEMPLATES.rebuild, INPUTS)
     assert all(week.strength == generator.StrengthWeek(2, StrengthDose.REDUCED)
                for week in rebuild.weeks)
+
+
+@pytest.mark.parametrize("peak_km", [45.0, 42.0, 40.0])
+def test_a_lower_peak_chosen_never_brings_a_long_run_portion_sooner(peak_km):
+    levers = generator.candidate_levers(HALF)["balanced"]
+    proposed = generator.preparation(HALF, Goal(RACE, 21.1), levers, INPUTS, CATALOGUE)
+    lower = generator.preparation(HALF, Goal(RACE, 21.1),
+                                  dataclasses.replace(levers, peak_km=peak_km), INPUTS, CATALOGUE)
+    portioned = {week.label for week in proposed.weeks if week.segment is not None}
+    assert {week.label for week in lower.weeks if week.segment is not None} <= portioned
