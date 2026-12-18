@@ -631,6 +631,14 @@ def test_no_draft_targets_more_than_its_trame(store, week):
     assert summed <= found.bound.volume_km + weekly_draft.VOLUME_GAP_KM
 
 
+def test_a_week_begun_places_nothing_before_the_day_of_writing():
+    _, found = _frame()
+    wednesday = iso_week.monday(found.week) + dt.timedelta(days=2)
+    drafted = weekly_draft.draft(dataclasses.replace(found, first_day=wednesday), STAMP)
+    assert all(session["date"] >= wednesday.isoformat() for session in drafted["sessions"])
+    assert len(_quality(drafted)) <= 1
+
+
 def test_a_cancellation_leaving_too_few_days_is_written_and_the_coach_is_told():
     store, found = _frame()
     draft = weekly_draft.draft(found, STAMP)

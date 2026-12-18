@@ -43,6 +43,7 @@ settled it. With one, the draft always passes the gate: that is a tested invaria
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -160,6 +161,10 @@ class Frame:
     #: The first day a session may go: the day of writing, for a week already begun;
     #: None: the week's Monday.
     first_day: dt.date | None = None
+    #: The RPE each session is expected to cost (`redline.analysis.expected_rpe`): the
+    #: search weighs a placement's load with it; None: a placement weighs nothing.
+    effort: reorganize.Effort | None = None
+
     @property
     def open_days(self) -> tuple[dt.date, ...]:
         """The days of the week from its first day that the athlete's days leave open."""
@@ -587,10 +592,16 @@ def _placed(frame: Frame, sessions: list[dict]) -> tuple[list[dict], list[dict]]
     """The sessions on the athlete's days, as the reorganisation's best variant puts
     them, and the ones it leaves out."""
     roles = {key.position: key.slot_role for key in frame.keys if key.slot_role is not None}
+    if frame.first_day is not None:
+        # A week begun: what was written for a day gone starts on the day of writing, so
+        # the search moves it rather than keeping it in the past.
+        first = frame.first_day.isoformat()
+        sessions = [{**session, "date": max(session["date"], first)} for session in sessions]
     searched = reorganize.items(
-        sessions, [], frame.program,
+        sessions, [], frame.program, frame.effort,
         roles={session["id"]: roles[session["key_position"]] for session in sessions
-               if session.get("key_position") in roles})
+               if session.get("key_position") in roles},
+        pace_s=frame.easy_pace_s or DEFAULT_PACE_S)
     if frame.strength_until is not None:
         searched = [replace(item, latest=frame.strength_until) if item.strength
                     else item for item in searched]
@@ -599,10 +610,14 @@ def _placed(frame: Frame, sessions: list[dict]) -> tuple[list[dict], list[dict]]
             if session["workout"] == session_kinds.RACE}
     request = replace(frame.request, pins={**frame.request.pins, **pins})
     found = reorganize.reorganise(searched, iso_week.dates(frame.week),
-                                  iso_week.monday(frame.week), request, frame.rules,
-                                  beside=frame.beside)
+                                  frame.first_day or iso_week.monday(frame.week), request,
+                                  frame.rules, beside=frame.beside, lighten=True)
     if not found.variants:
-        return sessions, []
+        # No placement at all, even lightened: the sessions stay where they were written,
+        # those on a closed day left out, never written on it.
+        open_days = {date.isoformat() for date in frame.open_days}
+        return ([session for session in sessions if session["date"] in open_days],
+                [session for session in sessions if session["date"] not in open_days])
     best = found.variants[0]
     placement, dropped = dict(best.placement), set(best.dropped)
     return ([{**session, "date": placement[session["id"]].isoformat()}
@@ -778,6 +793,10 @@ def frame(store: Any, week: str, today: dt.date,
     back = (program is not None and strength is not None
             and (last is None
                  or (dates[0] - last).days >= program.habits.reintroduce_after_days))
+    from redline.analysis import expected_rpe
+    config = expected_rpe.settings()
+    effort = (functools.partial(expected_rpe.history(store, ledgered, config).planned, day=today)
+              if config is not None else None)
     return Frame(
         week, bound, tuple(version.keys_of(week)),
         dict(cycle_inputs.lineages(store, book, today)), session_types.load(paths.vault_root()),
@@ -802,4 +821,6 @@ def frame(store: Any, week: str, today: dt.date,
         parameters.easy_min_minutes * 60 / (version.trame.hypotheses.easy_pace_s
                                             or DEFAULT_PACE_S),
         reorganize.neighbours(week, before, live(store, iso_week.shift(week, 1))),
-        rule=rule)
+        rule=rule,
+        first_day=today if today > dates[0] else None,
+        effort=effort)

@@ -20,7 +20,10 @@ Filters (a variant breaking one is never shown):
   - a session held by a dated precondition does not go before its due date;
   - with a pain signal, a demanding session may move later, never earlier;
   - a key session is never dropped; an easy run goes before a strength session, and the
-    week's last strength session before an earlier one.
+    week's last strength session before an earlier one. When no placement keeps every
+    key session, a lightened search (`lighten`) drops the fewest: the easier threshold
+    first, then the long run, then the others; a week with no placement at all says so by
+    having no variant, and a variant with no move and no drop changes nothing.
 Preferences (bent, the variant stays, ranked after, and says so):
   - an impact strength routine on the eve or the day of a demanding run;
   - a 3-day load above the plan's own peak by more than the rulebook's margin;
@@ -59,6 +62,16 @@ GROUP_FIT = 0.2
 LOAD_WINDOW_DAYS = 3
 SHOWN = 3
 _WEIGHT = {SessionPriority.OPTIONAL: 0, SessionPriority.SUPPORT: 1, SessionPriority.KEY: 2}
+
+
+def _key_cost(item: Item) -> int:
+    """What dropping a key session costs a lightened week: the easier threshold least,
+    the long run next, the others most."""
+    if item.priority is not SessionPriority.KEY:
+        return 0
+    if item.role is SlotRole.MODERATE:
+        return 1
+    return 2 if item.long else 3
 
 
 class Remark(StrEnum):
@@ -149,9 +162,13 @@ class Outcome:
     others: int
     #: Demanding sessions a variant would move earlier, refused because of a pain signal.
     held_back: tuple[str, ...]
+    #: No variant keeps every key session: each drops the fewest it can.
+    lightened: bool = False
 
 
-def _minutes(session: dict, program: Program | None) -> int | None:
+def _minutes(session: dict, program: Program | None, pace_s: float | None) -> int | None:
+    """How long a session lasts: its cap, its routine's duration, else its distance at
+    `pace_s`, an estimate the search places by, never a prescription; None without one."""
     if session.get("duration_cap_min"):
         return int(session["duration_cap_min"])
     spec = session.get("strength") or {}
@@ -159,6 +176,9 @@ def _minutes(session: dict, program: Program | None) -> int | None:
         return int(spec["duration_min"])
     if program and session.get("routine") in program.sessions:
         return program.sessions[session["routine"]].get("duration_min")
+    km = session.get("distance_target_km") or session.get("distance_cap_km")
+    if pace_s is not None and km and session.get("kind") == "run":
+        return round(float(km) * pace_s / 60)
     return None
 
 
@@ -169,10 +189,12 @@ Effort = Callable[[dict], float | None]
 
 def items(sessions: list[dict], gates: list[dict], program: Program | None,
           effort: Effort | None = None,
-          roles: dict[str, SlotRole] | None = None) -> list[Item]:
+          roles: dict[str, SlotRole] | None = None,
+          pace_s: float | None = None) -> list[Item]:
     """The sessions a search works with; a rest day is a day, not a session.
 
-    A session's load is its minutes times its expected RPE (`effort`); a session without
+    A run given by its distance alone lasts its distance at `pace_s`, the easy pace. A
+    session's load is its minutes times its expected RPE (`effort`); a session without
     one weighs nothing in the comparison of loads rather than an invented figure.
     """
     held: dict[str, dt.date] = {}
@@ -185,7 +207,7 @@ def items(sessions: list[dict], gates: list[dict], program: Program | None,
     for session in sessions:
         if session["workout"] == "rest":
             continue
-        minutes = _minutes(session, program)
+        minutes = _minutes(session, program, pace_s)
         drop = tuple((session.get("strength") or {}).get("drop") or ())
         routine = session.get("routine") if program is not None else None
         note = program.sessions.get(routine) if program is not None and routine else None
@@ -455,6 +477,7 @@ def _assess(placed: dict[str, dt.date], dropped: tuple[Item, ...], by_id: dict[s
     rank = (len(dropped), sum(item.strength for item in dropped),
             tuple(sorted(-item.home.toordinal() for item in dropped if item.strength)),
             tuple(sorted((_WEIGHT[item.priority] for item in dropped), reverse=True)),
+            tuple(sorted((_key_cost(item) for item in dropped), reverse=True)),
             sum(item.load for item in dropped), long_off, uncarried,
             _shape(placed, by_id, week), key_moved, bent, -key_on_more, len(moves),
             tuple(sorted((date, i) for i, date in placed.items())))
@@ -468,15 +491,18 @@ def _signature(variant: Variant, by_id: dict[str, Item]) -> tuple:
     return tuple(sorted((date, by_id[i].workout, by_id[i].title) for i, date in variant.placement))
 
 
-def _search(items_: list[Item], week: _Week, pins: dict[str, dt.date]) -> list[tuple[tuple, Variant]]:
+def _search(items_: list[Item], week: _Week, pins: dict[str, dt.date],
+            keys: bool = False) -> list[tuple[tuple, Variant]]:
+    """The valid variants that drop the fewest sessions; `keys`: a key session may go."""
     by_id = {item.id: item for item in items_}
     plan_peak = _load_peak({item.id: item.home for item in items_}, by_id, week)
     runs = [item for item in items_ if not item.strength]
     strength = [item for item in items_ if item.strength]
-    droppable = sorted((item for item in items_ if item.priority is not SessionPriority.KEY
+    droppable = sorted((item for item in items_
+                        if (keys or item.priority is not SessionPriority.KEY)
                         and item.id not in pins),
-                       key=lambda item: (item.strength, _WEIGHT[item.priority], item.load,
-                                         item.id))
+                       key=lambda item: (_key_cost(item), item.strength,
+                                         _WEIGHT[item.priority], item.load, item.id))
     for count in range(len(droppable) + 1):
         found: list[tuple[tuple, Variant]] = []
         for dropped in itertools.combinations(droppable, count):
@@ -498,15 +524,19 @@ def _search(items_: list[Item], week: _Week, pins: dict[str, dt.date]) -> list[t
 def reorganise(sessions: list[Item], dates: tuple[dt.date, ...], today: dt.date,
                request: Request, rules: Rules, rest_days: frozenset[dt.date] = frozenset(),
                settled: frozenset[str] = frozenset(),
-               beside: frozenset[dt.date] = frozenset()) -> Outcome:
+               beside: frozenset[dt.date] = frozenset(), lighten: bool = False) -> Outcome:
     """The variants of the week, best first. `settled` names the sessions that happened
     or were cancelled: they keep their day and count as such; `beside`, the hard days
-    just outside the week (`neighbours`)."""
+    just outside the week (`neighbours`); `lighten`: when no variant keeps every key
+    session, the variants that drop the fewest (`Outcome.lightened`)."""
     fixed = [item for item in sessions if item.id in settled or item.home < today]
     movable = [item for item in sessions if item not in fixed]
     week = _Week(dates, today, request, rules, fixed, rest_days, rules.pain_signal, beside)
     by_id = {item.id: item for item in sessions}
     found = _search(movable, week, request.pins)
+    lightened = lighten and not found
+    if lightened:
+        found = _search(movable, week, request.pins, keys=True)
     held_back: tuple[str, ...] = ()
     if rules.pain_signal:
         free = _search(movable, _Week(dates, today, request, rules, fixed, rest_days, False,
@@ -527,7 +557,8 @@ def reorganise(sessions: list[Item], dates: tuple[dt.date, ...], today: dt.date,
         distinct += 1
         if len(shown) < SHOWN:
             shown.append(variant)
-    return Outcome(variants=tuple(shown), others=distinct - len(shown), held_back=held_back)
+    return Outcome(variants=tuple(shown), others=distinct - len(shown), held_back=held_back,
+                   lightened=lightened and bool(shown))
 
 
 def as_dict(outcome: Outcome) -> dict:
@@ -544,4 +575,5 @@ def as_dict(outcome: Outcome) -> dict:
         } for variant in outcome.variants],
         "others": outcome.others,
         "held_back": list(outcome.held_back),
+        "lightened": outcome.lightened,
     }

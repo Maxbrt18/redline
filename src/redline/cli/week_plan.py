@@ -109,6 +109,8 @@ def _readback(week: str, revision: dict, outcome) -> str:
             value=note.value) for note in variant.notes]
     if outcome.others:
         lines.append(reorganize_text.OTHERS.format(count=outcome.others))
+    if outcome.lightened:
+        lines.append(reorganize_text.LIGHTENED)
     if outcome.held_back:
         lines.append(reorganize_text.HELD_BACK.format(
             titles=", ".join(titles[item] for item in outcome.held_back)))

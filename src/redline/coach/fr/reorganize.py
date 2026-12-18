@@ -16,6 +16,8 @@ AROUND = " (~{minutes} min à courir autour)"
 OTHERS = "{count} autres placements respectent les filtres ; ils changent plus ou plient plus."
 HELD_BACK = ("Signal de douleur actif : {titles} ne peut pas être avancé par une "
              "réorganisation. Le reculer reste possible ; l'avancer est un jugement de coach.")
+LIGHTENED = ("Aucun placement ne garde toutes les séances clés avec ces jours : chaque "
+             "variante en retire le moins possible, la deuxième qualité d'abord.")
 NONE = ("Aucune variante ne respecte les filtres avec ces jours. La demande relève du coach : "
         "changer une séance, en retirer une clé ou lever un filtre, avec une raison écrite.")
 

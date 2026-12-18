@@ -15,7 +15,7 @@ from redline.analysis.reorganize import Item, Remark, Rules
 from redline.model import commands, iso_week, week_days
 from redline.model.program import Placement, Program
 from redline.model.schema import SchemaError
-from redline.model.vocabulary import SessionPriority, StrengthCompanion
+from redline.model.vocabulary import SessionPriority, SlotRole, StrengthCompanion
 
 WEEK = "2030-W10"
 DATES = iso_week.dates(WEEK)
@@ -371,6 +371,9 @@ class _Store:
     def strength_history(self):
         return []
 
+    def cycle_for_week(self, week):
+        return None
+
 
 def _run_variants(monkeypatch, tmp_path, days, as_json):
     from conftest import load_script
@@ -699,3 +702,37 @@ def test_a_hard_session_stays_off_the_day_after_the_week_before_s_long_run():
     assert all(placed(variant)["mon-threshold"] != day(0) for variant in after.variants)
     cancelled = [{"date": sunday, "demanding": True, "status": "cancelled"}]
     assert reorganize.neighbours(WEEK, cancelled, []) == frozenset()
+
+
+def test_a_run_given_by_its_distance_lasts_it_at_the_easy_pace_and_fits_a_short_day():
+    sessions = [{"id": "fri-easy", "title": "EF", "workout": "easy", "kind": "run",
+                 "date": day(4).isoformat(), "demanding": False, "distance_target_km": 7.0}]
+    [unknown] = reorganize.items(sessions, [], None)
+    assert unknown.minutes is None, "no pace, no duration"
+    [timed] = reorganize.items(sessions, [], None, pace_s=375.0)
+    assert timed.minutes == 44
+    request = week_days.parse({"days": [{"date": str(day(4)), "kind": "short", "minutes": 50}],
+                               "pins": []}, WEEK)
+    for found, kept in ((unknown, False), (timed, True)):
+        outcome = reorganize.reorganise([found], DATES, day(0), request, RULES)
+        assert (placed(outcome.variants[0])["fri-easy"] == day(4)) == kept, \
+            "an unknown duration fits no short day: the run leaves it"
+
+
+def test_a_week_that_cannot_keep_its_key_sessions_drops_the_easier_threshold_first():
+    items = [item("tue-hard", "threshold", 1, 60, effort=7),
+             item("thu-easy", "easy", 3, 45),
+             Item(id="fri-moderate", title="fri-moderate", workout="threshold", home=day(4),
+                  demanding=True, priority=SessionPriority.KEY, minutes=50, load=300,
+                  strength=False, impact=False, held_until=None, role=SlotRole.MODERATE),
+             item("sun-long", "long", 6, 100, effort=4.5)]
+    closed = [{"date": str(day(offset)), "kind": "off"} for offset in (0, 2, 3, 4)]
+    request = week_days.parse({"days": closed, "pins": []}, WEEK)
+    strict = reorganize.reorganise(items, DATES, day(0), request, RULES)
+    assert not strict.variants, "Tuesday, Saturday and Sunday: three hard sessions do not fit"
+    light = reorganize.reorganise(items, DATES, day(0), request, RULES, lighten=True)
+    assert light.lightened and light.variants
+    assert "fri-moderate" in light.variants[0].dropped
+    assert not {"tue-hard", "sun-long"} & set(light.variants[0].dropped)
+    assert not reorganize.reorganise(items[:1], DATES, day(0), request, RULES,
+                                     lighten=True).lightened, "nothing to lighten"
