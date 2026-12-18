@@ -3,7 +3,8 @@
 The version that holds a week bounds it (`Frame`):
 - its volume, its long run and its number of quality sessions, each quality session of a
   workout among the week's key sessions;
-- a session that runs a key session (`key_position`) keeps its workout; it is served from
+- a session that runs a key session (`key_position`) keeps its workout, a type with a
+  window on one of its days before the race; it is served from
   a session type of the key session's intent the phase allows, its own or another, freely
   (`session_type`), at most at the key session's level, its dose's work at most that
   type's at the level; its `rep_pace_s` stays within the pace band rendered from the
@@ -239,6 +240,8 @@ def _key_errors(frame: Frame, session: dict, before: dict | None, overrides: _Ov
     if _changed(session, before, ("key_position", *DOSE_VARIABLES, *TYPE_VARIABLES)):
         problems += ([] if key.session_type is None else
                      _level_errors(frame, key, session, overrides, at, tail))
+    if _changed(session, before, ("date", "session_type")):
+        problems += _window_errors(frame, session, at, tail)
     pace = session.get("rep_pace_s")
     rendered = frame.pacing.key(key, frame.version.trame, session.get("rep_seconds"))
     band = rendered.pace_s if rendered is not None else None
@@ -255,6 +258,19 @@ def _key_errors(frame: Frame, session: dict, before: dict | None, overrides: _Ov
                             f"({min(band.low, band.high):.0f}-{max(band.low, band.high):.0f} "
                             "s/km)" + tail)
     return problems
+
+
+def _window_errors(frame: Frame, session: dict, at: str, tail: str) -> list[str]:
+    """A type with a window falls on one of its days before the race: the week only
+    preselects it (`session_types.eligible`), the day decides."""
+    kind = frame.catalogue.named(session.get("session_type") or "")
+    goal = frame.version.trame.goal
+    dates = (session_types.window_dates(kind, goal.on) if kind is not None and goal is not None
+             else None)
+    if dates is None or dates[0].isoformat() <= str(session.get("date")) <= dates[1].isoformat():
+        return []
+    return [f"{at}: {session.get('session_type')} falls from {dates[0]} to {dates[1]} before the "
+            f"race, not on {session.get('date')}" + tail]
 
 
 def _portion_errors(week: Week, session: dict, at: str, tail: str) -> list[str]:

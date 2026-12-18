@@ -30,9 +30,12 @@ The draft is a whole revision (`weekly_plan.REVISION_SCHEMA`), from arguments on
   generated before the trame said strength, or a program without `[serve]`, carries the
   strength sessions of the week before, on the same weekdays;
 - every session placed on the athlete's days by the reorganisation's search
-  (`redline.analysis.reorganize`): the same filters, the same ranking, the shape of the
-  week read from each key session's role. A session the days cannot hold is left out, an
-  easy run first, then the last strength session, and the evidence names it.
+  (`redline.analysis.reorganize`), from the day of writing in a week begun: the same
+  filters, the same ranking, the shape of the week read from each key session's role, a
+  run by its distance at the easy pace, a type with a window on one of its days before the
+  race. A session the days cannot hold is left out, an easy run first, then the last
+  strength session, then a key session (the easier threshold first), and the evidence
+  names it; none is ever written on a closed day.
 
 A key session's distance is estimated: its work at the middle of its rendered pace band
 (`redline.model.pacing`), at the easy pace without one, its recoveries at the easy pace,
@@ -161,6 +164,8 @@ class Frame:
     #: The first day a session may go: the day of writing, for a week already begun;
     #: None: the week's Monday.
     first_day: dt.date | None = None
+    #: The day of the race the cycle prepares, which a type with a window is placed by.
+    race_on: dt.date | None = None
     #: The RPE each session is expected to cost (`redline.analysis.expected_rpe`): the
     #: search weighs a placement's load with it; None: a placement weighs nothing.
     effort: reorganize.Effort | None = None
@@ -605,6 +610,9 @@ def _placed(frame: Frame, sessions: list[dict]) -> tuple[list[dict], list[dict]]
     if frame.strength_until is not None:
         searched = [replace(item, latest=frame.strength_until) if item.strength
                     else item for item in searched]
+    windows = _windows(frame, sessions)
+    searched = [replace(item, earliest=windows[item.id][0], latest=windows[item.id][1])
+                if item.id in windows else item for item in searched]
     # The race is on its day: the search places the week around it, never moves it.
     pins = {session["id"]: dt.date.fromisoformat(session["date"]) for session in sessions
             if session["workout"] == session_kinds.RACE}
@@ -624,6 +632,19 @@ def _placed(frame: Frame, sessions: list[dict]) -> tuple[list[dict], list[dict]]
              if session["id"] in placement else session
              for session in sessions if session["id"] not in dropped],
             [session for session in sessions if session["id"] in dropped])
+
+
+def _windows(frame: Frame, sessions: list[dict]) -> dict[str, tuple[dt.date, dt.date]]:
+    """The days each session of a type with a window may fall on before the race
+    (`session_types.window_dates`): the week only preselects it, the day decides."""
+    found = {}
+    for session in sessions:
+        kind = frame.catalogue.named(session.get("session_type") or "")
+        dates = (session_types.window_dates(kind, frame.race_on) if kind is not None
+                 else None)
+        if dates is not None:
+            found[session["id"]] = dates
+    return found
 
 
 def draft(frame: Frame, stamp: str) -> dict:
@@ -660,6 +681,12 @@ def draft(frame: Frame, stamp: str) -> dict:
     if shape.long_runs and not shape.easy_runs and frame.race is None:
         evidence.append(text.DRAFT_NO_EASY.format(
             minutes=rulebook.current().parameters.easy_min_minutes))
+    windows = _windows(frame, dropped)
+    if windows:
+        evidence += [text.DRAFT_WINDOW.format(title=session["title"], first=windows[session["id"]][0],
+                                              last=windows[session["id"]][1])
+                     for session in dropped if session["id"] in windows]
+    dropped = [session for session in dropped if session["id"] not in windows]
     if dropped:
         evidence.append(text.DRAFT_DROPPED.format(sessions=", ".join(
             f"{session['title']} ({session['id']})" for session in dropped)))
@@ -823,4 +850,5 @@ def frame(store: Any, week: str, today: dt.date,
         reorganize.neighbours(week, before, live(store, iso_week.shift(week, 1))),
         rule=rule,
         first_day=today if today > dates[0] else None,
+        race_on=goal.on if goal is not None else None,
         effort=effort)

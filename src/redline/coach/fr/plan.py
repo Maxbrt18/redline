@@ -230,6 +230,8 @@ DRAFT_ABOVE = ("Volume : les séances estimées font {summed:g} km pour {bound:g
                "trame ; la cible reste celle de la trame, l'écart vient des estimations.")
 DRAFT_DEFICIT = ("Volume : {missing:g} km de la trame sans place cette semaine, la cible "
                  "descend à ce que les séances portent ; rien ne les rattrape.")
+DRAFT_WINDOW = ("{title} : aucun jour libre entre le {first:%d/%m} et le {last:%d/%m}, les "
+                "seuls où cette séance tombe avant la course ; retirée du brouillon.")
 DRAFT_NO_EASY = ("Footing : aucun cette semaine, ce que laissent les séances clés et la "
                  "longue ne fait pas {minutes} min ; la semaine n'en invente pas.")
 DRAFT_PAST = "{sessions} : jour déjà passé quand le brouillon s'écrit, annulé."

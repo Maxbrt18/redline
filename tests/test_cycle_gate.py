@@ -8,7 +8,7 @@ import uuid
 
 from conftest import CATALOGUE
 
-from redline.model import cycle_gate, cycle_templates, intensity, session_types
+from redline.model import cycle_gate, cycle_templates, intensity, iso_week, session_types
 from redline.model import plan_generator as generator
 from redline.model.cycles import CycleVersion
 from redline.model.pacing import Pacing
@@ -322,3 +322,28 @@ def test_a_recovery_week_takes_easy_runs_up_to_its_longest_and_no_long_run():
     assert "above the 10 km a recovery run reaches" in past
     held = _revision(volume, _session("easy-1", distance_target_km=12))
     assert cycle_gate.errors(frame, held, held) == [], "a run already planned stays"
+
+
+def test_a_type_with_a_window_falls_on_one_of_its_days_before_the_race():
+    template = TEMPLATES.preparation_for(21.1, RaceTerrain.ROAD)
+    race = dt.date(2031, 4, 6)
+    inputs = generator.Inputs("2030-W50", 40, 14, 50, 10, 10, runs_per_week=6)
+    trame = generator.preparation(template, generator.Goal(race, 21.1, RaceTerrain.ROAD),
+                                  generator.candidate_levers(template)["balanced"], inputs,
+                                  CATALOGUE)
+    key = next(key for key in trame.keys
+               if key.session_type and CATALOGUE.named(key.session_type).window_days)
+    version = _version(trame)
+    frame = cycle_gate.Frame(version, version.week(key.week), PACING)
+    first, last = session_types.window_dates(CATALOGUE.named(key.session_type), race)
+
+    def on(date):
+        session = _session("flagship", key.workout, key_position=key.position,
+                           session_type=key.session_type, level=key.level, date=date.isoformat())
+        return [problem for problem in cycle_gate.errors(frame, _revision(10, session), None)
+                if "before the race" in problem]
+
+    inside = [date for date in iso_week.dates(key.week) if first <= date <= last]
+    outside = [date for date in iso_week.dates(key.week) if not first <= date <= last]
+    assert inside and outside
+    assert on(inside[0]) == [] and on(outside[0])

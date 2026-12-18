@@ -17,7 +17,8 @@ Filters (a variant breaking one is never shown):
   - where the strength program lets a strength session go (`program.Placement`): its
     gaps by kind, never on the eve of a demanding day, only beside the sessions it may
     share a day with;
-  - a session held by a dated precondition does not go before its due date;
+  - a session held by a dated precondition does not go before its due date, nor out of
+    the days it may fall on (`Item.earliest`, `Item.latest`);
   - with a pain signal, a demanding session may move later, never earlier;
   - a key session is never dropped; an easy run goes before a strength session, and the
     week's last strength session before an earlier one. When no placement keeps every
@@ -103,6 +104,8 @@ class Item:
     role: SlotRole | None = None
     #: The last day the session may go; None: any day of the week.
     latest: dt.date | None = None
+    #: The first day the session may go; None: any day of the week.
+    earliest: dt.date | None = None
 
     @property
     def long(self) -> bool:
@@ -249,6 +252,8 @@ def _fits_day(item: Item, date: dt.date, week: _Week, pinned: dt.date | None) ->
     if item.held_until and date < item.held_until:
         return False
     if item.latest and date > item.latest:
+        return False
+    if item.earliest and date < item.earliest:
         return False
     if week.no_earlier and item.demanding and date < item.home:
         return False

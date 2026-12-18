@@ -631,6 +631,32 @@ def test_no_draft_targets_more_than_its_trame(store, week):
     assert summed <= found.bound.volume_km + weekly_draft.VOLUME_GAP_KM
 
 
+def test_a_flagship_session_falls_on_a_day_of_its_window():
+    store, _ = _frame()
+    flagship = next(key for key in store.cycle.trame.keys if key.role == KeyRole.FLAGSHIP)
+    _, found = _frame(flagship.week)
+    first, last = session_types.window_dates(CATALOGUE.named(flagship.session_type),
+                                             found.race_on)
+    session = next(session for session in weekly_draft.draft(found, STAMP)["sessions"]
+                   if session.get("key_position") == flagship.position)
+    assert first.isoformat() <= session["date"] <= last.isoformat()
+
+
+def test_a_session_of_a_window_no_open_day_holds_is_left_out_and_said():
+    store, _ = _frame()
+    flagship = next(key for key in store.cycle.trame.keys if key.role == KeyRole.FLAGSHIP)
+    _, found = _frame(flagship.week)
+    first, last = session_types.window_dates(CATALOGUE.named(flagship.session_type),
+                                             found.race_on)
+    closed = {date: Day(date, DayKind.OFF) for date in iso_week.dates(found.week)
+              if first <= date <= last}
+    drafted = weekly_draft.draft(dataclasses.replace(found, request=Request(closed, {})), STAMP)
+    assert not any(session.get("key_position") == flagship.position
+                   for session in drafted["sessions"])
+    assert any("retirée du brouillon" in line and "aucun jour libre" in line
+               for line in drafted["evidence"])
+
+
 def test_a_week_begun_places_nothing_before_the_day_of_writing():
     _, found = _frame()
     wednesday = iso_week.monday(found.week) + dt.timedelta(days=2)
