@@ -272,6 +272,25 @@ default. List it in `deploy/agent-cli/agent-cli-tools.txt` and name it in the pr
 that needs it; the tests reject a missing, unsorted or unknown entry. The list is
 installed outside the vault, owned by root: the coach cannot widen its own rights.
 
+## Plan pages
+
+`redline plan-page` writes a plan for someone the instance does not follow, as one HTML
+page: the instance's method (rulebook, cycle templates, session types) applied to the
+numbers a TOML file declares, copied from `config/runner.example.toml`. Keep these files
+outside the repository: they hold a person's numbers.
+
+```bash
+redline plan-page ~/runners/alex.toml --out /srv/redline-plans
+```
+
+The page goes to `/srv/redline-plans/<link>/index.html`; the first run prints a new link
+to add to the file, so the page keeps its address each time the plan is written again.
+`deploy/caddy/Caddyfile` serves the directory under `/plans/`, never listing it: the
+address is `https://coach.example.com/plans/<link>/`, and anyone who has it can read the
+page. Create the directory writable by the account that runs the command and readable by
+Caddy, for instance `sudo install -d -o redline -g caddy -m 2750 /srv/redline-plans`.
+The plan does not adapt: write it again from new numbers every three or four weeks.
+
 ## Diagnostics
 
 The [runbook](runbook.md) takes each failure in turn: how it shows, what to read, how to

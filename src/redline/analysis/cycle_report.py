@@ -60,7 +60,9 @@ def _dose(dose: Dose | None) -> str:
                             recovery=_clock(dose.get("recovery_seconds") or 0))
 
 
-def _intensity(rendered: Rendered | None) -> str:
+def intensity_words(rendered: Rendered | None) -> str:
+    """An intensity in words: its pace and RPE, else its RPE, else its heart rates;
+    empty without one."""
     if rendered is None:
         return ""
     rpe = None
@@ -88,13 +90,13 @@ def _key(key: Key, trame: Trame, pacing: Pacing) -> str:
                                  label=transitions.label(key.transition or ""))
     rendered = pacing.key(key, trame)
     if key.blocks is None:
-        dose, intensity = _dose(key.dose), _intensity(rendered)
+        dose, intensity = _dose(key.dose), intensity_words(rendered)
     elif rendered is not None and rendered.pace_s is not None:
         # Each block carries its own pace: the session's is not said twice.
         dose, intensity = _blocks(key, trame, pacing), ""
     else:
         dose, intensity = (text.BLOCKS.format(blocks=_blocks(key, trame, pacing)),
-                           _intensity(rendered))
+                           intensity_words(rendered))
     return text.KEY.format(position=key.position,
                            role=text.FLAGSHIP if key.role == KeyRole.FLAGSHIP else "",
                            workout=key.workout if key.session_type is None else
@@ -118,7 +120,7 @@ def effort_of(trame: Trame, week: str, pacing: Pacing) -> prescription.Effort:
 
     def paced(domain: PaceDomain, seconds: int | None) -> str | None:
         rendered = pacing.segment(domain, trame, week, seconds)
-        return None if rendered is None or rendered.pace_s is None else _intensity(rendered)
+        return None if rendered is None or rendered.pace_s is None else intensity_words(rendered)
 
     return paced
 
@@ -130,7 +132,7 @@ def keys_line(week: str, trame: Trame, pacing: Pacing) -> str:
 
 
 def week_line(week: Week, trame: Trame, pacing: Pacing) -> str:
-    segment = (text.SEGMENT.format(km=week.segment.km, intensity=_intensity(
+    segment = (text.SEGMENT.format(km=week.segment.km, intensity=intensity_words(
         pacing.render(week.segment.intensity, trame, week.label)))
                if week.segment else "")
     listed = keys_line(week.label, trame, pacing)

@@ -202,5 +202,5 @@ def test_an_effort_band_of_one_value_is_said_once():
     from redline.model.cycle_templates import Range
     from redline.model.intensity import Rendered
     from redline.model.vocabulary import IntensityRef
-    assert cycle_report._intensity(Rendered(IntensityRef.RPE, rpe=Range(8, 8))) == "RPE 8"
-    assert cycle_report._intensity(Rendered(IntensityRef.RPE, rpe=Range(7, 8))) == "RPE 7–8"
+    assert cycle_report.intensity_words(Rendered(IntensityRef.RPE, rpe=Range(8, 8))) == "RPE 8"
+    assert cycle_report.intensity_words(Rendered(IntensityRef.RPE, rpe=Range(7, 8))) == "RPE 7–8"

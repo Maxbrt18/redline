@@ -758,7 +758,7 @@ def _program() -> Program | None:
         return None
 
 
-def _work_paces(keys: list[Key], trame: Trame, pacing: Pacing) -> dict[int, float]:
+def work_paces(keys: list[Key], trame: Trame, pacing: Pacing) -> dict[int, float]:
     """The middle of each key session's rendered pace band, by position."""
     paces = {}
     for key in keys:
@@ -768,7 +768,7 @@ def _work_paces(keys: list[Key], trame: Trame, pacing: Pacing) -> dict[int, floa
     return paces
 
 
-def _segment_pace(pacing: Pacing, trame: Trame, week: str
+def segment_pace(pacing: Pacing, trame: Trame, week: str
                   ) -> Callable[[PaceDomain, float | None], float | None]:
     """The middle of a segment's rendered pace band in `week`, from its domain."""
     def pace(domain: PaceDomain, seconds: float | None) -> float | None:
@@ -843,8 +843,8 @@ def frame(store: Any, week: str, today: dt.date,
         program, race,
         cycle_model.firsts_due(version.trame, week, cycle_inputs.firsts_done(store)), runs,
         rule.short_jog_km(runs, version.trame.hypotheses.easy_pace_s),
-        _work_paces(version.keys_of(week), version.trame, pacing),
-        _segment_pace(pacing, version.trame, week), until, last, back, tuple(holds),
+        work_paces(version.keys_of(week), version.trame, pacing),
+        segment_pace(pacing, version.trame, week), until, last, back, tuple(holds),
         parameters.easy_min_minutes * 60 / (version.trame.hypotheses.easy_pace_s
                                             or DEFAULT_PACE_S),
         reorganize.neighbours(week, before, live(store, iso_week.shift(week, 1))),
