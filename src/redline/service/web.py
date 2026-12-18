@@ -34,6 +34,7 @@ from .attachments import encode_payload
 from .config import Config
 from .notebook import NotebookService
 from .notebook_web import register as register_notebook
+from .plan_pages import register as register_plan_pages
 from .worker import TurnWorker
 
 STRENGTH_REPORT_MAX_BYTES = 32 * 1024
@@ -269,6 +270,8 @@ def create_app(config: Config, bot: TurnWorker, state: Any,
             bot.submit_event(config.allowed_psid, "postback", text, message_id=key)),
             place=config.instance.place,
             settled=lambda activity_id: hasten_debrief(activity_id, "notebook feelings"))
+    if operational_store is not None:
+        register_plan_pages(app, operational_store, config.coach_base_url)
     try:
         schema_expected = expected_schema_revision(paths.ENGINE_ROOT / "alembic.ini")
     except Exception as exc:

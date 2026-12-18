@@ -13,13 +13,14 @@ from .conversation import Conversation
 from .maintenance import Maintenance
 from .proactive import ProactiveMessages
 from .reviews import Reviews
+from .runner_plans import RunnerPlans
 from .turns import Submitted, TurnCommands
 
 __all__ = ["ATHLETE", "CORRECTION_ANNOUNCE_WINDOW", "OperationalStore", "Submitted", "open_store"]
 
 
 class OperationalStore(TurnCommands, Conversation, ProactiveMessages, Maintenance,
-                       AgentCalls, Reviews):
+                       AgentCalls, Reviews, RunnerPlans):
     """Single fact API. Public calls open exactly one transaction."""
 
     def __init__(self, database: Database, *, athlete_id: str = ATHLETE) -> None:

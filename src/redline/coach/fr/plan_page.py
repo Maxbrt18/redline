@@ -2,18 +2,24 @@
 (`redline.service.plan_page`): an operator command, never one the coach is told of."""
 
 LANG = "fr"
-TITLE = "Plan · {race}"
+TITLE = "Plan, {race}"
 RACE_DEFAULT = "Course du {date}"
-KICKER = "Préparation · {distance} km {terrain}"
+KICKER = "Préparation {distance} km {terrain}"
 TERRAINS = {"road": "sur route", "trail": "en trail"}
 FOR = "Pour {name}"
-WRITTEN = "Écrit le {date} sur tes chiffres du moment · {weeks} semaines jusqu'à la course"
+RACE_ON = "Course le {date}"
+WRITTEN = "Écrit le {date} sur tes réponses"
+WEEKS_UNIT = "semaines de plan"
+KM_UNIT = "km"
+LEGEND_VOLUME = "Volume de la semaine"
+LEGEND_DELOAD = "Semaine allégée"
+EDIT = "Modifier mes réponses"
 
 BEFORE_TITLE = "Avant de commencer"
 BEFORE = (
     "Ce plan est fixe : il ne voit pas tes sorties. Toutes les trois ou quatre semaines, "
-    "renvoie tes kilomètres et ta plus longue sortie : il sera réécrit sur ta forme du "
-    "moment, au même lien.",
+    "mets à jour tes kilomètres et ta plus longue sortie : il sera réécrit à partir de la "
+    "semaine suivante, les semaines passées restent comme elles étaient.",
     "Footing : facile, tu peux parler en phrases complètes. La plupart de tes kilomètres "
     "se courent ainsi, même quand le plan semble lent.",
     "Une séance manquée ne se rattrape pas : reprends le plan au jour suivant.",
@@ -29,20 +35,73 @@ PACE_THRESHOLD = "Seuil"
 PACE_GOAL = "Allure objectif"
 PACE_VALUE = "{fast}–{slow}/km"
 PACES_WAIT = ("Les allures des séances viendront du test {protocol} : note tes deux temps et "
-              "renvoie-les, le plan sera réécrit avec elles. D'ici là, chaque séance dit son "
-              "effort en mots.")
+              "ajoute-les à tes réponses, le plan sera réécrit avec elles. D'ici là, chaque "
+              "séance dit son effort en mots.")
 PACES_FROM = "Calculées sur tes efforts à fond du {dates}."
 
 OVERVIEW_TITLE = "Le cycle en un coup d'œil"
 WEEKS_TITLE = "Semaine par semaine"
 WEEK = "Semaine {number}"
-WEEK_DATES = "du {first} au {last}"
+WEEK_DATES = "Du {first} au {last}"
+PHASE = "Phase {phase}"
 WEEK_KM = "{km} km"
 DELOAD = "allégée"
-CURRENT = "cette semaine"
+CURRENT = "Cette semaine"
 KEY = "séance clé"
 REST = "Repos"
 KM = "{km} km"
-TEST_NOTE = "Note tes deux temps et renvoie-les : le plan sera réécrit avec tes allures."
+TEST_NOTE = "Note tes deux temps et ajoute-les à tes réponses : le plan sera réécrit avec tes allures."
 FOOTER = "Écrit avec Redline, la méthode d'un coach appliquée à tes chiffres."
 PACE_ONE = "{pace}/km"
+
+FORM_TITLE = "Ton plan"
+FORM_INTRO = ("Réponds une fois : le plan s'écrit de la semaine prochaine à ta course. Tu "
+              "pourras revenir changer tes réponses ; les semaines passées restent comme "
+              "elles étaient.")
+FORM_ERRORS = "Quelques réponses sont à revoir."
+BACK = "Revoir mon plan"
+SUBMIT = "Écrire mon plan"
+SUBMIT_AGAIN = "Réécrire mon plan"
+
+NAME = ("Ton prénom", "Facultatif, pour la page.")
+RACE_SECTION = "Ta course"
+RACE_DATE = ("Date", "")
+RACE_DISTANCE = ("Distance (km)", "21,1 pour un semi, 42,2 pour un marathon.")
+RACE_TERRAIN = ("Terrain", "")
+TERRAIN_CHOICES = {"road": "Route", "trail": "Trail"}
+GOAL_TIME = ("Temps visé", "Facultatif, H:MM:SS ou MM:SS : il donne ton allure objectif.")
+RACE_NAME = ("Nom de la course", "Facultatif.")
+RUNNING_SECTION = "Où tu en es"
+WEEKLY_KM = ("Kilomètres par semaine", "Ta moyenne des quatre dernières semaines.")
+LONGEST_KM = ("Plus longue sortie (km)", "Sur les quatre dernières semaines.")
+HELD_KM = ("Plus gros volume tenu (km par semaine)",
+           "Facultatif : sur un mois, s'il était plus haut qu'aujourd'hui.")
+EASY_PACE = ("Allure de footing (min/km)", "M:SS, une allure où tu peux parler, par exemple 6:15.")
+WEEK_SECTION = "Ta semaine"
+RUNS = ("Sorties par semaine", "")
+DAYS = ("Jours où tu peux courir", "")
+LONG_DAYS = ("Jours possibles pour la sortie longue", "Facultatif.")
+EFFORTS_SECTION = "Tes allures (facultatif)"
+EFFORTS_HINT = ("Deux efforts à fond récents, sur le plat, de 2 à 20 minutes chacun et à "
+                "5 minutes d'écart au moins : une course, ou le test 1 200 m puis 3 600 m. "
+                "Sans eux, la préparation commence par ce test.")
+EFFORT = "Effort {number}"
+EFFORT_DISTANCE = "Distance (m)"
+EFFORT_TIME = "Temps"
+EFFORT_DATE = "Date"
+
+REQUIRED = "À remplir."
+NUMBER = "Un nombre entre {low} et {high}."
+CLOCK_FORMAT = "Au format {format}."
+DATE_FORMAT = "Une date."
+DAYS_NEEDED = "Coche au moins un jour."
+EFFORT_PARTIAL = "Remplis la distance, le temps et la date, ou laisse tout vide."
+EFFORTS_PAIR = "Il en faut deux, ou aucun."
+REFUSALS = {
+    "no_template": "Pas de préparation pour cette distance sur ce terrain.",
+    "race_too_soon": "La course doit tomber après la semaine prochaine.",
+    "efforts_unfit": ("Ces efforts ne donnent pas d'allures : il faut deux efforts à fond de "
+                      "2 à 20 minutes, à 5 minutes d'écart au moins, courus ces dernières "
+                      "semaines."),
+}
+UNAVAILABLE = "Le plan ne peut pas être écrit pour le moment. Réessaie dans quelques minutes."

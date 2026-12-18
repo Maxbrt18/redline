@@ -29,16 +29,6 @@ coach.example.com {
 	# /health stays public: in-memory answer, no database.
 	respond /ready 404
 
-	# The plan pages `redline plan-page --out /srv/redline-plans` writes, each under a
-	# link nobody can guess: a file is served, a directory is never listed, and search
-	# engines are asked to stay away.
-	handle_path /plans/* {
-		root * /srv/redline-plans
-		header X-Robots-Tag "noindex, nofollow"
-		header Referrer-Policy "no-referrer"
-		file_server
-	}
-
 	# The HTTP service listens locally; Caddy terminates TLS and proxies.
 	reverse_proxy 127.0.0.1:8000
 }
