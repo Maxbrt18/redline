@@ -2,8 +2,8 @@
 week, when a signal the engine can establish fires (rule n2).
 
 The general preparation schedules no deload in its trame: its template declares them
-triggered (`Deload`), `days` long, cutting `cut_pct` % of the volume those days carry, at
-least `spacing_days` apart. A day triggers one when:
+triggered (`Deload`), `days` long, cutting `cut_pct` % of the volume those days carry in
+the plan, at least `spacing_days` apart. A day triggers one when:
 - its check-in completes `low_desire_checkins` check-ins in a row, within
   `signal_window_days`, that all say low desire;
 - a session missed that day brings the sessions missed over the `signal_window_days` up to
@@ -31,7 +31,7 @@ from redline.model import iso_week, rulebook, session_kinds
 from redline.model.cycle_templates import Deload as DeloadTemplate
 from redline.model.cycles import CycleVersion, ends_on
 from redline.model.pain_scales import MorningTraceScale
-from redline.model.vocabulary import CycleKind, Desire, GeneralLevel
+from redline.model.vocabulary import CycleKind, Desire, GeneralLevel, SessionStatus
 from redline.model.weekly_plan import QualityHold, VolumeCeiling
 
 from .ledger import Row
@@ -113,18 +113,34 @@ def holds(found: Iterable[Deload]) -> list[QualityHold]:
     return [QualityHold(RULE, deload.start, deload.end, deload.fact) for deload in found]
 
 
-def ceilings(found: Iterable[Deload], week: str, week_km: float,
-             cut_pct: int) -> list[VolumeCeiling]:
-    """The week's volume, cut by `cut_pct` % of what its deload days carry."""
+def _km(session: Mapping[str, Any]) -> float:
+    return float(session.get("distance_target_km") or session.get("distance_cap_km") or 0)
+
+
+def ceilings(found: Iterable[Deload], week: str, week_km: float, cut_pct: int,
+             planned: Sequence[Mapping[str, Any]] = ()) -> list[VolumeCeiling]:
+    """The week's volume, cut by `cut_pct` % of what its deload days carry: the share of
+    the week's planned kilometres those days hold (`planned`, the week's live sessions),
+    so days the plan already left free cut nothing; a week planned without a run, by its
+    share of the days."""
     monday = iso_week.monday(week)
     days = {monday + dt.timedelta(days=offset) for offset in range(WEEK_DAYS)}
+    runs = [session for session in planned
+            if session.get("status") != SessionStatus.CANCELLED
+            and session.get("workout") in session_kinds.RUN
+            and session.get("workout") != session_kinds.RACE]
+    total = sum(_km(session) for session in runs)
     result = []
     for deload in found:
-        covered = sum(1 for day in days if deload.start <= day <= deload.end)
-        if covered:
-            cut = cut_pct / 100 * covered / WEEK_DAYS
-            result.append(VolumeCeiling(RULE, week, round(week_km * (1 - cut), 1), week_km,
-                                        deload.fact))
+        covered = {day for day in days if deload.start <= day <= deload.end}
+        if not covered:
+            continue
+        share = (sum(_km(session) for session in runs
+                     if dt.date.fromisoformat(session["date"]) in covered) / total
+                 if total else len(covered) / WEEK_DAYS)
+        if share:
+            result.append(VolumeCeiling(RULE, week, round(week_km * (1 - cut_pct / 100 * share),
+                                                          1), week_km, deload.fact))
     return result
 
 

@@ -94,3 +94,18 @@ def test_no_deload_is_triggered_outside_a_general_block():
     store = types.SimpleNamespace(active_cycle=lambda: types.SimpleNamespace(
         kind=CycleKind.PREPARATION))
     assert triggered_deload.current(store, [], ["knee"], MONDAY) == ([], None, 0)
+
+
+def test_a_deload_cuts_the_share_of_the_week_s_kilometres_its_days_hold():
+    [deload] = triggered_deload.deloads(MONDAY, _day(13), TEMPLATE, _signals(above=(5, 6)))
+    assert deload.start == _day(5) and deload.end >= _day(6)
+
+    def run(offset, km, workout="easy"):
+        return {"id": f"r{offset}", "date": _day(offset).isoformat(), "workout": workout,
+                "distance_target_km": km, "status": "planned"}
+    week = [run(1, 8), run(3, 10, "threshold"), run(4, 8), run(6, 14, "long")]
+    [sunday] = triggered_deload.ceilings([deload], "2030-W10", 40.0, 25, week)
+    assert sunday.ceiling_km == round(40 * (1 - 0.25 * 14 / 40), 1), "the long run's share"
+    free = [run(1, 8), run(3, 10, "threshold"), run(4, 8), run(0, 14, "long")]
+    assert triggered_deload.ceilings([deload], "2030-W10", 40.0, 25, free) == [], \
+        "days the plan already leaves free cut nothing"

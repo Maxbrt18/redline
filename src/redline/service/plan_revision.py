@@ -89,11 +89,13 @@ def pain_errors(store, week: str, revision: dict, existing: dict | None,
         deloads, version, cut = triggered_deload.current(store, rows, zones, today)
         holds = pain_rules.quality_holds(rows, store.daily_rows(), zones, deloads, today)
         held = version.trame.week(week) if version is not None else None
+        previous = existing["revisions"][-1] if existing else None
         if held is not None:
+            # The week as planned before this revision: moving runs off the deload's days
+            # does not undo its cut.
             ceilings += triggered_deload.ceilings(
                 [deload for deload in deloads if deload.end >= today], week, held.volume_km,
-                cut)
-        previous = existing["revisions"][-1] if existing else None
+                cut, (previous or revision).get("sessions") or [])
         return pain_rule_errors(revision, holds, ceilings, _where(week, revision), previous)
 
     return _guarded("pain rules", _where(week, revision), wording.PAIN_RULES_UNREADABLE, warn,
