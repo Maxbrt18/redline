@@ -1797,3 +1797,26 @@ notebook_credentials = sa.Table(
     sa.CheckConstraint("psid <> ''", name="ck_notebook_credentials_psid"),
     sa.CheckConstraint("purpose IN ('link','device')", name="ck_notebook_credentials_purpose"),
 )
+
+#: A plan written for a runner the instance does not follow (`redline.analysis.runner_plan`):
+#: one invitation, reached by a link of which only the hash is kept, its last answers and
+#: its page as written, the weeks gone kept as they were.
+runner_plans = sa.Table(
+    "runner_plans", metadata,
+    sa.Column("id", UUID(as_uuid=True), primary_key=True),
+    sa.Column("athlete_id", sa.Text, sa.ForeignKey("redline.athletes.id"), nullable=False),
+    sa.Column("label", sa.Text, nullable=False),
+    sa.Column("link_hash", sa.Text, nullable=False),
+    sa.Column("answers", JSONB(none_as_null=True)),
+    sa.Column("page", JSONB(none_as_null=True)),
+    sa.Column("written_on", sa.Date),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=UTC_NOW),
+    sa.Column("updated_at", sa.DateTime(timezone=True)),
+    sa.Column("revoked_at", sa.DateTime(timezone=True)),
+    sa.CheckConstraint("link_hash ~ '^[0-9a-f]{64}$'", name="ck_runner_plans_link_hash"),
+    sa.CheckConstraint("label <> ''", name="ck_runner_plans_label"),
+    sa.CheckConstraint("(answers IS NULL) = (page IS NULL) AND (page IS NULL) = "
+                       "(written_on IS NULL)", name="ck_runner_plans_written"),
+    sa.UniqueConstraint("link_hash", name="uq_runner_plans_link_hash"),
+    sa.UniqueConstraint("athlete_id", "label", name="uq_runner_plans_label"),
+)
