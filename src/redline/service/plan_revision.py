@@ -147,7 +147,7 @@ def cycle_errors(store, week: str, revision: dict, previous: dict | None,
     """The week against the cycle version that holds it. A week no version holds is
     refused, unless it is already closed: a revision of a closed week prescribes nothing."""
     from redline.analysis import cycle_report
-    from redline.model import cycle_gate, iso_week
+    from redline.model import cycle_gate, cycle_templates, iso_week, week_shape
     from redline.model import race as race_model
     where = _where(week, revision)
 
@@ -164,12 +164,18 @@ def cycle_errors(store, week: str, revision: dict, previous: dict | None,
         assert bound is not None, "the version holding a week has it"
         goal = race_model.active_goal(store)
         before = store.load_plan(iso_week.shift(week, -1))
+        rule = cycle_templates.load(paths.vault_root()).week
         frame = cycle_gate.Frame(
             version, bound, cycle_report.pacing(store, goal.goal if goal is not None else None),
             frozenset(row["prediction_key"] for row in store.prediction_rows()
                       if row.get("status") == "open"),
-            _overridden(before["revisions"][-1] if before else None))
-        return cycle_gate.errors(frame, revision, previous)
+            _overridden(before["revisions"][-1] if before else None), rule)
+        problems = cycle_gate.errors(frame, revision, previous)
+        shape = week_shape.of(revision.get("sessions") or [])
+        if not problems and shape.excess(rule):
+            warn(wording.FREQUENCY_ABOVE.format(qualities=shape.qualities, days=shape.run_days,
+                                                allowed=shape.qualities_allowed(rule)))
+        return problems
 
     return _guarded("cycle", where, wording.CYCLE_UNREADABLE, warn, check)
 

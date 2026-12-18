@@ -199,6 +199,10 @@ GUT_UNREADABLE = ("Entraînement digestif : lecture du registre impossible ({nam
 PAIN_RULES_UNREADABLE = ("Règles n3 et n4 : lecture du registre impossible ({name}), la "
                          "qualité et le volume ne sont pas contrôlés pour cette révision.")
 
+FREQUENCY_ABOVE = ("Fréquence : {qualities} séance(s) de qualité sur {days} jour(s) de course, "
+                   "la semaine n'en porte que {allowed}. La révision passe car elle n'ajoute "
+                   "rien ; transforme la qualité à venir la moins prioritaire en footing.")
+
 DRAFT_TEST = "Test {protocol} à fond"
 DRAFT_EVIDENCE = "draft:{week} écrit par le moteur depuis la version du cycle"
 DRAFT_REASON = "Brouillon du moteur pour {week}, dans les bornes de la version du cycle."
@@ -210,6 +214,20 @@ DRAFT_HELD = ("{title} du {day:%d/%m} annulée : la règle {rule} retire la qual
               "{end:%d/%m}.")
 DRAFT_FEWER_RUNS = ("Sorties : {fewer} de moins que les {runs} prévues, le volume laissé aux EF "
                     "n'en fait pas d'au moins {minutes} min.")
+DRAFT_ANCHOR_ALONE = ("{title} : remplacée par un footing, la séance repère ({anchor}) est la "
+                      "seule séance soutenue de la semaine.")
+DRAFT_LONG_EASY_ANCHOR = ("Sortie longue : facile de bout en bout, la semaine porte la séance "
+                          "repère ({anchor}).")
+DRAFT_LONG_CARRIES = ("{title} : remplacée par un footing, la fin de la sortie longue porte le "
+                      "travail spécifique de la semaine.")
+DRAFT_SECOND_KEEPS = ("Sortie longue : facile de bout en bout, la deuxième qualité porte le "
+                      "travail de seuil de la semaine.")
+DRAFT_FREQUENCY = ("{title} : remplacée par du facile, {days} jours de course ne portent que "
+                   "{allowed} qualité(s).")
+DRAFT_REMINDER = ("Rappel : servi sur le plat, ou retiré, {days} jours de course ne portent "
+                  "pas le rappel en côte.")
+DRAFT_NO_EASY = ("Footing : aucun cette semaine, ce que laissent les séances clés et la "
+                 "longue ne fait pas {minutes} min ; la semaine n'en invente pas.")
 DRAFT_PAST = "{sessions} : jour déjà passé quand le brouillon s'écrit, annulé."
 DRAFT_DROPPED = ("Placement : {sessions} sans place dans les jours de la semaine, retiré du "
                  "brouillon.")

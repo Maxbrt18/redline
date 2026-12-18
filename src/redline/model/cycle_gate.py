@@ -27,7 +27,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from . import session_kinds, session_types
+from . import session_kinds, session_types, week_shape
+from .cycle_templates import WeekRule
 from .cycles import CycleVersion
 from .pacing import Pacing
 from .plan_generator import Key, Week, work
@@ -56,6 +57,8 @@ class Frame:
     pacing: Pacing
     open_predictions: frozenset[str] = frozenset()
     overridden_before: frozenset[tuple[OverrideTarget, str]] = frozenset()
+    #: What the days a week runs make of its quality sessions; None: not held to it.
+    rule: WeekRule | None = None
 
     @property
     def catalogue(self) -> SessionTypes:
@@ -183,6 +186,8 @@ def errors(frame: Frame, revision: dict, previous: dict | None) -> list[str]:
     if len(quality) > week.qualities and len(quality) > len(held_quality):
         problems.append(f"{where}: {len(quality)} quality sessions for {week.qualities} in "
                         "the week" + tail)
+    if frame.rule is not None:
+        problems += frequency_errors(frame.rule, revision, previous, where)
     families = {key.workout for key in frame.keys if key.workout in session_kinds.QUALITY}
     for session in quality:
         old = before.get(session["id"])
@@ -200,6 +205,24 @@ def errors(frame: Frame, revision: dict, previous: dict | None) -> list[str]:
                         + (f" of {named}" if named else "")
                         + " that nothing goes beyond; declare none")
     return problems
+
+
+def frequency_errors(rule: WeekRule, revision: dict, previous: dict | None,
+                     where: str) -> list[str]:
+    """The quality sessions the days the week runs leave room for (`WeekRule`), counted on
+    the week as written (`week_shape`). Only a revision that writes the week a first time,
+    or adds a quality session, is refused: one that cancels, moves or shortens is written
+    even when the week already stands above, so a session cancelled or done is never
+    held hostage by the plan around it."""
+    shape = week_shape.of(revision.get("sessions") or [])
+    if not shape.excess(rule):
+        return []
+    if previous is not None and (
+            shape.qualities <= week_shape.of(previous.get("sessions") or []).qualities):
+        return []
+    return [f"{where}: {shape.qualities} quality sessions on {shape.run_days} days of "
+            f"running, which leave room for {shape.qualities_allowed(rule)}; an easy run "
+            "goes before a second quality session (cycle templates, [week])"]
 
 
 def _key_errors(frame: Frame, session: dict, before: dict | None, overrides: _Overrides,

@@ -309,7 +309,7 @@ def test_after_days_without_strength_the_first_session_comes_back_reduced_withou
     assert first["strength"] == {"half_dose": True,
                                  "drop": ["bulgarian-split-squat", "plyometrics"]}
     assert second["strength"] == {}, "the plyometrics of the week go to the next session"
-    assert drafted["evidence"][1] == text.DRAFT_STRENGTH_FIRST
+    assert text.DRAFT_STRENGTH_FIRST in drafted["evidence"]
 
 
 def test_the_ledger_says_when_strength_comes_back():
@@ -501,3 +501,127 @@ def test_a_recovery_week_drafts_easy_runs_only_none_past_its_longest():
     assert {session["workout"] for session in sessions} == {"easy"}, "no long run"
     assert all(session["distance_target_km"] <= 7 for session in sessions)
     assert len(sessions) == 5, "more runs rather than one past its longest"
+
+
+# ------------------------------------------------------------------ the easy runs first
+
+
+def _week_of(runs=6, open_days=(1, 2, 3, 4, 5, 6, 7), *, phase=PlanPhase.DEVELOPMENT,
+             portion=False, anchor=False, volume=50.0):
+    """A week of `runs` runs on the ISO weekdays `open_days`: a hard session (flagship when
+    `anchor`), the easier threshold, the reminder, a long run ending on a portion when
+    `portion`."""
+    store, found = _frame()
+    week = found.week
+    hard = _key(week, 1, "threshold", "threshold-5min", SlotRole.HARD, SessionIntent.THRESHOLD)
+    if anchor:
+        hard = dataclasses.replace(hard, role=KeyRole.FLAGSHIP)
+    keys = (hard,
+            _key(week, 2, "threshold", "s1-repetitions", SlotRole.MODERATE,
+                 SessionIntent.FIRST_THRESHOLD),
+            _key(week, 3, "strides", "short-hills", SlotRole.REMINDER, SessionIntent.SPEED))
+    segment = next(week.segment for week in store.cycle.trame.weeks if week.segment)
+    dates = iso_week.dates(week)
+    request = Request({date: Day(date, DayKind.OFF) for date in dates
+                       if date.isoweekday() not in open_days}, {})
+    return dataclasses.replace(
+        found, keys=keys, runs=runs, short_jog_km=None, strength=(), firsts=(),
+        request=request, race=None,
+        bound=dataclasses.replace(found.bound, phase=phase, deload=False, volume_km=volume,
+                                  long_run_km=15.0, segment=segment if portion else None),
+        rules=reorganize.Rules(long_run_weekdays=(6, 7), hard_before_long=True))
+
+
+def _runs(drafted):
+    return [session for session in drafted["sessions"]
+            if session["kind"] == "run" and session["status"] != SessionStatus.CANCELLED]
+
+
+def _quality(drafted):
+    return [session for session in _runs(drafted) if is_quality(session)]
+
+
+def _long(drafted):
+    return next(session for session in _runs(drafted) if session["workout"] == "long")
+
+
+def test_a_week_of_four_open_days_writes_one_quality_and_keeps_its_easy_runs():
+    drafted = weekly_draft.draft(_week_of(open_days=(2, 4, 5, 7)), STAMP)
+    assert len(_quality(drafted)) == 1 and _quality(drafted)[0]["key_position"] == 1, \
+        "the easier threshold goes first"
+    assert any(session["workout"] in ("easy", "strides") for session in _runs(drafted))
+    assert {dt.date.fromisoformat(session["date"]).isoweekday()
+            for session in drafted["sessions"]} <= {2, 4, 5, 7}, "never a closed day"
+    assert any(line.startswith("Seuil : remplacée par du facile") for line in
+               drafted["evidence"])
+
+
+def test_six_open_days_keep_both_qualities_beside_an_easy_long_run():
+    drafted = weekly_draft.draft(_week_of(), STAMP)
+    assert len(_quality(drafted)) == 2 and "portion_km" not in _long(drafted)
+
+
+def test_beside_a_long_run_finish_the_specific_block_keeps_the_finish_development_the_threshold():
+    specific = weekly_draft.draft(_week_of(phase=PlanPhase.SPECIFIC, portion=True), STAMP)
+    assert [session["key_position"] for session in _quality(specific)] == [1]
+    assert _long(specific).get("portion_km"), "the long run carries the specific work"
+    assert text.DRAFT_LONG_CARRIES.format(title="Seuil") in specific["evidence"]
+    development = weekly_draft.draft(_week_of(portion=True), STAMP)
+    assert len(_quality(development)) == 2
+    assert "portion_km" not in _long(development), "the threshold carries the week's work"
+    assert text.DRAFT_SECOND_KEEPS in development["evidence"]
+
+
+def test_a_flagship_session_runs_alone_beside_an_easy_long_run():
+    drafted = weekly_draft.draft(_week_of(phase=PlanPhase.SPECIFIC, portion=True, anchor=True),
+                                 STAMP)
+    assert [session["key_position"] for session in _quality(drafted)] == [1]
+    assert "portion_km" not in _long(drafted)
+
+
+def test_hills_come_back_to_the_flat_on_fewer_runs_than_their_type_asks():
+    def reminder(frame):
+        return next(session for session in _runs(weekly_draft.draft(frame, STAMP))
+                    if session.get("key_position") == 3)
+    assert reminder(_week_of())["session_type"] == "short-hills"
+    flat = reminder(_week_of(runs=4, open_days=(2, 4, 6, 7)))
+    assert flat["session_type"] == "strides" and flat["level"] == 0
+
+
+def test_the_last_easy_run_takes_its_minimum_from_the_long_run():
+    frame = _week_of(runs=3, open_days=(2, 4, 7))
+    free = weekly_draft.draft(frame, STAMP)
+    without = round(sum(session["distance_target_km"] for session in _runs(free)
+                        if session["workout"] != "easy" and session["workout"] != "strides"), 1)
+    drafted = weekly_draft.draft(dataclasses.replace(
+        frame, bound=dataclasses.replace(frame.bound, volume_km=without + 2)), STAMP)
+    easy = [session for session in _runs(drafted) if session["workout"] in ("easy", "strides")]
+    assert len(easy) == 1 and easy[0]["distance_target_km"] >= frame.easy_min_km - 0.05
+    assert _long(drafted)["distance_target_km"] < 15.0, "the long run gave it its minimum"
+
+
+def test_a_deload_writes_no_easy_run_under_the_rulebook_s_minimum():
+    store, _ = _frame()
+    deload = next(week.label for week in store.cycle.trame.weeks if week.deload)
+    _, found = _frame(deload)
+    runs = _runs(weekly_draft.draft(found, STAMP))
+    assert all(session["distance_target_km"] >= found.easy_min_km - 0.05 for session in runs
+               if session["workout"] == "easy"
+               and session["distance_target_km"] != found.short_jog_km), \
+        "the short jog a week of seven runs keeps is short by design"
+    assert runs and found.bound.deload
+
+
+def test_a_cancellation_leaving_too_few_days_is_written_and_the_coach_is_told():
+    store, found = _frame()
+    draft = weekly_draft.draft(found, STAMP)
+    key = next(session for session in _quality(draft))
+    alone = {**draft, "revision": 2, "sessions": [
+        {**session, "status": SessionStatus.CANCELLED}
+        if session["kind"] == "run" and session["id"] != key["id"] else session
+        for session in draft["sessions"]]}
+    warned: list[str] = []
+    assert plan_revision.cycle_errors(store, found.week, alone, draft, warned.append) == []
+    assert any(line.startswith("Fréquence : 1 séance(s) de qualité sur 1 jour(s)") for line in warned)
+    assert plan_revision.cycle_errors(store, found.week, {**alone, "revision": 1}, None,
+                                      warned.append), "never so on a first writing"
