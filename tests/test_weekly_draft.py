@@ -588,6 +588,15 @@ def test_hills_come_back_to_the_flat_on_fewer_runs_than_their_type_asks():
     assert flat["session_type"] == "strides" and flat["level"] == 0
 
 
+def test_the_easy_runs_share_the_volume_by_tenths_and_never_go_past_it():
+    drafted = weekly_draft.draft(_week_of(volume=47.3), STAMP)
+    easy = [session["distance_target_km"] for session in _runs(drafted)
+            if session["workout"] in ("easy", "strides")]
+    summed = sum(session["distance_target_km"] for session in _runs(drafted))
+    assert round(summed, 1) <= 47.3 and 47.3 - summed < 0.1
+    assert max(easy) - min(easy) <= 0.5, "half kilometres, the rest on the first ones"
+
+
 def test_the_last_easy_run_takes_its_minimum_from_the_long_run():
     frame = _week_of(runs=3, open_days=(2, 4, 7))
     free = weekly_draft.draft(frame, STAMP)
@@ -610,6 +619,16 @@ def test_a_deload_writes_no_easy_run_under_the_rulebook_s_minimum():
                and session["distance_target_km"] != found.short_jog_km), \
         "the short jog a week of seven runs keeps is short by design"
     assert runs and found.bound.deload
+
+
+@pytest.mark.parametrize(("store", "week"), list(_drafts()))
+def test_no_draft_targets_more_than_its_trame(store, week):
+    sunday = iso_week.monday(week) - dt.timedelta(days=1)
+    found = weekly_draft.frame(store, week, sunday)
+    runs = _runs(weekly_draft.draft(found, STAMP))
+    summed = sum(session["distance_target_km"] for session in runs
+                 if session["workout"] != "race")
+    assert summed <= found.bound.volume_km + weekly_draft.VOLUME_GAP_KM
 
 
 def test_a_cancellation_leaving_too_few_days_is_written_and_the_coach_is_told():

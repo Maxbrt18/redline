@@ -226,6 +226,10 @@ DRAFT_FREQUENCY = ("{title} : remplacée par du facile, {days} jours de course n
                    "{allowed} qualité(s).")
 DRAFT_REMINDER = ("Rappel : servi sur le plat, ou retiré, {days} jours de course ne portent "
                   "pas le rappel en côte.")
+DRAFT_ABOVE = ("Volume : les séances estimées font {summed:g} km pour {bound:g} km dans la "
+               "trame ; la cible reste celle de la trame, l'écart vient des estimations.")
+DRAFT_DEFICIT = ("Volume : {missing:g} km de la trame sans place cette semaine, la cible "
+                 "descend à ce que les séances portent ; rien ne les rattrape.")
 DRAFT_NO_EASY = ("Footing : aucun cette semaine, ce que laissent les séances clés et la "
                  "longue ne fait pas {minutes} min ; la semaine n'en invente pas.")
 DRAFT_PAST = "{sessions} : jour déjà passé quand le brouillon s'écrit, annulé."

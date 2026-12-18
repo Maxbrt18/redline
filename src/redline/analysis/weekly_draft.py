@@ -16,8 +16,11 @@ The draft is a whole revision (`weekly_plan.REVISION_SCHEMA`), from arguments on
   threshold going first; the reminder a type keeps for more runs comes back to the flat;
 - easy runs that bring the week to its volume: as many as the runs a week the version was
   shaped on leave beside its key sessions and its long run (as many as the week before had
-  for a version that does not say them), one of them the short jog its runs ask for; the
-  week's reminder rides on one of them;
+  for a version that does not say them), each at least the rulebook's minutes, a deload's
+  too, one fewer when they cannot; the last one takes its minimum from the long run when
+  that stays at least as long; the short jog its runs ask for when the others still reach
+  the minimum beside it; never more than the open days hold, never past the volume, which
+  they share by half kilometres, then tenths; the week's reminder rides on one of them;
 - the strength the trame gives the week (`plan_generator.StrengthWeek`): as many
   sessions, each the routine the strength program serves its dose class with
   (`program.Program.serve`), reduced at one set fewer, the exercises of the traits the
@@ -88,6 +91,10 @@ from . import cycle_inputs, cycle_report, ledger, pain_rules, reorganize, trigge
 AROUND_KEY_KM = 4.0
 #: The pace a key session's distance is estimated at without an easy pace, in s/km.
 DEFAULT_PACE_S = 360.0
+#: A trame's figures are rounded to 0.1 km: the sessions' sum is above it past this.
+VOLUME_GAP_KM = 0.05
+#: The trame's kilometres the week leaves unplaced past which the evidence says so.
+VOLUME_DEFICIT_KM = 0.5
 #: The weekdays sessions start on before the search places them (0 = Monday).
 KEY_DAYS = (1, 3, 5)
 EASY_DAYS = (0, 2, 4, 5, 1, 3)
@@ -453,13 +460,10 @@ def _sessions(frame: Frame) -> list[dict]:
     if count and (left <= 0 or left < minimum):
         count = 0
     if count:
-        each = round(left / count * 2) / 2
-        if longest is not None:
-            each = min(each, math.floor(longest * 2) / 2)
         easy = [_run(f"{prefix}-easy-{index + 1}", session_labels.name(session_kinds.EASY),
                      session_kinds.EASY, _day(frame.week, EASY_DAYS[index]), each,
                      demanding=False, priority=SessionPriority.SUPPORT)
-                for index in range(count)]
+                for index, each in enumerate(_shares(left, count, longest))]
         if short is not None:
             easy.append(_run(f"{prefix}-easy-{count + 1}", session_labels.name(session_kinds.EASY),
                              session_kinds.EASY, _day(frame.week, EASY_DAYS[count]), short,
@@ -503,6 +507,25 @@ def _spared(long_run: dict, left: float, minimum: float) -> float:
     if long_run.get("portion_km"):
         long_run["portion_km"] = math.floor(long_run["portion_km"] * shorter / km * 10) / 10
     return left + km - shorter
+
+
+def _shares(left: float, count: int, longest: float | None) -> list[float]:
+    """`left` km over `count` easy runs: half kilometres, then what remains by tenths on
+    the first ones, never past `left`, nor past `longest`."""
+    tenths = math.floor(left * 10 + 1e-6)
+    cap = None if longest is None else math.floor(longest * 2) * 5
+    each = tenths // (5 * count) * 5
+    if cap is not None and each >= cap:
+        return [cap / 10] * count
+    shares = [each] * count
+    rest = tenths - each * count
+    for index in range(count):
+        step = min(5, rest)
+        if cap is not None:
+            step = min(step, cap - shares[index])
+        shares[index] += step
+        rest -= step
+    return [share / 10 for share in shares]
 
 
 def _strength_served(frame: Frame) -> list[dict]:
@@ -598,10 +621,15 @@ def draft(frame: Frame, stamp: str) -> dict:
     cancelled = _held(frame, sessions)
     runs = [session for session in sessions
             if session["kind"] == "run" and session["status"] != SessionStatus.CANCELLED]
-    volume = round(min(frame.bound.volume_km,
-                       sum(session.get("distance_target_km") or 0 for session in runs)
-                       - race_km(runs)), 1)
+    summed = round(sum(session.get("distance_target_km") or 0 for session in runs)
+                   - race_km(runs), 1)
+    volume = min(frame.bound.volume_km, summed)
     evidence = [text.DRAFT_EVIDENCE.format(week=frame.week), *composed]
+    if summed > frame.bound.volume_km + VOLUME_GAP_KM:
+        evidence.append(text.DRAFT_ABOVE.format(summed=summed, bound=frame.bound.volume_km))
+    elif frame.bound.volume_km - summed > VOLUME_DEFICIT_KM:
+        evidence.append(text.DRAFT_DEFICIT.format(
+            missing=round(frame.bound.volume_km - summed, 1)))
     if frame.serves_strength and frame.reintroduce and any(
             session["workout"] == session_kinds.STRENGTH for session in sessions):
         evidence.append(text.DRAFT_STRENGTH_BACK.format(day=frame.last_strength)
