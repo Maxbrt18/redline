@@ -323,7 +323,7 @@ def document(title: str, body: str) -> str:
     return (f'<!DOCTYPE html><html lang="{text.LANG}"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
             '<meta name="robots" content="noindex, nofollow">'
-            '<meta name="referrer" content="no-referrer">'
+            '<meta name="referrer" content="same-origin">'
             '<meta name="color-scheme" content="light dark">'
             f"<title>{escape(title)}</title><style>{style()}</style></head><body><main>"
             f"{body}<footer>{escape(text.FOOTER)}</footer></main>"

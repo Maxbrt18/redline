@@ -7,7 +7,8 @@
 A link is the invitation's whole credential (`redline.storage.repository.runner_plans`):
 one link, one plan, rewritten as often as its runner answers again, the weeks gone kept as
 they were written (`plan_page.merged`). Any other link answers 404, a revoked one too.
-A post must come from the service's own origin when the browser names one.
+A post must come from the service's own pages when the browser says where it comes from
+(`_same_origin`).
 """
 
 from __future__ import annotations
@@ -35,10 +36,21 @@ def _page(body: str, status: int = 200) -> Response:
     return Response(body, status=status, mimetype="text/html", headers={
         "Content-Security-Policy": plan_page.CSP,
         "X-Robots-Tag": "noindex, nofollow",
-        "Referrer-Policy": "no-referrer",
+        "Referrer-Policy": "same-origin",
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
     })
+
+
+def _same_origin(expected: str) -> bool:
+    """Whether the post comes from the service's own pages. A browser names its origin,
+    or says `null` where a referrer policy hides it and then marks the request as
+    same-origin in `Sec-Fetch-Site`; a client that names neither is let through, as
+    the link is the credential."""
+    origin = request.headers.get("Origin")
+    if origin is None or origin == expected:
+        return True
+    return origin == "null" and request.headers.get("Sec-Fetch-Site") == "same-origin"
 
 
 def register(app: Flask, store: OperationalStore, base_url: str) -> None:
@@ -74,7 +86,7 @@ def register(app: Flask, store: OperationalStore, base_url: str) -> None:
     @app.post("/plans/<link>/answers")
     def runner_plan_write(link: str):
         row = found(link)
-        if expected_origin and request.headers.get("Origin", expected_origin) != expected_origin:
+        if expected_origin and not _same_origin(expected_origin):
             abort(403)
         answers, errors, values = runner_form.read(request.form.to_dict(flat=False))
 
