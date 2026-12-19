@@ -288,3 +288,30 @@ def test_a_key_session_says_its_warm_up_and_cool_down():
     for session in keys:
         assert session["details"][1] == text.WARM_UP.format(km="2")
         assert session["details"][-1] == text.COOL_DOWN.format(km="2")
+
+
+def test_strength_comes_from_the_engine_s_generic_program_never_the_instance_s():
+    plan = _plan()
+    assert plan.program.serve is not None and "runner" in plan.program.sessions
+    strength = [(week, session) for week in plan.weeks for session in week.sessions
+                if session["kind"] == session_kinds.STRENGTH]
+    assert strength
+    first = strength[0][1]
+    assert first["strength"].get("half_dose") and "pogo-jumps" in first["strength"]["drop"]
+    assert all(dt.date.fromisoformat(session["date"]) < plan.runner.race_on
+               for _, session in strength)
+    days_with_runs = {session["date"] for week in plan.weeks for session in week.sessions
+                      if session["kind"] == "run"}
+    assert {session["date"] for _, session in strength} <= days_with_runs
+    page = plan_page.render(plan_page.page(plan), "/answers")
+    assert 'class="title strength"' in page and "Fente bulgare" in page
+
+
+def test_a_page_written_before_strength_still_reads():
+    written = plan_page.page(_plan())
+    for week in written["weeks"]:
+        for day in week["days"]:
+            day["sessions"] = [{key: value for key, value in session.items()
+                                if key not in ("strength", "exercises")}
+                               for session in day["sessions"]]
+    assert "<details" in plan_page.render(written, "/answers")

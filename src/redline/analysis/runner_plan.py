@@ -15,8 +15,10 @@ A runner is never asked for a test: the preparation opens on its first key sessi
 Without efforts, a session's paces are the easy pace and the goal's, the rest said in
 words; efforts that fit no critical speed are refused with the reason the fit names
 (`critical_speed.gap`). Nothing adapts the plan
-afterwards; it is written again from new answers. No strength session is written: the
-strength program belongs to the instance. A plan the answers cannot give is refused with
+afterwards; it is written again from new answers. Strength is served from the engine's
+generic program (`program.DEFAULT`), never the instance's, which is its athlete's: the
+weeks carry the sessions the templates give, placed by its rules, the first one back
+reduced as for a runner new to it. A plan the answers cannot give is refused with
 its reason (`Refusal`), for the runner to read in their words.
 """
 
@@ -32,6 +34,7 @@ from redline.model import (
     formats,
     iso_week,
     paths,
+    program,
     rulebook,
     session_kinds,
     session_types,
@@ -42,6 +45,7 @@ from redline.model.errors import ConfigError, InputError
 from redline.model.intensity import References
 from redline.model.pacing import Pacing
 from redline.model.plan_generator import Trame, Week
+from redline.model.program import Program
 from redline.model.schema import Schema, field
 from redline.model.vocabulary import (
     DayKind,
@@ -173,6 +177,8 @@ class Plan:
     pacing: Pacing
     #: The critical speed fitted on the efforts, in m/s; None without them.
     critical_speed_mps: float | None
+    #: The strength program the sessions are served from.
+    program: Program
 
 
 def _references(runner: Runner, today: dt.date) -> References:
@@ -264,9 +270,11 @@ def _request(runner: Runner, week: str) -> Request:
 
 
 def _frame(runner: Runner, trame: Trame, week: Week, pacing: Pacing, before: list[dict],
-           templates: cycle_templates.CycleTemplates) -> weekly_draft.Frame:
+           templates: cycle_templates.CycleTemplates, strength: Program,
+           last_strength: dt.date | None) -> weekly_draft.Frame:
     """The frame of `week`'s draft, every value the instance reads from its ledger taken
-    from the runner's declaration or the week before as drafted."""
+    from the runner's declaration or the weeks before as drafted: the last strength
+    session among them, none before the plan."""
     parameters = rulebook.current().parameters
     rule = templates.week
     runs = trame.hypotheses.runs()
@@ -275,19 +283,30 @@ def _frame(runner: Runner, trame: Trame, week: Week, pacing: Pacing, before: lis
     if iso_week.of(runner.race_on) == week.label:
         race = (runner.race_on, runner.distance_km,
                 runner.race_name or session_labels.name(session_kinds.RACE))
+    monday = iso_week.monday(week.label)
+    until = None
+    if week.strength is not None and week.strength.last_days_before_race:
+        latest = runner.race_on - dt.timedelta(days=week.strength.last_days_before_race)
+        until = latest if latest <= monday + dt.timedelta(days=6) else None
+    back = (last_strength is None
+            or (monday - last_strength).days >= strength.habits.reintroduce_after_days)
     return weekly_draft.Frame(
         week.label, week, keys, {}, pacing.catalogue, runner.easy_pace_s,
-        weekly_draft.EASY_RUNS, (), _request(runner, week.label),
+        weekly_draft.EASY_RUNS,
+        tuple(session for session in before if session.get("kind") == session_kinds.STRENGTH),
+        _request(runner, week.label),
         reorganize.Rules(runs_per_day=parameters.runs_per_day,
                          sessions_per_day=parameters.sessions_per_day,
                          load_margin_pct=parameters.reorganize_load_margin_pct,
                          long_run_weekdays=runner.long_run_days or parameters.long_run_weekdays,
                          rest_before_long=runs is not None and rule.qualities(runs) <= 1,
-                         hard_before_long=runs is None or runs >= rule.hard_apart_from_runs),
-        None, race, cycles.firsts_due(trame, week.label, frozenset()), runs,
+                         hard_before_long=runs is None or runs >= rule.hard_apart_from_runs,
+                         placement=strength.placement),
+        strength, race, cycles.firsts_due(trame, week.label, frozenset()), runs,
         rule.short_jog_km(runs, runner.easy_pace_s),
         weekly_draft.work_paces(list(keys), trame, pacing),
         weekly_draft.segment_pace(pacing, trame, week.label),
+        strength_until=until, last_strength=last_strength, reintroduce=back,
         easy_min_km=parameters.easy_min_minutes * 60 / runner.easy_pace_s,
         beside=reorganize.neighbours(week.label, before, []), rule=rule,
         race_on=runner.race_on if trame.goal is not None else None)
@@ -301,13 +320,18 @@ def plan(runner: Runner, today: dt.date) -> Plan:
     references = _references(runner, today)
     pacing = Pacing(references, templates, catalogue)
     stamp = dt.datetime.combine(today, dt.time()).astimezone().isoformat(timespec="seconds")
+    strength = program.parse(program.DEFAULT.read_text(encoding="utf-8"), program.DEFAULT)
     weeks: list[PlanWeek] = []
     before: list[dict] = []
+    last_strength: dt.date | None = None
     for trame in trames(runner, today, templates, catalogue,
                         today if references.critical_speed_mps is not None else None):
         for week in trame.weeks:
             drafted = weekly_draft.draft(_frame(runner, trame, week, pacing, before,
-                                                templates), stamp)
+                                                templates, strength, last_strength), stamp)
             before = drafted["sessions"]
+            last_strength = max((dt.date.fromisoformat(session["date"]) for session in before
+                                 if session.get("kind") == session_kinds.STRENGTH),
+                                default=last_strength)
             weeks.append(PlanWeek(week, trame, tuple(drafted["sessions"])))
-    return Plan(runner, today, tuple(weeks), pacing, references.critical_speed_mps)
+    return Plan(runner, today, tuple(weeks), pacing, references.critical_speed_mps, strength)

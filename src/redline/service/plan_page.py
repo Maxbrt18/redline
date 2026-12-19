@@ -100,6 +100,12 @@ ol.days .key .title::after { content: ""; display: inline-block; width: .5rem;
   vertical-align: 2px; }
 ol.days .race .title { color: var(--h-race); }
 ol.days .rest .title { color: var(--muted); font-weight: 400; }
+ol.days .title.strength { color: var(--h-str); margin-top: .6rem; }
+ol.days ul.exercises li { color: var(--ink); margin-top: .45rem; }
+ol.days ul.exercises b { font-weight: 600; }
+ol.days ul.exercises small { display: block; color: var(--muted); font-size: .85rem; }
+ol.days .title.strength:first-child { margin-top: 0; }
+ol.days .key .title.strength::after { content: none; }
 ol.days ul { margin: .15rem 0 0; padding: 0; list-style: none; font-size: .93rem; }
 ol.days ul li { display: block; padding: 0; border: 0; color: var(--muted); }
 footer { color: var(--faint); font-size: .85rem; margin-top: 2.5rem; }
@@ -177,6 +183,9 @@ def _km(value: float) -> str:
 
 # ------------------------------------------------------------------ the page as written
 
+#: The session families the page writes: the runs and the strength, never a note.
+SHOWN = ("run", session_kinds.STRENGTH)
+
 
 def _paces(plan: Plan) -> tuple[list[list[str]], str]:
     refs = plan.pacing.refs
@@ -226,19 +235,33 @@ def _details(session: dict, week: PlanWeek, plan: Plan) -> list[str]:
     return [part for part in parts if part]
 
 
+def _strength(session: dict, plan: Plan) -> dict:
+    """A strength session as its routine serves it, reduced and trimmed as drafted: its
+    rule and its length, then each exercise with its dose and its cue."""
+    served = plan.program.build({"session": session["routine"], **session["strength"]})
+    return {"details": [served["rule"],
+                        text.STRENGTH_MINUTES.format(minutes=served["duration_min"])],
+            "exercises": [[exercise.name, exercise.dose.human(), exercise.cue]
+                          for exercise in served["exercises"]]}
+
+
 def _week(week: PlanWeek, plan: Plan) -> dict:
     days = iso_week.dates(week.week.label)
     phase = text.PHASE.format(phase=cycle_text.PHASES[str(week.week.phase)])
     listed = []
     for day in days:
-        sessions = [session for session in week.sessions
-                    if session["kind"] == "run" and session["date"] == day.isoformat()]
+        sessions = sorted((session for session in week.sessions
+                           if session["kind"] in SHOWN and session["date"] == day.isoformat()),
+                          key=lambda session: session["kind"] == session_kinds.STRENGTH)
         listed.append({
             "weekday": dates.weekday(day, "abbreviated"), "day": day.day,
             "sessions": [{"title": session["title"],
-                          "details": _details(session, week, plan),
+                          **(_strength(session, plan)
+                             if session["kind"] == session_kinds.STRENGTH
+                             else {"details": _details(session, week, plan)}),
                           "quality": weekly_plan.is_quality(session),
-                          "race": session.get("workout") == session_kinds.RACE}
+                          "race": session.get("workout") == session_kinds.RACE,
+                          "strength": session["kind"] == session_kinds.STRENGTH}
                          for session in sessions]})
     return {"label": week.week.label, "first": days[0].isoformat(),
             "last": days[-1].isoformat(), "deload": week.week.deload,
@@ -304,9 +327,14 @@ def _day(day: dict) -> str:
     classes = sorted({*(["key"] if any(s["quality"] for s in day["sessions"]) else []),
                       *(["race"] if any(s["race"] for s in day["sessions"]) else [])})
     rows = "".join(
-        f'<p class="title">{escape(session["title"])}</p>'
+        f'<p class="title{" strength" if session.get("strength") else ""}">'
+        f'{escape(session["title"])}</p>'
         + ("<ul>" + "".join(f"<li>{escape(part)}</li>" for part in session["details"])
            + "</ul>" if session["details"] else "")
+        + ('<ul class="exercises">' + "".join(
+            f"<li><b>{escape(name)}</b> {escape(dose)}<small>{escape(cue)}</small></li>"
+            for name, dose, cue in session["exercises"]) + "</ul>"
+           if session.get("exercises") else "")
         for session in day["sessions"])
     marked = f' class="{" ".join(classes)}"' if classes else ""
     return f"<li{marked}>{date}<div>{rows}</div></li>"
