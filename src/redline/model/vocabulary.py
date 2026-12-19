@@ -550,8 +550,25 @@ class PlanRefusal(StrEnum):
     NO_TEMPLATE = "no_template"
     #: The race falls before the plan's first week.
     RACE_TOO_SOON = "race_too_soon"
-    #: The efforts fit no critical speed.
+    #: The efforts fit no critical speed (`EffortsGap` says why).
     EFFORTS_UNFIT = "efforts_unfit"
+
+
+class EffortsGap(StrEnum):
+    """Why declared efforts fit no critical speed (`redline.analysis.critical_speed.gap`)."""
+
+    #: Fewer than two efforts.
+    COUNT = "count"
+    #: An effort run before the weeks the fit reads, or after today.
+    DATE = "date"
+    #: An effort shorter or longer than the durations the model holds over.
+    DURATION = "duration"
+    #: The shortest and the longest effort too close in duration.
+    SPREAD = "spread"
+    #: The longer effort covers no more distance than the shorter one.
+    NOT_FARTHER = "not_farther"
+    #: The shorter effort is run no faster than the longer one: not both all out.
+    SHORT_NOT_FASTER = "short_not_faster"
 
 
 class EffortKind(StrEnum):

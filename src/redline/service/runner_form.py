@@ -13,7 +13,7 @@ import re
 from collections.abc import Mapping, Sequence
 from html import escape
 
-from redline.analysis import runner_plan
+from redline.analysis import critical_speed, runner_plan
 from redline.coach import dates
 from redline.coach.fr import plan_page as text
 from redline.model import formats
@@ -268,6 +268,13 @@ def render(values: dict, errors: dict[str, str], *, written: bool, plan_href: st
     return document(text.FORM_TITLE, body)
 
 
-def refused(reason: str) -> dict[str, str]:
-    """The form's error for a plan the answers cannot give."""
-    return {REFUSED_AT[reason]: text.REFUSALS[reason]}
+def refused(refusal: runner_plan.Refusal) -> dict[str, str]:
+    """The form's error for a plan the answers cannot give: for efforts, why they fit
+    nothing."""
+    if refusal.gap is not None:
+        words = text.EFFORTS_GAPS[refusal.gap].format(
+            low=f"{critical_speed.FIT_MIN_MINUTES:g}", high=f"{critical_speed.FIT_MAX_MINUTES:g}",
+            spread=f"{critical_speed.FIT_MIN_SPREAD_MINUTES:g}")
+    else:
+        words = text.REFUSALS[refusal.reason]
+    return {REFUSED_AT[refusal.reason]: words}

@@ -6,6 +6,7 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import re
+from html import escape
 
 import pytest
 from flask import Flask
@@ -14,7 +15,7 @@ from redline.analysis import runner_plan
 from redline.coach.fr import plan_page as text
 from redline.model import iso_week, session_kinds
 from redline.model.schema import SchemaError
-from redline.model.vocabulary import CycleKind, PlanPhase, PlanRefusal
+from redline.model.vocabulary import CycleKind, EffortsGap, PlanPhase, PlanRefusal
 from redline.service import plan_page, plan_pages, runner_form
 
 TODAY = dt.date(2030, 12, 18)
@@ -86,11 +87,15 @@ def test_general_blocks_come_before_the_preparation_and_none_when_the_race_is_ne
     assert near.weeks[-1].week.phase == PlanPhase.TAPER
 
 
-def test_without_efforts_the_test_opens_the_preparation_with_them_the_paces_come():
+def test_no_plan_asks_for_a_test_and_the_paces_come_from_the_goal_or_the_efforts():
     without = _plan()
     workouts = [session["workout"] for week in without.weeks for session in _runs(week)]
-    assert session_kinds.TEST in workouts and without.critical_speed_mps is None
-    assert text.PACE_THRESHOLD not in [name for name, _ in plan_page.page(without)["paces"]]
+    assert session_kinds.TEST not in workouts and without.critical_speed_mps is None
+    written = plan_page.page(without)
+    names = [name for name, _ in written["paces"]]
+    assert text.PACE_THRESHOLD not in names and text.PACE_GOAL in names
+    assert dict(written["paces"])[text.PACE_GOAL] == text.PACE_ONE.format(pace="5:13")
+    assert written["paces_note"] == text.PACES_WORDS
     calibrated = _plan(_answers(efforts=EFFORTS))
     workouts = [session["workout"] for week in calibrated.weeks for session in _runs(week)]
     assert session_kinds.TEST not in workouts
@@ -107,7 +112,22 @@ def test_answers_that_give_no_plan_are_refused_with_their_reason(changes, reason
     with pytest.raises(runner_plan.Refusal) as refused:
         _plan(_answers(**changes))
     assert refused.value.reason == reason
-    assert text.REFUSALS[reason] in runner_form.refused(reason).values()
+    if reason == PlanRefusal.EFFORTS_UNFIT:
+        assert refused.value.gap == EffortsGap.COUNT
+        assert runner_form.refused(refused.value) == {"efforts": text.EFFORTS_GAPS["count"]}
+    else:
+        assert text.REFUSALS[reason] in runner_form.refused(refused.value).values()
+
+
+def test_efforts_run_all_out_only_in_name_are_refused_with_the_reason(client):
+    web, store = client
+    form = {**FORM, "effort1_distance_m": ["780"], "effort1_time": ["4:00"],
+            "effort1_date": ["2030-12-12"], "effort2_distance_m": ["2000"],
+            "effort2_time": ["10:00"], "effort2_date": ["2030-12-12"]}
+    response = web.post(f"/plans/{LINK}/answers", data=form)
+    assert response.status_code == 400 and store.rows[LINK]["page"] is None
+    page = response.get_data(as_text=True)
+    assert escape(text.EFFORTS_GAPS["short_not_faster"]) in page
 
 
 # ------------------------------------------------------------------ the page as written

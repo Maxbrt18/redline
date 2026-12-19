@@ -33,6 +33,7 @@ from dataclasses import dataclass
 
 from redline.model import rulebook
 from redline.model.efforts import Effort
+from redline.model.vocabulary import EffortsGap
 
 #: The durations the two-parameter model holds over, and the spread it needs, in minutes.
 FIT_MIN_MINUTES, FIT_MAX_MINUTES, FIT_MIN_SPREAD_MINUTES = 2.0, 20.0, 5.0
@@ -82,24 +83,54 @@ def usable(efforts: Iterable[Effort], today: dt.date, weeks: int) -> list[Effort
             and FIT_MIN_MINUTES <= effort.minutes <= FIT_MAX_MINUTES]
 
 
-def fit(efforts: Iterable[Effort], today: dt.date, config: Settings) -> Fit | None:
-    """CS and D′ by least squares; None without two efforts spread enough, or when the
-    line is not physical (CS or D′ not positive)."""
-    found = sorted(usable(efforts, today, config.weeks), key=lambda effort: effort.seconds)
-    if len(found) < 2 or found[-1].minutes - found[0].minutes < FIT_MIN_SPREAD_MINUTES:
-        return None
+def _line(found: list[Effort]) -> tuple[float, float, float]:
+    """The least-squares line through `found`: CS, D′ and the spread of the times."""
     times = [effort.seconds for effort in found]
     metres = [effort.km * 1000 for effort in found]
     mean_t, mean_d = statistics.fmean(times), statistics.fmean(metres)
     spread = sum((time - mean_t) ** 2 for time in times)
     speed = sum((time - mean_t) * (distance - mean_d)
                 for time, distance in zip(times, metres, strict=True)) / spread
-    d_prime = mean_d - speed * mean_t
+    return speed, mean_d - speed * mean_t, spread
+
+
+def _spread_enough(found: list[Effort]) -> bool:
+    return len(found) >= 2 and found[-1].minutes - found[0].minutes >= FIT_MIN_SPREAD_MINUTES
+
+
+def fit(efforts: Iterable[Effort], today: dt.date, config: Settings) -> Fit | None:
+    """CS and D′ by least squares; None without two efforts spread enough, or when the
+    line is not physical (CS or D′ not positive)."""
+    found = sorted(usable(efforts, today, config.weeks), key=lambda effort: effort.seconds)
+    if not _spread_enough(found):
+        return None
+    speed, d_prime, spread = _line(found)
     if speed <= 0 or d_prime <= 0:
         return None
     error = None
     if len(found) > 2:
-        residuals = [distance - d_prime - speed * time
-                     for time, distance in zip(times, metres, strict=True)]
+        residuals = [effort.km * 1000 - d_prime - speed * effort.seconds for effort in found]
         error = math.sqrt(sum(r * r for r in residuals) / (len(found) - 2) / spread)
     return Fit(speed, d_prime, tuple(sorted(found, key=lambda effort: effort.on)), error)
+
+
+def gap(efforts: Iterable[Effort], today: dt.date, config: Settings) -> EffortsGap | None:
+    """Why `fit` reads no line from these flat efforts, every one declared for the fit:
+    the first reason met, in the order an athlete fixes them; None when it reads one."""
+    flat = [effort for effort in efforts if effort.flat]
+    since = today - dt.timedelta(weeks=config.weeks)
+    if len(flat) < 2:
+        return EffortsGap.COUNT
+    if any(not since <= effort.on <= today for effort in flat):
+        return EffortsGap.DATE
+    if any(not FIT_MIN_MINUTES <= effort.minutes <= FIT_MAX_MINUTES for effort in flat):
+        return EffortsGap.DURATION
+    found = sorted(flat, key=lambda effort: effort.seconds)
+    if not _spread_enough(found):
+        return EffortsGap.SPREAD
+    speed, d_prime, _ = _line(found)
+    if speed <= 0:
+        return EffortsGap.NOT_FARTHER
+    if d_prime <= 0:
+        return EffortsGap.SHORT_NOT_FASTER
+    return None
