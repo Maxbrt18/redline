@@ -278,3 +278,13 @@ def test_the_pages_wear_the_app_s_palette_and_figures_and_no_dot_separator():
         assert tokens in html and '@font-face { font-family: "Barlow Condensed"' in html
         assert "·" not in html.replace(tokens, "")
     assert "font-src data:" in plan_page.CSP
+
+
+def test_a_key_session_says_its_warm_up_and_cool_down():
+    written = plan_page.page(_plan())
+    keys = [session for week in written["weeks"] for day in week["days"]
+            for session in day["sessions"] if session["quality"]]
+    assert keys
+    for session in keys:
+        assert session["details"][1] == text.WARM_UP.format(km="2")
+        assert session["details"][-1] == text.COOL_DOWN.format(km="2")

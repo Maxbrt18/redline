@@ -16,7 +16,7 @@ import functools
 import hashlib
 from html import escape
 
-from redline.analysis import critical_speed, cycle_report
+from redline.analysis import critical_speed, cycle_report, weekly_draft
 from redline.analysis.runner_plan import Plan, PlanWeek
 from redline.coach import dates
 from redline.coach.fr import cycle as cycle_text
@@ -203,11 +203,16 @@ def _paces(plan: Plan) -> tuple[list[list[str]], str]:
 
 def _details(session: dict, week: PlanWeek, plan: Plan) -> list[str]:
     """What a session asks, in the order the instance's own plan says it, each pace
-    rendered from the runner's references."""
+    rendered from the runner's references. A key session's distance holds a warm-up and
+    a cool-down (`weekly_draft.AROUND_KEY_KM`), shared evenly: the page says them, as no
+    coach does."""
     pacing, trame, bound = plan.pacing, week.trame, week.week
     parts = []
     if session.get("distance_target_km") is not None:
         parts.append(text.KM.format(km=_km(session["distance_target_km"])))
+    around = session.get("key_position") is not None
+    if around:
+        parts.append(text.WARM_UP.format(km=_km(weekly_draft.AROUND_KEY_KM / 2)))
     parts += prescription.readout(session, cycle_report.effort_of(trame, bound.label, pacing))
     key = next((key for key in trame.keys if key.week == bound.label
                 and key.position == session.get("key_position")), None)
@@ -216,6 +221,8 @@ def _details(session: dict, week: PlanWeek, plan: Plan) -> list[str]:
     if session.get("portion_km") and bound.segment is not None:
         parts.append(cycle_report.intensity_words(
             pacing.render(bound.segment.intensity, trame, bound.label)))
+    if around:
+        parts.append(text.COOL_DOWN.format(km=_km(weekly_draft.AROUND_KEY_KM / 2)))
     return [part for part in parts if part]
 
 
