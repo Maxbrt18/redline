@@ -194,7 +194,7 @@ def _paces(plan: Plan) -> tuple[list[list[str]], str]:
         rows.append([text.PACE_GOAL,
                      text.PACE_ONE.format(pace=_pace(1000 / refs.goal_speed_mps))])
     if plan.critical_speed_mps is None:
-        note = text.PACES_WAIT.format(protocol=fitness_words.test_protocol())
+        note = text.PACES_WORDS
     else:
         note = text.PACES_FROM.format(dates=dates.listing(
             sorted({dates.day_month(effort.on) for effort in plan.runner.efforts})))
@@ -216,8 +216,6 @@ def _details(session: dict, week: PlanWeek, plan: Plan) -> list[str]:
     if session.get("portion_km") and bound.segment is not None:
         parts.append(cycle_report.intensity_words(
             pacing.render(bound.segment.intensity, trame, bound.label)))
-    if session.get("workout") == session_kinds.TEST:
-        parts.append(text.TEST_NOTE)
     return [part for part in parts if part]
 
 

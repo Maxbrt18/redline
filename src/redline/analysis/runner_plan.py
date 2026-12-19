@@ -11,8 +11,10 @@ level until the preparation opens, then the preparation, the engine's candidate
 day by `weekly_draft.draft`, with the instance's rulebook, templates and catalogue, as if
 the weeks before were run as written.
 
-Without efforts the preparation opens on the calibration test, and every pace waits for
-it: the plan is written again once its two times are answered. Nothing adapts the plan
+A runner is never asked for a test: the preparation opens on its first key session.
+Without efforts, a session's paces are the easy pace and the goal's, the rest said in
+words; efforts that fit no critical speed are refused with the reason the fit names
+(`critical_speed.gap`). Nothing adapts the plan
 afterwards; it is written again from new answers. No strength session is written: the
 strength program belongs to the instance. A plan the answers cannot give is refused with
 its reason (`Refusal`), for the runner to read in their words.
@@ -44,6 +46,7 @@ from redline.model.schema import Schema, field
 from redline.model.vocabulary import (
     DayKind,
     EffortKind,
+    EffortsGap,
     EffortTerrain,
     PlanRefusal,
     RaceTerrain,
@@ -95,10 +98,12 @@ RUNNER = Schema("runner", [
 
 
 class Refusal(InputError):
-    """The answers give no plan, for `reason`."""
+    """The answers give no plan, for `reason`; `gap` says why the efforts fit nothing."""
 
-    def __init__(self, reason: PlanRefusal, message: str) -> None:
+    def __init__(self, reason: PlanRefusal, message: str,
+                 gap: EffortsGap | None = None) -> None:
         self.reason = reason
+        self.gap = gap
         super().__init__(message)
 
 
@@ -183,24 +188,22 @@ def _references(runner: Runner, today: dt.date) -> References:
                           "no pace")
     found = critical_speed.fit(runner.efforts, today, settings)
     if found is None:
-        raise Refusal(
-            PlanRefusal.EFFORTS_UNFIT,
-            f"the efforts fit no critical speed: two flat all-out efforts of "
-            f"{critical_speed.FIT_MIN_MINUTES:g} to {critical_speed.FIT_MAX_MINUTES:g} "
-            f"minutes, {critical_speed.FIT_MIN_SPREAD_MINUTES:g} minutes apart at least, "
-            f"run in the last {settings.weeks} weeks")
+        gap = critical_speed.gap(runner.efforts, today, settings)
+        raise Refusal(PlanRefusal.EFFORTS_UNFIT, f"the efforts fit no critical speed: {gap}",
+                      gap)
     return References(found.speed_mps, found.speed_mps * settings.first_threshold_pct / 100,
                       goal)
 
 
 def _inputs(runner: Runner, origin: str, start_km: float, longest_km: float, held_km: float,
-            calibrated: bool, today: dt.date) -> generator.Inputs:
+            calibration_on: dt.date | None) -> generator.Inputs:
+    """The generator's inputs: `calibrated` holds the test out of every preparation, as a
+    runner is never asked for one; `calibration_on` is the day the efforts were read."""
     parameters = rulebook.current().parameters
     return generator.Inputs(
         origin, round(start_km, 1), round(longest_km, 1), round(held_km, 1),
         parameters.cycle_ramp_max_pct, parameters.cycle_long_step_max_pct,
-        easy_pace_s=runner.easy_pace_s, calibrated=calibrated,
-        calibration_on=today if calibrated else None,
+        easy_pace_s=runner.easy_pace_s, calibrated=True, calibration_on=calibration_on,
         qualities_max=parameters.quality_sessions_per_week,
         transitions_max=parameters.transitions_per_week,
         runs_per_week=runner.runs_per_week, days_open=len(runner.days))
@@ -212,7 +215,8 @@ def _until(trame: Trame, last: str) -> Trame:
 
 
 def trames(runner: Runner, today: dt.date, templates: cycle_templates.CycleTemplates,
-           catalogue: session_types.SessionTypes, calibrated: bool) -> list[Trame]:
+           catalogue: session_types.SessionTypes,
+           calibration_on: dt.date | None) -> list[Trame]:
     """The cycles from the week after `today` to the race, in their order: general blocks
     at the default level until the preparation opens, then the preparation. Each opens
     from the weeks before it as written: the volume of the last week that was not a
@@ -236,7 +240,7 @@ def trames(runner: Runner, today: dt.date, templates: cycle_templates.CycleTempl
     start, longest, held = runner.weekly_km, runner.longest_km, runner.held_km
     found: list[Trame] = []
     while True:
-        inputs = _inputs(runner, origin, start, longest, held, calibrated, today)
+        inputs = _inputs(runner, origin, start, longest, held, calibration_on)
         if origin >= opens:
             levers = generator.candidate_levers(template)
             slug = CANDIDATE if CANDIDATE in levers else next(iter(levers))
@@ -300,7 +304,7 @@ def plan(runner: Runner, today: dt.date) -> Plan:
     weeks: list[PlanWeek] = []
     before: list[dict] = []
     for trame in trames(runner, today, templates, catalogue,
-                        references.critical_speed_mps is not None):
+                        today if references.critical_speed_mps is not None else None):
         for week in trame.weeks:
             drafted = weekly_draft.draft(_frame(runner, trame, week, pacing, before,
                                                 templates), stamp)

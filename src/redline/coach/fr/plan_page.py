@@ -34,9 +34,8 @@ PACE_FIRST = "Premier seuil, le haut du facile"
 PACE_THRESHOLD = "Seuil"
 PACE_GOAL = "Allure objectif"
 PACE_VALUE = "{fast}–{slow}/km"
-PACES_WAIT = ("Les allures des séances viendront du test {protocol} : note tes deux temps et "
-              "ajoute-les à tes réponses, le plan sera réécrit avec elles. D'ici là, chaque "
-              "séance dit son effort en mots.")
+PACES_WORDS = ("Les séances sans allure chiffrée se courent à la sensation qu'elles décrivent. "
+               "Deux efforts à fond ajoutés à tes réponses les mettent en chiffres.")
 PACES_FROM = "Calculées sur tes efforts à fond du {dates}."
 
 OVERVIEW_TITLE = "Le cycle en un coup d'œil"
@@ -50,7 +49,6 @@ CURRENT = "Cette semaine"
 KEY = "séance clé"
 REST = "Repos"
 KM = "{km} km"
-TEST_NOTE = "Note tes deux temps et ajoute-les à tes réponses : le plan sera réécrit avec tes allures."
 FOOTER = "Écrit avec Redline, la méthode d'un coach appliquée à tes chiffres."
 PACE_ONE = "{pace}/km"
 
@@ -82,9 +80,10 @@ RUNS = ("Sorties par semaine", "")
 DAYS = ("Jours où tu peux courir", "")
 LONG_DAYS = ("Jours possibles pour la sortie longue", "Facultatif.")
 EFFORTS_SECTION = "Tes allures (facultatif)"
-EFFORTS_HINT = ("Deux efforts à fond récents, sur le plat, de 2 à 20 minutes chacun et à "
-                "5 minutes d'écart au moins : une course, ou le test 1 200 m puis 3 600 m. "
-                "Sans eux, la préparation commence par ce test.")
+EFFORTS_HINT = ("Deux efforts à fond récents, sur le plat, de 2 à 20 minutes chacun, dont "
+                "les durées diffèrent d'au moins 5 minutes : par exemple un 1 200 m et un "
+                "3 600 m, ou deux courses. Un fractionné ou les kilomètres d'une même sortie "
+                "ne comptent pas. Sans eux, les séances de seuil se courent à la sensation.")
 EFFORT = "Effort {number}"
 EFFORT_DISTANCE = "Distance (m)"
 EFFORT_TIME = "Temps"
@@ -103,5 +102,18 @@ REFUSALS = {
     "efforts_unfit": ("Ces efforts ne donnent pas d'allures : il faut deux efforts à fond de "
                       "2 à 20 minutes, à 5 minutes d'écart au moins, courus ces dernières "
                       "semaines."),
+}
+#: Why the efforts fit no critical speed (`EffortsGap`); `{low}`, `{high}` and `{spread}`
+#: are the fit's bounds in minutes.
+EFFORTS_GAPS = {
+    "count": "Il faut deux efforts, ou aucun.",
+    "date": "Les efforts doivent avoir été courus ces dernières semaines, pas après aujourd'hui.",
+    "duration": "Chaque effort doit durer entre {low} et {high} minutes.",
+    "spread": ("Leurs durées doivent différer d'au moins {spread} minutes, par exemple 4 et "
+               "12 minutes."),
+    "not_farther": "L'effort le plus long en temps doit aussi être le plus long en distance.",
+    "short_not_faster": ("Ton effort le plus long est couru aussi vite ou plus vite que le "
+                         "plus court : ils ne peuvent pas être tous les deux à fond. Vérifie "
+                         "les chiffres, ou laisse les efforts vides."),
 }
 UNAVAILABLE = "Le plan ne peut pas être écrit pour le moment. Réessaie dans quelques minutes."

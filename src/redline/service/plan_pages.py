@@ -100,7 +100,7 @@ def register(app: Flask, store: OperationalStore, base_url: str) -> None:
         try:
             plan = runner_plan.plan(runner_plan.runner(answers), today)
         except runner_plan.Refusal as refusal:
-            return again(runner_form.refused(refusal.reason))
+            return again(runner_form.refused(refusal))
         written = plan_page.merged(row["page"], plan_page.page(plan))
         try:
             store.write_runner_plan(link, answers, written, today)
