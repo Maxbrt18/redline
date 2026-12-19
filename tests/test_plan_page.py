@@ -228,11 +228,26 @@ def test_answers_write_the_plan_and_answers_again_rewrite_it_from_next_week(clie
     assert 'value="35"' in again and text.SUBMIT_AGAIN in again
 
 
-def test_a_post_from_another_origin_is_refused(client):
+@pytest.mark.parametrize(("headers", "status"), [
+    ({"Origin": "https://coach.example.com"}, 303),
+    ({"Origin": "null", "Sec-Fetch-Site": "same-origin"}, 303),
+    ({}, 303),
+    ({"Origin": "https://elsewhere.example"}, 403),
+    ({"Origin": "null", "Sec-Fetch-Site": "cross-site"}, 403),
+    ({"Origin": "null"}, 403),
+])
+def test_a_post_is_taken_from_the_service_s_own_pages_only(client, headers, status):
     web, store = client
-    response = web.post(f"/plans/{LINK}/answers", data=FORM,
-                        headers={"Origin": "https://elsewhere.example"})
-    assert response.status_code == 403 and store.rows[LINK]["page"] is None
+    response = web.post(f"/plans/{LINK}/answers", data=FORM, headers=headers)
+    assert response.status_code == status
+    assert (store.rows[LINK]["page"] is None) == (status == 403)
+
+
+def test_the_pages_send_their_link_to_no_other_site(client):
+    web, _ = client
+    response = web.get(f"/plans/{LINK}/answers")
+    assert response.headers["Referrer-Policy"] == "same-origin"
+    assert '<meta name="referrer" content="same-origin">' in response.get_data(as_text=True)
 
 
 def test_the_pages_wear_the_app_s_palette_and_figures_and_no_dot_separator():
